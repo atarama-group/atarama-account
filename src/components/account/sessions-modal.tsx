@@ -41,6 +41,7 @@ interface SessionsModalProps {
 
 export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
   const [sessions, setSessions] = useState<SessionItem[] | null>(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const { toast } = useToast();
@@ -52,6 +53,7 @@ export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
       if (!res.ok) throw new Error();
       const data = await res.json();
       setSessions(data.sessions);
+      setTotal(typeof data.total === 'number' ? data.total : data.sessions.length);
     } catch {
       setError(true);
     }
@@ -190,6 +192,13 @@ export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
               )}
             </div>
           ))}
+
+          {sessions !== null && total > sessions.length && (
+            <p className="pt-1 text-center text-xs text-muted-foreground">
+              Se muestran las {sessions.length} más recientes de {total}. Cierra las que no
+              reconozcas y reabre el modal para ver el resto.
+            </p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

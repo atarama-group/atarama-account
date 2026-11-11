@@ -47,12 +47,23 @@ export interface SessionRow {
   lastSeenAt: Date;
 }
 
-/** Sesiones activas del usuario, la más reciente primero. */
-export async function listActiveSessions(userId: string): Promise<SessionRow[]> {
-  const rows = await db.session.findMany({
-    where: { userId, revokedAt: null },
-    select: { id: true, userAgent: true, ip: true, createdAt: true, lastSeenAt: true },
-    orderBy: { createdAt: 'desc' },
-  });
-  return rows;
+/** Sesiones activas del usuario, la más reciente primero. Acotadas: un
+ *  listado sin tope crecería sin control con miles de sesiones (auto-DoS del
+ *  propio modal); el total real vuelve aparte para poder avisar en la UI. */
+export const MAX_SESSIONS_LISTED = 50;
+
+export async function listActiveSessions(
+  userId: string,
+): Promise<{ sessions: SessionRow[]; total: number }> {
+  const where = { userId, revokedAt: null };
+  const [rows, total] = await Promise.all([
+    db.session.findMany({
+      where,
+      select: { id: true, userAgent: true, ip: true, createdAt: true, lastSeenAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: MAX_SESSIONS_LISTED,
+    }),
+    db.session.count({ where }),
+  ]);
+  return { sessions: rows, total };
 }

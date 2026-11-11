@@ -33,10 +33,11 @@ export async function GET(request: NextRequest) {
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
 
-  const rows = await listActiveSessions(session.userId);
+  const { sessions, total } = await listActiveSessions(session.userId);
   return NextResponse.json({
     current: session.jti,
-    sessions: rows.map((row) => ({
+    total,
+    sessions: sessions.map((row) => ({
       id: row.id,
       userAgent: row.userAgent,
       ip: row.ip,
