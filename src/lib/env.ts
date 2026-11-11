@@ -2,15 +2,11 @@
 //
 // En local, `.env` SIEMPRE gana (ignora variables heredadas del sistema).
 // En producción no existe archivo .env: se usan las variables del sistema tal cual.
+// Se lee el archivo en cada llamada: si cambias .env, la app lo pilla al instante.
 import { readFileSync } from 'fs';
 import path from 'path';
 
-let loaded = false;
-
 export function loadEnv(): void {
-  if (loaded) return;
-  loaded = true;
-
   const file = path.join(process.cwd(), '.env');
   let raw: string;
   try {

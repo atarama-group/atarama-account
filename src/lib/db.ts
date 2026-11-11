@@ -1,17 +1,25 @@
 // Atarama Account — cliente Prisma único (singleton)
 import { PrismaClient } from '@prisma/client'
-import { loadEnv } from '@/lib/env'
-
-loadEnv() // garantiza DATABASE_URL de .env aunque el sistema herede otra
+import { requireEnv } from '@/lib/env'
 
 const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
+  prisma?: PrismaClient
+  prismaUrl?: string
+}
+
+const datasourceUrl = requireEnv('DATABASE_URL')
+
+// Si .env cambió (p. ej. de Postgres local a Neon), descarta el cliente viejo.
+if (globalForPrisma.prisma && globalForPrisma.prismaUrl !== datasourceUrl) {
+  globalForPrisma.prisma = undefined
 }
 
 export const db =
   globalForPrisma.prisma ??
   new PrismaClient({
+    datasourceUrl,
     log: ['error'],
   })
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
+globalForPrisma.prisma = db
+globalForPrisma.prismaUrl = datasourceUrl
