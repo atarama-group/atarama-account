@@ -28,13 +28,24 @@ export async function POST(request: NextRequest) {
   if (exists) return jsonError(409, 'Ese username no está disponible.');
 
   // "owner" es el único username que nace owner (bootstrap del dueño).
-  const user = await db.user.create({
-    data: {
-      username,
-      passwordHash: await hashPassword(body.password),
-      role: roleForUsername(username),
-    },
-  });
+  // Carrera: si dos peticiones registran el mismo username a la vez, el índice
+  // único decide y Prisma lanza P2002 — mismo 409 que el caso "ya existe",
+  // nunca un 500 con stack en los logs del cliente.
+  let user;
+  try {
+    user = await db.user.create({
+      data: {
+        username,
+        passwordHash: await hashPassword(body.password),
+        role: roleForUsername(username),
+      },
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === 'P2002') {
+      return jsonError(409, 'Ese username no está disponible.');
+    }
+    throw error;
+  }
 
   const jti = await createSession(user.id); // cuenta creada → sesión iniciada
   await startDbSession(jti, user.id, clientIp(request), request.headers.get('user-agent') ?? '');
