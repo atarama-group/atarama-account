@@ -16,6 +16,13 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Garantiza que el motor de Prisma (binario nativo) acompañe a las funciones
+  // serverless al empaquetar (Vercel / standalone). Sin esto, en frío podría
+  // faltar `libquery_engine-*.so.node` aunque el build compile.
+  outputFileTracingIncludes: {
+    "/api": ["./node_modules/.prisma/client/**", "./node_modules/@prisma/client/**"],
+    "/api/**": ["./node_modules/.prisma/client/**", "./node_modules/@prisma/client/**"],
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
