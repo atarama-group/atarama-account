@@ -1,0 +1,19 @@
+// Atarama Account — esquema de base de datos (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Solo guardamos lo imprescindible: username y hash de contraseña.
+// Nunca guardamos la contraseña en texto plano.
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique @db.VarChar(32)
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
