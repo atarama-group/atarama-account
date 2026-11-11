@@ -1,8 +1,8 @@
-// Atarama Account — página /my-account (solo accesible con sesión válida)
+// Atarama Account — pestaña "Resumen" de /my-account (el shell va en layout.tsx)
 import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
-import { AccountView } from '@/components/account/account-view';
+import { SummaryView } from '@/components/account/summary-view';
 
 export const dynamic = 'force-dynamic'; // siempre evalúa la sesión en el servidor
 
@@ -14,14 +14,7 @@ export default async function MyAccountPage() {
     where: { id: userId },
     select: { username: true, role: true, createdAt: true }, // nunca exponemos el hash
   });
+  if (!user) redirect('/'); // la sesión apunta a una cuenta borrada: el shell lo maneja
 
-  return (
-    <div className="flex min-h-screen flex-col">
-      <AccountView
-        username={user?.username ?? null}
-        role={user?.role ?? null}
-        memberSince={user?.createdAt ?? null}
-      />
-    </div>
-  );
+  return <SummaryView username={user.username} role={user.role} memberSince={user.createdAt} />;
 }

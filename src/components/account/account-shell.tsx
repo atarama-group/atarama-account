@@ -1,0 +1,144 @@
+// Atarama Account — estructura del panel: cabecera + barra lateral + contenido.
+// Las pestañas activas navegan de verdad; las "pronto" se muestran deshabilitadas
+// para que la estructura del panel sea visible desde el día uno.
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  Bell,
+  LayoutDashboard,
+  LogOut,
+  MonitorSmartphone,
+  ShieldCheck,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { RoleBadge } from './role-badge';
+
+interface AccountShellProps {
+  username: string | null;
+  role: string | null;
+  children: React.ReactNode;
+}
+
+// Pestañas activas: rutas reales del panel.
+const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: '/my-account', label: 'Resumen', icon: LayoutDashboard },
+  { href: '/my-account/seguridad', label: 'Seguridad', icon: ShieldCheck },
+];
+
+// Pestañas propuestas, aún sin implementar.
+const NAV_SOON: { label: string; icon: LucideIcon; danger?: boolean }[] = [
+  { label: 'Sesiones', icon: MonitorSmartphone },
+  { label: 'Notificaciones', icon: Bell },
+  { label: 'Zona de peligro', icon: TriangleAlert, danger: true },
+];
+
+export function AccountShell({ username, role, children }: AccountShellProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const logout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.replace('/'); // el middleware deja volver si ya no hay sesión
+  };
+
+  // La firma del JWT era válida pero el usuario ya no existe en la BD:
+  // ofrecemos limpiar la cookie para romper cualquier estado inconsistente.
+  if (!username) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
+        <ShieldCheck className="size-10 text-amber-600" aria-hidden />
+        <h1 className="text-2xl font-bold">Tu sesión ya no es válida</h1>
+        <p className="text-muted-foreground">Parece que esta cuenta ya no existe.</p>
+        <Button onClick={logout}>Cerrar sesión y volver</Button>
+      </div>
+    );
+  }
+
+  const navItem = (href: string, label: string, Icon: LucideIcon, active: boolean) => (
+    <Link
+      key={href}
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+        active
+          ? 'bg-primary text-primary-foreground'
+          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+      }`}
+    >
+      <Icon className="size-4 shrink-0" aria-hidden />
+      {label}
+    </Link>
+  );
+
+  const soonItem = (label: string, Icon: LucideIcon, danger?: boolean) => (
+    <span
+      key={label}
+      aria-disabled
+      title="Próximamente"
+      className={`flex cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground/50 ${
+        danger ? 'text-destructive/40' : ''
+      }`}
+    >
+      <Icon className="size-4 shrink-0" aria-hidden />
+      {label}
+      <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
+        pronto
+      </span>
+    </span>
+  );
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <header className="border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+          <Link href="/my-account" className="flex items-center gap-2">
+            <ShieldCheck className="size-6 text-emerald-600" aria-hidden />
+            <span className="text-lg font-bold tracking-tight">
+              Atarama <span className="text-muted-foreground font-medium">Account</span>
+            </span>
+          </Link>
+          <Button variant="outline" size="sm" onClick={logout}>
+            <LogOut className="size-4" aria-hidden />
+            Salir
+          </Button>
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 md:flex-row md:py-8">
+        {/* Barra lateral: vertical en escritorio, fila de pestañas en móvil */}
+        <nav
+          aria-label="Secciones de la cuenta"
+          className="flex gap-1.5 overflow-x-auto md:w-60 md:shrink-0 md:flex-col md:gap-1 md:self-start md:sticky md:top-24"
+        >
+          {NAV_ACTIVE.map(({ href, label, icon }) =>
+            navItem(href, label, icon, pathname === href),
+          )}
+          <div className="hidden px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground/60 md:block">
+            Próximamente
+          </div>
+          {NAV_SOON.map(({ label, icon, danger }) => soonItem(label, icon, danger))}
+
+          {/* Tarjeta de usuario al pie de la barra lateral (solo escritorio) */}
+          <div className="mt-auto hidden rounded-lg border bg-muted/40 p-3 md:block">
+            <p className="truncate text-sm font-semibold">{username}</p>
+            {role && (
+              <div className="mt-1.5">
+                <RoleBadge role={role} />
+              </div>
+            )}
+          </div>
+        </nav>
+
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
+
+      <footer className="mt-auto border-t py-6 text-center text-sm text-muted-foreground">
+        © 2026 Atarama Group — Atarama Account
+      </footer>
+    </div>
+  );
+}

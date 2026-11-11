@@ -65,6 +65,18 @@ cliente y servidor en `src/lib/auth/password-strength.ts`:
 - Al menos una mayúscula, una minúscula, un número y un carácter especial.
 - No puede contener el username.
 
+## Panel de cuenta (/my-account)
+
+El panel tiene barra lateral con pestañas (shell en `layout.tsx`):
+
+- **Resumen** (`/my-account`): datos de la cuenta y atajos.
+- **Seguridad** (`/my-account/seguridad`): cambiar contraseña (contraseña actual + nueva con las
+  mismas reglas y medidor; endpoint `POST /api/auth/change-password`, rate-limited).
+- **Sesiones**, **Notificaciones** y **Zona de peligro**: propuestas, visibles como "pronto".
+
+El middleware (`src/proxy.ts`) protege `/my-account` y todas sus subrutas; cada página además
+recomprueba la sesión en el servidor.
+
 ## Despliegue
 
 El código NO cambia entre entornos: solo las 2 variables de entorno deciden dónde vive todo.

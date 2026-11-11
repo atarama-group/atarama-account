@@ -30,12 +30,12 @@ export default async function proxy(request: NextRequest) {
   if (pathname === '/' && logged) {
     return NextResponse.redirect(new URL('/my-account', request.url));
   }
-  if (pathname === '/my-account' && !logged) {
+  if (pathname.startsWith('/my-account') && !logged) {
     return NextResponse.redirect(new URL('/', request.url));
   }
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/', '/my-account'], // sin api, _next ni estáticos
+  matcher: ['/', '/my-account', '/my-account/:path*'], // sin api, _next ni estáticos
 };
