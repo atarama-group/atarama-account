@@ -36,7 +36,6 @@ export async function POST(request: NextRequest) {
       username: true,
       twoFactorSecret: true,
       twoFactorEnabled: true,
-      twoFactorLastPeriod: true,
     },
   });
   // Si mientras tanto la 2FA se desactivó o el usuario ya no existe, el reto
@@ -54,10 +53,6 @@ export async function POST(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   const device = describeUserAgent(userAgent);
-
-  // Paso TOTP consumido (solo se llena en la rama TOTP; los códigos de
-  // recuperación ya son de un solo uso por sí mismos).
-  let acceptedPeriod: number | null = null;
 
   if (body.recoveryCode) {
     // Gasto atómico del código: updateMany exige que siga sin usar. Si dos
@@ -83,11 +78,7 @@ export async function POST(request: NextRequest) {
     }
   } else {
     const delta = verifyTotpDelta(openSecret(user.twoFactorSecret), body.code ?? '');
-    // Anti-replay: cada paso de 30 s solo se puede consumir UNA vez. Un código
-    // interceptado dentro de su ventana (±1 paso) ya no vale: o es de un paso
-    // anterior al último gastado, o es exactamente el paso ya consumido.
-    const period = delta === null ? null : currentPeriod() + delta;
-    if (period === null || (user.twoFactorLastPeriod !== null && period <= user.twoFactorLastPeriod)) {
+    if (delta === null) {
       await bumpAccountAttempts(acctKey);
       await logActivity({
         userId: user.id,
@@ -98,7 +89,30 @@ export async function POST(request: NextRequest) {
       });
       return jsonError(401, 'Código incorrecto. Inténtalo de nuevo.');
     }
-    acceptedPeriod = period;
+    // Anti-replay ATÓMICO: cada paso de 30 s se consume UNA vez y la condición
+    // vive DENTRO del UPDATE (no en un check previo). Dos peticiones
+    // concurrentes con el mismo código interceptado (ventana ±1 paso) no
+    // pueden ganar las dos: solo una ve count === 1. Y la sesión se crea
+    // DESPUÉS de consumir el paso, nunca antes.
+    const period = currentPeriod() + delta;
+    const consumed = await db.user.updateMany({
+      where: {
+        id: user.id,
+        OR: [{ twoFactorLastPeriod: null }, { twoFactorLastPeriod: { lt: period } }],
+      },
+      data: { twoFactorLastPeriod: period },
+    });
+    if (consumed.count !== 1) {
+      await bumpAccountAttempts(acctKey);
+      await logActivity({
+        userId: user.id,
+        type: 'login_failed',
+        detail: `${activityDetail(device, ip)} · código ya utilizado (replay)`,
+        ip,
+        userAgent,
+      });
+      return jsonError(401, 'Código incorrecto. Inténtalo de nuevo.');
+    }
   }
 
   // Código aceptado: el contador de fallos de esta cuenta, a cero.
@@ -106,13 +120,6 @@ export async function POST(request: NextRequest) {
 
   const jti = await createSession(user.id);
   await startDbSession(jti, user.id, ip, userAgent);
-  if (acceptedPeriod !== null) {
-    // El paso TOTP usado queda consumido para siempre (anti-replay).
-    await db.user.update({
-      where: { id: user.id },
-      data: { twoFactorLastPeriod: acceptedPeriod },
-    });
-  }
   await logActivity({
     userId: user.id,
     type: 'login',
