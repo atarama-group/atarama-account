@@ -4,9 +4,10 @@
 'use client';
 
 import { useState } from 'react';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ChangePasswordModal } from './change-password-modal';
+import { TwoFactorCard } from './two-factor-card';
 import { SessionsCard } from './sessions-card';
 import { ActivityCard } from './activity-card';
 
@@ -46,6 +47,7 @@ export function SecurityView({ username }: SecurityViewProps) {
         </div>
       </div>
 
+      <TwoFactorCard />
       <SessionsCard />
       <ActivityCard />
 

@@ -49,6 +49,21 @@ const DDL = [
   )`,
   `CREATE INDEX IF NOT EXISTS "ActivityLog_userId_createdAt_idx"
     ON "public"."ActivityLog"("userId", "createdAt")`,
+  // 2FA (TOTP): columnas nuevas sobre User (idempotentes: si ya existen, nada).
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorSecret" VARCHAR(64)`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorEnabled" BOOLEAN NOT NULL DEFAULT false`,
+  `CREATE TABLE IF NOT EXISTS "public"."RecoveryCode" (
+    "id"        TEXT NOT NULL,
+    "userId"    TEXT NOT NULL,
+    "codeHash"  VARCHAR(64) NOT NULL,
+    "usedAt"    TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "RecoveryCode_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "RecoveryCode_codeHash_key"
+    ON "public"."RecoveryCode"("codeHash")`,
+  `CREATE INDEX IF NOT EXISTS "RecoveryCode_userId_idx"
+    ON "public"."RecoveryCode"("userId")`,
 ];
 
 // Códigos de error Postgres que significan "otra instancia ya lo creó".

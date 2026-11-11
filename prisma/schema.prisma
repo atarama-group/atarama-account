@@ -20,6 +20,11 @@ model User {
   // futuro. String validado en src/lib/auth/roles.ts: añadir un rol no exige
   // migración.
   role         String   @default("user")
+  // Verificación en dos pasos (TOTP, RFC 6238). El secreto se guarda en base32;
+  // twoFactorEnabled solo pasa a true cuando el usuario confirma un código
+  // válido (setup → enable). null = nunca activó 2FA.
+  twoFactorSecret  String?  @db.VarChar(64)
+  twoFactorEnabled Boolean  @default(false)
   createdAt    DateTime @default(now())
 }
 
@@ -54,4 +59,18 @@ model ActivityLog {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// Códigos de recuperación de 2FA: un solo uso cada uno. Se guardan SOLO como
+// hash SHA-256: si roban la BD no obtienen códigos válidos. usedAt marca el
+// gasto (null = disponible). Sin FK a User, igual que Session/ActivityLog:
+// el bootstrap idempotente (db-bootstrap.ts) la crea con DDL plana.
+model RecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String    @unique @db.VarChar(64)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

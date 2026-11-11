@@ -12,6 +12,8 @@ import {
   MonitorX,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
   UserRoundPlus,
   type LucideIcon,
 } from 'lucide-react';
@@ -33,6 +35,9 @@ const EVENT_META: Record<string, { label: string; icon: LucideIcon; danger?: boo
   logout: { label: 'Cierre de sesión', icon: LogOut },
   password_changed: { label: 'Contraseña cambiada', icon: KeyRound },
   session_revoked: { label: 'Sesión cerrada', icon: MonitorX },
+  '2fa_enabled': { label: 'Verificación en dos pasos activada', icon: ShieldCheck },
+  '2fa_disabled': { label: 'Verificación en dos pasos desactivada', icon: ShieldOff, danger: true },
+  '2fa_recovery_regenerated': { label: 'Códigos de recuperación regenerados', icon: RefreshCw },
 };
 
 const fecha = (iso: string) =>

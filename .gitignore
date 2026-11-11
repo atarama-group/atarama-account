@@ -63,3 +63,6 @@ server.log
 /mini-services/
 /tests/
 /download/
+
+# BD local de QA (Postgres embebido)
+.pgdata-qa/

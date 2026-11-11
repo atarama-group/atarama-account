@@ -56,6 +56,34 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+// ── Verificación en dos pasos (TOTP) ────────────────────────────────────────
+export const totpCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, 'Escribe los 6 dígitos de tu app autenticadora');
+
+// TOTP (6 dígitos) o un código de recuperación (XXXX-XXXX): el endpoint decide
+// por la forma. Se aceptan espacios o guiones al escribirlo a mano.
+export const codeOrRecoverySchema = z.string().trim().min(6).max(16);
+
+export const twoFaEnableSchema = z.object({ code: totpCodeSchema });
+
+export const twoFaDisableSchema = z.object({
+  password: z.string().min(1, 'Escribe tu contraseña').max(128),
+  code: codeOrRecoverySchema,
+});
+
+export const twoFaVerifySchema = z
+  .object({
+    challenge: z.string().min(20).max(1024),
+    code: totpCodeSchema.optional(),
+    recoveryCode: z.string().trim().min(6).max(16).optional(),
+  })
+  .refine((data) => Boolean(data.code ?? data.recoveryCode), {
+    message: 'Falta el código de verificación',
+    path: ['code'],
+  });
+
 // Cambiar contraseña desde el panel (Seguridad): la nueva vale las mismas reglas
 // que en el registro; la regla del username se comprueba en la ruta (necesita
 // el username real de la BD, no el del formulario).

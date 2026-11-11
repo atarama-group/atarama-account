@@ -1,8 +1,10 @@
-// Atarama Account — formulario de acceso (username + contraseña)
+// Atarama Account — formulario de acceso (username + contraseña).
+// Si la cuenta tiene 2FA, tras validar las credenciales aparece el segundo
+// paso: código de la app autenticadora o un código de recuperación.
 'use client';
 
-import { useState } from 'react';
-import { Loader2, LogIn } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, KeySquare, Loader2, LogIn } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,8 +17,17 @@ interface LoginFormProps {
 export function LoginForm({ onSuccess }: LoginFormProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [challenge, setChallenge] = useState<string | null>(null); // paso 2 activo
+  const [code, setCode] = useState('');
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
+
+  // Al salir del paso 2 (o reentrar) se limpia el código escrito.
+  useEffect(() => {
+    setCode('');
+    setRecoveryMode(false);
+  }, [challenge]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -33,6 +44,10 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
         toast({ title: 'No pudimos entrar', description: data.error, variant: 'destructive' });
         return;
       }
+      if (data.twoFactorRequired) {
+        setChallenge(data.challenge);
+        return;
+      }
       onSuccess(data.username);
     } catch {
       toast({ title: 'Error de conexión', description: 'Inténtalo de nuevo.', variant: 'destructive' });
@@ -40,6 +55,86 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       setSubmitting(false);
     }
   };
+
+  const verify = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/2fa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          recoveryMode
+            ? { challenge, recoveryCode: code }
+            : { challenge, code },
+        ),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        toast({ title: 'Código no válido', description: data.error, variant: 'destructive' });
+        return;
+      }
+      onSuccess(data.username);
+    } catch {
+      toast({ title: 'Error de conexión', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (challenge) {
+    return (
+      <form onSubmit={verify} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="login-2fa">
+            {recoveryMode ? 'Código de recuperación' : 'Código de verificación'}
+          </Label>
+          <Input
+            id="login-2fa"
+            value={code}
+            onChange={(e) =>
+              setCode(
+                recoveryMode
+                  ? e.target.value.toUpperCase().replace(/\s/g, '').slice(0, 16)
+                  : e.target.value.replace(/\D/g, '').slice(0, 6),
+              )
+            }
+            inputMode={recoveryMode ? 'text' : 'numeric'}
+            autoComplete="one-time-code"
+            placeholder={recoveryMode ? 'XXXX-XXXX' : '000000'}
+            className="text-center font-mono text-lg tracking-[0.3em]"
+            required
+          />
+          <p className="text-xs text-muted-foreground">
+            Introduce el código de 6 dígitos de tu app autenticadora para{' '}
+            <span className="font-semibold">{username}</span>.
+          </p>
+        </div>
+        <Button type="submit" className="w-full" disabled={submitting || !code}>
+          {submitting ? <Loader2 className="size-4 animate-spin" /> : <KeySquare className="size-4" />}
+          {submitting ? 'Comprobando…' : 'Verificar y entrar'}
+        </Button>
+        <div className="flex items-center justify-between text-sm">
+          <button
+            type="button"
+            className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            onClick={() => setRecoveryMode((v) => !v)}
+          >
+            {recoveryMode ? 'Usar código de la app' : 'No tienes la app? Usa un código de recuperación'}
+          </button>
+          <button
+            type="button"
+            className="flex items-center gap-1 text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            onClick={() => setChallenge(null)}
+          >
+            <ArrowLeft className="size-3.5" aria-hidden />
+            Volver
+          </button>
+        </div>
+      </form>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="space-y-4">

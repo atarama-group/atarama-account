@@ -13,7 +13,11 @@ export type ActivityType =
   | 'register'
   | 'logout'
   | 'password_changed'
-  | 'session_revoked';
+  | 'session_revoked'
+  // Verificación en dos pasos (2FA)
+  | '2fa_enabled'
+  | '2fa_disabled'
+  | '2fa_recovery_regenerated';
 
 export interface ActivityInput {
   userId: string;

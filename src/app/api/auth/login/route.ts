@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { createSession } from '@/lib/auth/session';
 import { startDbSession } from '@/lib/auth/db-session';
+import { signChallenge } from '@/lib/auth/challenge';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyPassword, DUMMY_HASH } from '@/lib/auth/password';
@@ -42,6 +43,14 @@ export async function POST(request: NextRequest) {
       });
     }
     return jsonError(401, 'Usuario o contraseña incorrectos.');
+  }
+
+  // 2FA activada: la contraseña no basta. Sin sesión todavía — solo un reto
+  // efímero (5 min) que el segundo paso (/api/auth/2fa/verify) canjea por una
+  // sesión real tras comprobar el código TOTP o un código de recuperación.
+  if (user.twoFactorEnabled && user.twoFactorSecret) {
+    const challenge = await signChallenge(user.id);
+    return NextResponse.json({ twoFactorRequired: true, challenge });
   }
 
   const jti = await createSession(user.id);
