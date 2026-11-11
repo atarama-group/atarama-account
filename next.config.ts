@@ -1,8 +1,24 @@
 import type { NextConfig } from "next";
 
+// Cabeceras HTTP de seguridad para TODAS las respuestas.
+const securityHeaders = [
+  // Prohibido embeber la app en iframes ajenos (anti clickjacking)
+  { key: "X-Frame-Options", value: "DENY" },
+  // El navegador no adivina tipos MIME (anti XSS por upload)
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  // No enviar la URL completa al saltar a otros sitios
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // Sin cámara, micrófono ni geolocalización
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Forzar HTTPS durante 2 años una vez visto el primer comercio seguro
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
-  /* config options here */
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   typescript: {
     ignoreBuildErrors: true,
   },
