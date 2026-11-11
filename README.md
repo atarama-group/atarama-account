@@ -30,6 +30,28 @@ bun run dev          # http://localhost:3000
 > Nota Neon + Prisma: usa la cadena **pooler** (`-pooler`) y **sin** `channel_binding=require`
 > (parámetro de libpq que el motor de Prisma no soporta). Deja `sslmode=require`.
 
+## Roles
+
+Dos roles de momento: **owner** (dueño) y **user** (resto). Viven en la columna
+`role` de `User`, validados en `src/lib/auth/roles.ts`: añadir un rol nuevo es
+una línea en `ROLES`, sin migraciones.
+
+- **owner**: la cuenta `admin`. Quien registre ese username nace owner.
+- **user**: cualquier otra cuenta.
+
+> ⚠️ **Reclama `admin` cuanto antes**: hasta que alguien lo registre, cualquiera
+> puede hacerlo y quedarse el rol owner. Créalo tú nada más desplegar:
+>
+> ```bash
+> DATABASE_URL="<cadena de producción>" bun run owner:seed   # o: node scripts/seed-owner.mjs
+> ```
+>
+> Genera la cuenta con una contraseña fuerte que se muestra UNA sola vez.
+> Si ya existe con otro rol, lo repara a owner; con `--reset` genera otra contraseña.
+
+Los permisos por rol (qué puede hacer cada uno) llegarán con el panel de
+administración; hoy el rol es identidad, no permisos.
+
 ## Despliegue
 
 El código NO cambia entre entornos: solo las 2 variables de entorno deciden dónde vive todo.

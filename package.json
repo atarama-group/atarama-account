@@ -12,6 +12,7 @@
     "db:stop": "bash scripts/postgres.sh stop",
     "db:push": "bash scripts/with-env.sh prisma db push --accept-data-loss",
     "db:generate": "prisma generate",
+    "owner:seed": "node scripts/seed-owner.mjs",
     "db:migrate": "bash scripts/with-env.sh prisma migrate dev",
     "db:reset": "prisma migrate reset"
   },
