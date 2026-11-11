@@ -6,6 +6,7 @@
 // el código TOTP o un código de recuperación. Sin sesión intermedia en BD:
 // si no se completa el paso 2, no queda nada vivo.
 import { SignJWT, jwtVerify } from 'jose';
+import { randomUUID } from 'crypto';
 import { requireEnv } from '@/lib/env';
 
 const CHALLENGE_MINUTES = 5;
@@ -17,17 +18,19 @@ export async function signChallenge(userId: string): Promise<string> {
   return new SignJWT({ purpose: '2fa' })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
+    .setJti(randomUUID()) // identidad del reto: permite consumirlo UNA vez
     .setIssuedAt()
     .setExpirationTime(`${CHALLENGE_MINUTES}m`)
     .sign(secret());
 }
 
-/** Valida el reto y devuelve el userId, o null si expiró/manipulado/no es reto. */
-export async function verifyChallenge(token: string): Promise<string | null> {
+/** Valida el reto y devuelve userId + jti, o null si expiró/manipulado/no es reto. */
+export async function verifyChallenge(token: string): Promise<{ userId: string; jti: string } | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     if (payload.purpose !== '2fa') return null;
-    return typeof payload.sub === 'string' ? payload.sub : null;
+    if (typeof payload.sub !== 'string' || typeof payload.jti !== 'string') return null;
+    return { userId: payload.sub, jti: payload.jti };
   } catch {
     return null;
   }

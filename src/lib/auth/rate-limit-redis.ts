@@ -64,4 +64,13 @@ export const redisStore: RateStore = {
   async reset(key) {
     await command(['del', PREFIX + key], 0);
   },
+  async putIfAbsent(key, ttlMs) {
+    // SET NX PX: reserva la clave solo si no existía. 'OK' = ganamos la
+    // reserva; null = alguien ya la consumió. Un solo viaje, atómico.
+    const raw = await command<string | null>(
+      ['set', PREFIX + key, '1', 'px', ttlMs, 'nx'],
+      null,
+    );
+    return raw === 'OK';
+  },
 };

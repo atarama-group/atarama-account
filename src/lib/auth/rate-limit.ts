@@ -18,6 +18,9 @@ export interface RateStore {
   ttlMs(key: string): Promise<number>;
   /** Pone el contador a cero (p. ej. tras un login correcto). */
   reset(key: string): Promise<void>;
+  /** Reserva la clave SI NO existía (true). false = ya estaba reservada.
+   *  Para consumos de un solo uso, p. ej. el reto 2FA del login. */
+  putIfAbsent(key: string, ttlMs: number): Promise<boolean>;
 }
 
 // loadEnv se usa antes de elegir store: el .env local puede traer las
@@ -61,6 +64,13 @@ const memoryStore: RateStore = {
   },
   async reset(key) {
     attempts.delete(key);
+  },
+  async putIfAbsent(key, ttlMs) {
+    const now = Date.now();
+    const existing = attempts.get(key);
+    if (existing && existing.resetAt >= now) return false; // ya reservada
+    attempts.set(key, { count: 1, resetAt: now + ttlMs });
+    return true;
   },
 };
 

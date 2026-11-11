@@ -12,7 +12,7 @@ import { verifyTotpDelta, currentPeriod, recoveryCodeHash } from '@/lib/auth/tot
 import { openSecret } from '@/lib/auth/secret-box';
 import { twoFaVerifySchema } from '@/lib/auth/validation';
 import { guardApi, guardAccount, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
-import { ACCOUNT_VERIFY_LIMIT, ACCOUNT_WINDOW_MS, bumpAccountAttempts, clearAccountAttempts } from '@/lib/auth/rate-limit';
+import { ACCOUNT_VERIFY_LIMIT, ACCOUNT_WINDOW_MS, bumpAccountAttempts, clearAccountAttempts, rateStore } from '@/lib/auth/rate-limit';
 
 // Puerta del login: estricto. 10 intentos por IP cada 5 minutos (igual que el
 // propio login: un atacante con la contraseña no puede machacar el código).
@@ -26,8 +26,9 @@ export async function POST(request: NextRequest) {
   const body = await parseBody(request, twoFaVerifySchema);
   if (body instanceof NextResponse) return body;
 
-  const userId = await verifyChallenge(body.challenge);
-  if (!userId) return jsonError(401, 'El intento ha caducado. Vuelve a iniciar sesión.');
+  const challenge = await verifyChallenge(body.challenge);
+  if (!challenge) return jsonError(401, 'El intento ha caducado. Vuelve a iniciar sesión.');
+  const userId = challenge.userId;
 
   const user = await db.user.findUnique({
     where: { id: userId },
@@ -117,6 +118,18 @@ export async function POST(request: NextRequest) {
 
   // Código aceptado: el contador de fallos de esta cuenta, a cero.
   await clearAccountAttempts(acctKey);
+
+  // El reto es de UN solo uso: se consume aquí, al aceptarse el código (no
+  // antes: un código erróneo no obliga a re-login). Su TTL cubre de sobra la
+  // vida del reto (5 min): aunque el reto se filtre, ya no canjea otra sesión.
+  const freshChallenge = await (await rateStore()).putIfAbsent(
+    `2fach:${challenge.jti}`,
+    6 * 60 * 1000,
+  );
+  if (!freshChallenge) {
+    await bumpAccountAttempts(acctKey);
+    return jsonError(401, 'El intento ha caducado. Vuelve a iniciar sesión.');
+  }
 
   const jti = await createSession(user.id);
   await startDbSession(jti, user.id, ip, userAgent);
