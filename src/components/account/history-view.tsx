@@ -1,7 +1,8 @@
 // Atarama Account — pestaña "Historial": tabla completa de la actividad con
 // paginación (10 por página), borrado uno a uno, borrado total con
-// confirmación y descarga de una copia en JSON. La tarjeta de Seguridad
-// muestra las últimas 10 y enlaza aquí cuando hay más.
+// confirmación y descarga de una copia en JSON. Se llega desde el modal de
+// actividad (tarjeta de Seguridad → botón → modal → "Ver historial completo")
+// o directo desde la barra lateral.
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -23,7 +24,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { EVENT_META, fallbackMeta, fecha, type ActivityEvent } from './activity-meta';
+import { type ActivityEvent } from './activity-meta';
+import { ActivityRow } from './activity-row';
 
 const PAGE_SIZE = 10;
 
@@ -191,59 +193,16 @@ export function HistoryView() {
             </p>
           )}
 
-          {events?.map((event) => {
-            const meta = EVENT_META[event.type] ?? fallbackMeta(event.type);
-            const Icon = meta.icon;
-            const busy = busyId === event.id;
-            return (
-              <div
-                key={event.id}
-                className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-lg p-2 hover:bg-muted/50 sm:grid-cols-[auto_1fr_auto_auto_auto]"
-              >
-                <span
-                  className={`flex size-9 items-center justify-center rounded-lg ${
-                    meta.danger ? 'bg-red-100' : 'bg-muted'
-                  }`}
-                >
-                  <Icon
-                    className={`size-4 ${meta.danger ? 'text-red-600' : 'text-muted-foreground'}`}
-                    aria-hidden
-                  />
-                </span>
-                <span className="min-w-0">
-                  <span
-                    className={`block text-sm font-medium ${meta.danger ? 'text-red-600' : ''}`}
-                  >
-                    {meta.label}
-                  </span>
-                  {event.detail && (
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {event.detail}
-                    </span>
-                  )}
-                </span>
-                <span className="hidden max-w-40 truncate font-mono text-xs text-muted-foreground sm:block">
-                  {event.ip || '—'}
-                </span>
-                <time
-                  dateTime={event.createdAt}
-                  className="text-xs text-muted-foreground sm:tabular-nums"
-                >
-                  {fecha(event.createdAt)}
-                </time>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 text-muted-foreground hover:text-destructive"
-                  aria-label={`Eliminar evento del ${fecha(event.createdAt)}`}
-                  disabled={busy || purging}
-                  onClick={() => void deleteOne(event.id)}
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </Button>
-              </div>
-            );
-          })}
+          {events?.map((event) => (
+            <ActivityRow
+              key={event.id}
+              event={event}
+              showIp
+              deleting={busyId === event.id}
+              disabled={busyId !== null || purging}
+              onDelete={(id) => void deleteOne(id)}
+            />
+          ))}
         </div>
 
         {/* Paginación: solo tiene sentido con más de una página */}

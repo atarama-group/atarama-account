@@ -68,7 +68,7 @@ HAS=$(curl -s -H "Cookie: $CK_A" "$BASE/api/auth/activity?pageSize=3" | grep -c 
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/auth/activity" -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d "{\"id\":\"$ID_A\"}")
 [ "$CODE" = 404 ] && ok "reborrar el mismo id: 404" || bad "reborrar devolvió $CODE"
 
-echo "== 5. Navegador: tarjetas lado a lado y botón a la pestaña =="
+echo "== 5. Navegador: tarjeta compacta y modal de actividad =="
 agent-browser open "$BASE" >/dev/null 2>&1
 agent-browser cookies clear >/dev/null 2>&1   # el navegador puede traer sesión de otro QA
 agent-browser open "$BASE" >/dev/null 2>&1
@@ -79,13 +79,30 @@ agent-browser press Enter >/dev/null 2>&1
 agent-browser wait --url "my-account" --timeout 15000 >/dev/null 2>&1 && ok "login en el navegador" || bad "no entró: $(agent-browser get url)"
 agent-browser open "$BASE/my-account/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Verificación en dos pasos" --timeout 10000 >/dev/null 2>&1 && ok "Seguridad carga" || bad "Seguridad no carga"
-agent-browser screenshot qa-shots/hist-01-seguridad.png >/dev/null 2>&1
-agent-browser find role button click --name "Ver historial completo" >/dev/null 2>&1
-agent-browser wait --url "historial" --timeout 10000 >/dev/null 2>&1 \
-  && ok "botón 'Ver historial completo' lleva a la pestaña (>10 eventos)" || bad "no navegó al historial: $(agent-browser get url)"
 # El login del navegador acaba de añadir un evento: total dinámico, no fijo.
 T_A=$(curl -s -H "Cookie: $CK_A" "$BASE/api/auth/activity?pageSize=1" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).total))')
 [ "$T_A" -ge 11 ] && ok "total actual de A: $T_A eventos" || { bad "total de A insuficiente: $T_A"; exit 1; }
+# La tarjeta NO muestra contenido hasta que se pulsa el botón (queja del dueño)
+N=$(agent-browser get count 'button[aria-label^="Eliminar evento"]' 2>/dev/null | tr -dc '0-9')
+[ "$N" = "0" ] && ok "sin pulsar nada, la tarjeta no muestra ningún evento" || bad "contenido visible sin pulsar: $N filas"
+agent-browser screenshot qa-shots/hist-01-seguridad.png >/dev/null 2>&1
+agent-browser find role button click --name "Ver actividad" >/dev/null 2>&1
+agent-browser wait --text "Actividad reciente" --timeout 10000 >/dev/null 2>&1 && ok "el botón abre el MODAL de actividad" || bad "el modal no abrió"
+sleep 1
+N=$(agent-browser get count 'button[aria-label^="Eliminar evento"]' 2>/dev/null | tr -dc '0-9')
+[ "$N" = "10" ] && ok "modal página 1: 10 eventos con su papelera" || bad "filas en el modal: $N"
+agent-browser screenshot qa-shots/hist-01b-modal.png >/dev/null 2>&1
+agent-browser find role button click --name "Siguiente" >/dev/null 2>&1
+sleep 2
+N=$(agent-browser get count 'button[aria-label^="Eliminar evento"]' 2>/dev/null | tr -dc '0-9')
+[ "$N" = "$((T_A - 10))" ] && ok "modal Siguiente → $((T_A - 10)) restantes" || bad "filas modal página 2: $N (esperaba $((T_A - 10)))"
+agent-browser find role button click --name "Anterior" >/dev/null 2>&1
+sleep 2
+N=$(agent-browser get count 'button[aria-label^="Eliminar evento"]' 2>/dev/null | tr -dc '0-9')
+[ "$N" = "10" ] && ok "modal Anterior → página 1 otra vez" || bad "filas al volver en el modal: $N"
+agent-browser find role button click --name "Ver historial completo" >/dev/null 2>&1
+agent-browser wait --url "historial" --timeout 10000 >/dev/null 2>&1 \
+  && ok "desde el modal se va a la pestaña Historial" || bad "no navegó al historial: $(agent-browser get url)"
 
 echo "== 6. Navegador: pestaña Historial con paginación =="
 agent-browser screenshot qa-shots/hist-02-tabla.png >/dev/null 2>&1
