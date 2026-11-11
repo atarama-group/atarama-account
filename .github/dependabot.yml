@@ -1,0 +1,14 @@
+# Atarama Account — Dependabot: actualizaciones semanales de dependencias.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
+    groups:
+      menores-y-parches:
+        update-types:
+          - "minor"
+          - "patch"
