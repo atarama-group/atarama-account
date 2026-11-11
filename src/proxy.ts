@@ -22,8 +22,7 @@ import { jwtVerify } from 'jose';
 import { randomBytes } from 'crypto';
 import { requireEnv } from '@/lib/env';
 import { db } from '@/lib/db';
-
-const SESSION_COOKIE = 'atarama_session';
+import { SESSION_COOKIE } from '@/lib/auth/session-cookie';
 
 /** Política CSP para páginas: scripts solo con nonce generado AHORA. */
 function contentSecurityPolicy(nonce: string): string {

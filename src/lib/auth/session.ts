@@ -7,8 +7,9 @@ import { randomUUID } from 'crypto';
 import { cookies } from 'next/headers';
 import { requireEnv } from '@/lib/env';
 import { db } from '@/lib/db';
+import { SESSION_COOKIE } from './session-cookie';
 
-export const SESSION_COOKIE = 'atarama_session';
+export { SESSION_COOKIE };
 const SESSION_DAYS = 7;
 
 export interface ActiveSession {
