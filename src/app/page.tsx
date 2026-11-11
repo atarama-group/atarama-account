@@ -2,6 +2,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useSession } from '@/hooks/use-session';
 import { Navbar } from '@/components/landing/navbar';
 import { Hero } from '@/components/landing/hero';
@@ -9,6 +10,7 @@ import { AuthModal, AuthTab } from '@/components/auth/auth-modal';
 import { useToast } from '@/hooks/use-toast';
 
 export default function Home() {
+  const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<AuthTab>('login');
   const { username, loading, refresh, logout } = useSession();
@@ -21,7 +23,8 @@ export default function Home() {
 
   const handleAuthed = (name: string) => {
     void refresh();
-    toast({ title: `¡Bienvenido, ${name}!`, description: 'Tu sesión está activa.' });
+    // Un usuario autenticado nunca se queda en "/": a su cuenta.
+    router.replace('/my-account');
   };
 
   const handleLogout = async () => {
