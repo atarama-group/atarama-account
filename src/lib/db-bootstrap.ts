@@ -50,8 +50,13 @@ const DDL = [
   `CREATE INDEX IF NOT EXISTS "ActivityLog_userId_createdAt_idx"
     ON "public"."ActivityLog"("userId", "createdAt")`,
   // 2FA (TOTP): columnas nuevas sobre User (idempotentes: si ya existen, nada).
-  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorSecret" VARCHAR(64)`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorSecret" VARCHAR(256)`,
+  // El secreto ahora va cifrado (v1:iv|tag|ct ≈ 83 chars): ensancha la columna
+  // si venía de una versión anterior. Idempotente: si ya es 256, no-op.
+  `ALTER TABLE "public"."User" ALTER COLUMN "twoFactorSecret" TYPE VARCHAR(256)`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorEnabled" BOOLEAN NOT NULL DEFAULT false`,
+  // Anti-replay del TOTP: último paso de 30 s consumido.
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorLastPeriod" INTEGER`,
   `CREATE TABLE IF NOT EXISTS "public"."RecoveryCode" (
     "id"        TEXT NOT NULL,
     "userId"    TEXT NOT NULL,

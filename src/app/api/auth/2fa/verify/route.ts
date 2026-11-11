@@ -8,7 +8,8 @@ import { startDbSession } from '@/lib/auth/db-session';
 import { verifyChallenge } from '@/lib/auth/challenge';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
-import { verifyTotp, recoveryCodeHash } from '@/lib/auth/totp';
+import { verifyTotpDelta, currentPeriod, recoveryCodeHash } from '@/lib/auth/totp';
+import { openSecret } from '@/lib/auth/secret-box';
 import { twoFaVerifySchema } from '@/lib/auth/validation';
 import { guardApi, guardAccount, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 import { ACCOUNT_VERIFY_LIMIT, ACCOUNT_WINDOW_MS, bumpAccountAttempts, clearAccountAttempts } from '@/lib/auth/rate-limit';
@@ -30,7 +31,13 @@ export async function POST(request: NextRequest) {
 
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { id: true, username: true, twoFactorSecret: true, twoFactorEnabled: true },
+    select: {
+      id: true,
+      username: true,
+      twoFactorSecret: true,
+      twoFactorEnabled: true,
+      twoFactorLastPeriod: true,
+    },
   });
   // Si mientras tanto la 2FA se desactivó o el usuario ya no existe, el reto
   // ya no vale: nada de entrar "por inercia".
@@ -47,6 +54,10 @@ export async function POST(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   const device = describeUserAgent(userAgent);
+
+  // Paso TOTP consumido (solo se llena en la rama TOTP; los códigos de
+  // recuperación ya son de un solo uso por sí mismos).
+  let acceptedPeriod: number | null = null;
 
   if (body.recoveryCode) {
     // Gasto atómico del código: updateMany exige que siga sin usar. Si dos
@@ -70,16 +81,24 @@ export async function POST(request: NextRequest) {
       });
       return jsonError(401, 'Código de recuperación no válido.');
     }
-  } else if (!verifyTotp(user.twoFactorSecret, body.code ?? '')) {
-    await bumpAccountAttempts(acctKey);
-    await logActivity({
-      userId: user.id,
-      type: 'login_failed',
-      detail: `${activityDetail(device, ip)} · verificación en dos pasos fallida`,
-      ip,
-      userAgent,
-    });
-    return jsonError(401, 'Código incorrecto. Inténtalo de nuevo.');
+  } else {
+    const delta = verifyTotpDelta(openSecret(user.twoFactorSecret), body.code ?? '');
+    // Anti-replay: cada paso de 30 s solo se puede consumir UNA vez. Un código
+    // interceptado dentro de su ventana (±1 paso) ya no vale: o es de un paso
+    // anterior al último gastado, o es exactamente el paso ya consumido.
+    const period = delta === null ? null : currentPeriod() + delta;
+    if (period === null || (user.twoFactorLastPeriod !== null && period <= user.twoFactorLastPeriod)) {
+      await bumpAccountAttempts(acctKey);
+      await logActivity({
+        userId: user.id,
+        type: 'login_failed',
+        detail: `${activityDetail(device, ip)} · verificación en dos pasos fallida`,
+        ip,
+        userAgent,
+      });
+      return jsonError(401, 'Código incorrecto. Inténtalo de nuevo.');
+    }
+    acceptedPeriod = period;
   }
 
   // Código aceptado: el contador de fallos de esta cuenta, a cero.
@@ -87,6 +106,13 @@ export async function POST(request: NextRequest) {
 
   const jti = await createSession(user.id);
   await startDbSession(jti, user.id, ip, userAgent);
+  if (acceptedPeriod !== null) {
+    // El paso TOTP usado queda consumido para siempre (anti-replay).
+    await db.user.update({
+      where: { id: user.id },
+      data: { twoFactorLastPeriod: acceptedPeriod },
+    });
+  }
   await logActivity({
     userId: user.id,
     type: 'login',

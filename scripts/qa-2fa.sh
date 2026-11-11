@@ -11,6 +11,7 @@ BASE=http://localhost:3000
 QA=/tmp/qa
 mkdir -p "$QA"
 PASS=0; FAIL=0
+ab() { timeout 30 agent-browser "$@"; }  # el navegador headless a veces se cuelga: nunca mas de 30 s por comando
 ok() { echo "✅ PASS: $1"; PASS=$((PASS+1)); }
 bad() { echo "❌ FAIL: $1"; FAIL=$((FAIL+1)); }
 
@@ -20,6 +21,18 @@ JAR=/tmp/qa-jar-2fa
 
 # Código TOTP vigente para un secreto base32 (otpauth, misma lib que el server)
 totp() { node -e "const {TOTP}=require('otpauth'); console.log(new TOTP({secret:process.argv[1],digits:6,period:30,algorithm:'SHA1'}).generate())" "$1" 2>/dev/null; }
+# Igual pero para un paso DESPLAZADO: totp_at <secreto> <segundos_desde_ahora>
+totp_at() { node -e "const {TOTP}=require('otpauth'); console.log(new TOTP({secret:process.argv[1],digits:6,period:30,algorithm:'SHA1'}).generate({timestamp:Date.now()+Number(process.argv[2])*1000}))" "$1" "$2" 2>/dev/null; }
+# Valor de una columna de la BD (para comprobar el cifrado en reposo)
+dbval() { bun -e '
+import fs from "fs";
+const url = fs.readFileSync(".env","utf8").match(/DATABASE_URL=(.*)/)[1].trim().replace(/^\"|\"$/g,"");
+const { Client } = require("pg");
+const c = new Client({ connectionString: url });
+await c.connect();
+const r = await c.query(process.argv.at(-1));
+console.log(r.rows[0] ? String(Object.values(r.rows[0])[0]) : "");
+await c.end();' "$1" 2>/dev/null; }
 
 jq_get() { echo "$1" | bun -e 'const d=await new Response(Bun.stdin.stream()).json(); const v=eval("d." + process.argv.at(-1)); console.log(v === undefined ? "" : String(v))' "$2" 2>/dev/null; }
 
@@ -46,7 +59,7 @@ try {
 cleanup_user
 
 # ── Arrancar servidor ────────────────────────────────────────────────────────
-pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; sleep 2
+pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; rm -rf .next; sleep 2
 setsid bash -c 'exec bun run dev > /dev/null 2>&1' &
 for i in $(seq 1 60); do
   curl -s --max-time 2 "$BASE/api" 2>/dev/null | rg -q '"ok":true' && break; sleep 1
@@ -82,9 +95,16 @@ S=$(curl -s -b "$JAR" "$BASE/api/auth/2fa/status")
 [ "$(jq_get "$S" enabled)" = "true" ] && [ "$(jq_get "$S" recoveryCodesLeft)" = "10" ] \
   && ok "estado: activada con 10 códigos" || bad "estado tras enable: $S"
 
+# El secreto descansa CIFRADO en BD (AES-256-GCM): ni rastro del base32 en claro.
+ENC=$(dbval "SELECT \"twoFactorSecret\" FROM \"User\" WHERE username = 'qa_2fa'")
+echo "$ENC" | rg -q '^v1:' && [ -n "$SEC" ] && ! echo "$ENC" | rg -qF "$SEC" \
+  && ok "secreto TOTP cifrado en BD (prefijo v1:, sin base32 en claro)" \
+  || bad "secreto en claro o corrupto: ${ENC:0:16}…"
+
 # Login con 2FA: reto sin cookie y /me cerrado
 rm -f "$JAR"-l1
 L=$(curl -s -c "$JAR"-l1 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.1' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 CH=$(jq_get "$L" challenge)
 echo "$L" | rg -q '"twoFactorRequired":true' && [ -n "$CH" ] \
@@ -95,39 +115,70 @@ C=$(curl -s -b "$JAR"-l1 -o /dev/null -w '%{http_code}' "$BASE/api/auth/me")
 [ "$C" = 401 ] && ok "/me con solo contraseña → 401" || bad "me tras reto: $C"
 
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
-  -H 'Content-Type: application/json' -d "{\"challenge\":\"$CH.tocado\",\"code\":\"123456\"}")
+  -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.1' \
+  -d "{\"challenge\":\"$CH.tocado\",\"code\":\"123456\"}")
 [ "$C" = 401 ] && ok "reto manipulado → 401" || bad "reto manipulado: $C"
 
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
-  -H 'Content-Type: application/json' -d "{\"challenge\":\"$CH\",\"code\":\"000002\"}")
+  -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.1' \
+  -d "{\"challenge\":\"$CH\",\"code\":\"000002\"}")
 [ "$C" = 401 ] && ok "código TOTP erróneo → 401" || bad "verify erróneo: $C"
 
 T=$(totp "$SEC")
 V=$(curl -s -c "$JAR"-l1 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 4.4.4.1' \
   -d "{\"challenge\":\"$CH\",\"code\":\"$T\"}")
 echo "$V" | rg -q "\"username\":\"$U\"" && ok "verify con TOTP correcto → entra" || bad "verify: $V"
 C=$(curl -s -b "$JAR"-l1 -o /dev/null -w '%{http_code}' "$BASE/api/auth/me")
 [ "$C" = 200 ] && ok "/me tras verify → 200" || bad "me tras verify: $C"
 
+# Anti-replay: el MISMO código ya consumido no vuelve a abrir la puerta,
+# ni siquiera dentro de su ventana de validez (±1 paso, 90 s).
+L=$(curl -s -c "$JAR"-lr -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.2' \
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+CHR=$(jq_get "$L" challenge)
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
+  -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.2' \
+  -d "{\"challenge\":\"$CHR\",\"code\":\"$T\"}")
+[ "$C" = 401 ] && ok "anti-replay: el mismo código de 30 s → 401" || bad "replay aceptado: $C"
+
+# Un código del paso SIGUIENTE (+30 s) sí vale: la ventana sigue viva.
+T2=$(totp_at "$SEC" 30)
+L=$(curl -s -c "$JAR"-lr2 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.3' \
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+CHR2=$(jq_get "$L" challenge)
+V=$(curl -s -c "$JAR"-lr2 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 4.4.4.2' \
+  -d "{\"challenge\":\"$CHR2\",\"code\":\"$T2\"}")
+echo "$V" | rg -q '"username"' && ok "anti-replay: código del paso siguiente → entra" || bad "paso siguiente: $V"
+
 # Códigos de recuperación: 1er uso vale, reutilización no, contador baja
 L=$(curl -s -c "$JAR"-l2 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.4' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 CH2=$(jq_get "$L" challenge); R1=$(jq_get "$EN" "recoveryCodes[0]")
 V=$(curl -s -c "$JAR"-l2 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 4.4.4.3' \
   -d "{\"challenge\":\"$CH2\",\"recoveryCode\":\"$R1\"}")
 echo "$V" | rg -q '"username"' && ok "recuperación: 1er uso entra" || bad "recuperación 1er uso: $V"
 
 L=$(curl -s -c "$JAR"-l3 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.5' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 CH3=$(jq_get "$L" challenge)
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
-  -H 'Content-Type: application/json' -d "{\"challenge\":\"$CH3\",\"recoveryCode\":\"$R1\"}")
+  -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.4' \
+  -d "{\"challenge\":\"$CH3\",\"recoveryCode\":\"$R1\"}")
 [ "$C" = 401 ] && ok "recuperación: reutilización → 401 (un solo uso)" || bad "reuso: $C"
 
 L=$(curl -s -c "$JAR"-l4 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.6' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 CH4=$(jq_get "$L" challenge); R2=$(jq_get "$EN" "recoveryCodes[1]")
 V=$(curl -s -c "$JAR"-l4 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 4.4.4.5' \
   -d "{\"challenge\":\"$CH4\",\"recoveryCode\":\"$R2\"}")
 echo "$V" | rg -q '"username"' && ok "recuperación: otro código distinto entra" || bad "recuperación 2º: $V"
 
@@ -152,6 +203,7 @@ S=$(curl -s -b "$JAR" "$BASE/api/auth/2fa/status")
 
 rm -f "$JAR"-l5
 L=$(curl -s -c "$JAR"-l5 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.7' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 echo "$L" | rg -q '"username"' && ! echo "$L" | rg -q twoFactorRequired \
   && ok "sin 2FA el login entra directo (sin reto)" || bad "login post-disable: $L"
@@ -167,16 +219,20 @@ REG=$(curl -s -X POST -b "$JAR" -H 'Content-Type: application/json' \
 [ "$(jq_get "$REG" "recoveryCodes.length")" = "10" ] && ok "regenerar: 10 códigos nuevos" || bad "regenerate: $REG"
 
 L=$(curl -s -c "$JAR"-l6 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.8' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 CH6=$(jq_get "$L" challenge); RV=$(jq_get "$EN" "recoveryCodes[2]")
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
-  -H 'Content-Type: application/json' -d "{\"challenge\":\"$CH6\",\"recoveryCode\":\"$RV\"}")
+  -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.6' \
+  -d "{\"challenge\":\"$CH6\",\"recoveryCode\":\"$RV\"}")
 [ "$C" = 401 ] && ok "los códigos ANTIGUOS ya no valen → 401" || bad "código viejo: $C"
 
 L=$(curl -s -c "$JAR"-l7 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.9' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 CH7=$(jq_get "$L" challenge); RN=$(jq_get "$REG" "recoveryCodes[0]")
 V=$(curl -s -c "$JAR"-l7 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 4.4.4.7' \
   -d "{\"challenge\":\"$CH7\",\"recoveryCode\":\"$RN\"}")
 echo "$V" | rg -q '"username"' && ok "los códigos NUEVOS valen" || bad "código nuevo: $V"
 
@@ -188,73 +244,84 @@ echo "$A" | rg -q 'con verificación en dos pasos' \
   && ok "historial: login con 2FA queda detallado" || bad "historial sin login 2FA"
 
 # ══ FASE B: navegador ════════════════════════════════════════════════════════
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1
-agent-browser find label "Username" fill "$U" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
+# El navegador headless a veces arranca en about:blank (pestaña "wedged"):
+# volver a navegar lo recupera. Reintenta hasta ver la landing.
+for i in 1 2 3; do
+  ab open "$BASE" >/dev/null 2>&1
+  ab wait --text "Atarama Account" --timeout 20000 >/dev/null 2>&1 && break
+  ab close >/dev/null 2>&1
+done
+ab find role button click --name "Entrar" >/dev/null 2>&1
+ab wait --text "Username" --timeout 30000 >/dev/null 2>&1
+ab find label "Username" fill "$U" >/dev/null 2>&1
+ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
+ab press Enter >/dev/null 2>&1
 # El input #login-2fa SOLO existe en el paso 2FA (test por elemento, no por texto)
-agent-browser wait --fn "document.getElementById('login-2fa') !== null" --timeout 30000 >/dev/null 2>&1 \
+ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: tras credenciales aparece el paso 2FA" || bad "UI: no aparece el paso 2FA"
 
 T=$(totp "$SEC")
-agent-browser find label "Código de verificación" fill "$T" >/dev/null 2>&1
-agent-browser wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Verificar y entrar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
-agent-browser eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Verificar y entrar'))?.click()" >/dev/null 2>&1
-agent-browser wait --url "my-account" --timeout 30000 >/dev/null 2>&1 \
+ab find label "Código de verificación" fill "$T" >/dev/null 2>&1
+ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Verificar y entrar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
+ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Verificar y entrar'))?.click()" >/dev/null 2>&1
+ab wait --url "my-account" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: verify con TOTP entra al panel" || bad "UI: no entró tras verify"
 
-agent-browser open "$BASE/my-account/seguridad" >/dev/null 2>&1
-agent-browser wait --text "Verificación en dos pasos" --timeout 30000 >/dev/null 2>&1
+ab open "$BASE/my-account/seguridad" >/dev/null 2>&1
+# Misma resistencia: si la pestaña se quedó en blanco, reabrir.
+for i in 1 2 3; do
+  ab wait --text "Verificación en dos pasos" --timeout 20000 >/dev/null 2>&1 && break
+  ab open "$BASE/my-account/seguridad" >/dev/null 2>&1
+done
 # El botón "Regenerar" solo se renderiza con 2FA activa (el historial también
 # contiene la palabra "activada": no vale ese texto como test).
-agent-browser wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Regenerar'))" --timeout 30000 >/dev/null 2>&1 \
+ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Regenerar'))" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: tarjeta muestra 2FA activada" || bad "UI: sin badge activada"
 
 # Desactivar desde la UI: modal contraseña + código
-agent-browser find role button click --name "Desactivar" >/dev/null 2>&1
-agent-browser wait --text "contraseña y un código" --timeout 30000 >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
+ab find role button click --name "Desactivar" >/dev/null 2>&1
+ab wait --text "contraseña y un código" --timeout 30000 >/dev/null 2>&1
+ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
 T=$(totp "$SEC")
-agent-browser find label "Código de la app o de recuperación" fill "$T" >/dev/null 2>&1
-agent-browser wait --fn "[...document.querySelectorAll('form button')].some(b => b.textContent.includes('Desactivar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
-agent-browser eval "[...document.querySelectorAll('form button')].find(b => b.textContent.includes('Desactivar'))?.click()" >/dev/null 2>&1
-agent-browser wait --text "Añade un segundo candado" --timeout 30000 >/dev/null 2>&1 \
+ab find label "Código de la app o de recuperación" fill "$T" >/dev/null 2>&1
+ab wait --fn "[...document.querySelectorAll('form button')].some(b => b.textContent.includes('Desactivar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
+ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.includes('Desactivar'))?.click()" >/dev/null 2>&1
+ab wait --text "Añade un segundo candado" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: desactivada desde el modal (vuelve el botón Activar)" || bad "UI: no se desactivó"
 
 # Activar desde la UI: modal QR → código → códigos de recuperación.
 # El botón se deshabilita mientras carga el estado: esperar a que esté ACTIVO
 # antes de pulsarlo (un click sobre un disabled no hace nada).
-agent-browser wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Activar' && !b.disabled)" --timeout 30000 >/dev/null 2>&1
-agent-browser eval "[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Activar')?.click()" >/dev/null 2>&1
-agent-browser wait --text "Paso 1 de 2" --timeout 30000 >/dev/null 2>&1 \
+ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Activar' && !b.disabled)" --timeout 30000 >/dev/null 2>&1
+ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Activar')?.click()" >/dev/null 2>&1
+ab wait --text "Paso 1 de 2" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: modal de alta con QR abierto" || bad "UI: modal de alta no abrió"
-agent-browser screenshot "$QA/20-2fa-qr.png" >/dev/null 2>&1
-SECUI=$(agent-browser eval "[...document.querySelectorAll('code')].map(c => c.textContent.trim()).find(t => t.length >= 32)" 2>/dev/null | tail -1 | tr -d '"')
+ab screenshot "$QA/20-2fa-qr.png" >/dev/null 2>&1
+SECUI=$(ab eval "[...document.querySelectorAll('code')].map(c => c.textContent.trim()).find(t => t.length >= 32)" 2>/dev/null | tail -1 | tr -d '"')
 echo "$SECUI" > "$QA/secui.txt"
 echo "$SECUI" | rg -q '^[A-Z2-7]{32}$' && ok "UI: secreto visible para alta manual (base32 de 32)" || bad "UI: secreto no visible/inválido: '$SECUI'"
 T=$(totp "$SECUI")
-agent-browser find label "Código de 6 dígitos" fill "$T" >/dev/null 2>&1
-agent-browser wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Confirmar y activar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
-agent-browser eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Confirmar y activar'))?.click()" >/dev/null 2>&1
-agent-browser wait --text "Paso 2 de 2" --timeout 30000 >/dev/null 2>&1 \
+ab find label "Código de 6 dígitos" fill "$T" >/dev/null 2>&1
+ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Confirmar y activar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
+ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Confirmar y activar'))?.click()" >/dev/null 2>&1
+ab wait --text "Paso 2 de 2" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: activada y muestra códigos de recuperación" || bad "UI: sin pantalla de códigos"
-NC=$(agent-browser eval "[...document.querySelectorAll('code')].filter(c => c.textContent.includes('-')).length" 2>/dev/null | tail -1 | tr -d '"')
+NC=$(ab eval "[...document.querySelectorAll('code')].filter(c => c.textContent.includes('-')).length" 2>/dev/null | tail -1 | tr -d '"')
 [ "$NC" = "10" ] && ok "UI: 10 códigos de recuperación en el grid" || bad "UI: códigos=$NC"
-agent-browser screenshot "$QA/21-2fa-codigos.png" >/dev/null 2>&1
-agent-browser find role button click --name "Ya los guardé" >/dev/null 2>&1
+ab screenshot "$QA/21-2fa-codigos.png" >/dev/null 2>&1
+ab find role button click --name "Ya los guardé" >/dev/null 2>&1
 # Solo con 2FA activa se renderiza "Regenerar códigos" (el historial también
 # contiene la palabra "activada": no vale ese texto como test).
-agent-browser wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Regenerar'))" --timeout 30000 >/dev/null 2>&1 \
+ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Regenerar'))" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: tras el alta queda activada con contador" || bad "UI: alta no completada"
 
-# ══ FASE C: rate limit de /2fa/verify ════════════════════════════════════════
+# ══ FASE C: rate limit de /2fa/verify (por IP y por cuenta) ══════════════════
 L=$(curl -s -c "$JAR"-lc -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 3.3.3.10' \
   -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
 CHC=$(jq_get "$L" challenge)
 BURST=""
-for i in 1 2 3 4 5 6; do
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
   C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
     -H 'Content-Type: application/json' -d "{\"challenge\":\"$CHC\",\"code\":\"000009\"}")
   BURST="$BURST $C"
@@ -264,7 +331,7 @@ echo "$BURST" | rg -q 429 && ok "fase C: ráfaga de códigos erróneos → 429 (
 
 # ── Limpieza ─────────────────────────────────────────────────────────────────
 cleanup_user
-agent-browser close >/dev/null 2>&1
+ab close >/dev/null 2>&1
 pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null
 
 echo ""

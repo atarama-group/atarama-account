@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { generateTotpSecret, totpUri } from '@/lib/auth/totp';
+import { sealSecret } from '@/lib/auth/secret-box';
 import { guardApi, jsonError } from '@/lib/auth/guard';
 
 export async function POST(request: NextRequest) {
@@ -23,7 +24,12 @@ export async function POST(request: NextRequest) {
   if (user.twoFactorEnabled) return jsonError(400, 'La verificación en dos pasos ya está activada.');
 
   const secret = generateTotpSecret();
-  await db.user.update({ where: { id: session.userId }, data: { twoFactorSecret: secret } });
+  // Cifrado en reposo (secret-box.ts): un dump de la BD no basta para saltar
+  // el 2FA. El secreto en claro solo viaja UNA vez al dueño de la sesión.
+  await db.user.update({
+    where: { id: session.userId },
+    data: { twoFactorSecret: sealSecret(secret) },
+  });
 
   return NextResponse.json({
     otpauthUri: totpUri(secret, user.username),

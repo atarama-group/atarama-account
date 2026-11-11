@@ -45,9 +45,22 @@ export function totpUri(secret: string, username: string): string {
 
 /** ¿El código de 6 dígitos vale para este secreto? Ventana ±1 paso (90 s). */
 export function verifyTotp(secret: string, code: string): boolean {
-  if (!/^\d{6}$/.test(code)) return false;
+  return verifyTotpDelta(secret, code) !== null;
+}
+
+/** Igual que verifyTotp pero devuelve el PASO emparejado: delta en pasos de
+ *  30 s respecto a ahora (-1, 0 o +1). Sirve para el anti-replay: sumado al
+ *  paso actual da el paso absoluto consumido, que se compara contra el último
+ *  que la cuenta gastó (twoFactorLastPeriod). */
+export function verifyTotpDelta(secret: string, code: string): number | null {
+  if (!/^\d{6}$/.test(code)) return null;
   const totp = new TOTP({ secret, issuer: ISSUER, digits: 6, period: 30, algorithm: 'SHA1' });
-  return totp.validate({ token: code, window: 1 }) !== null;
+  return totp.validate({ token: code, window: 1 });
+}
+
+/** Paso absoluto actual: épocas de 30 s desde 1970. */
+export function currentPeriod(): number {
+  return Math.floor(Date.now() / 1000 / 30);
 }
 
 // Alfabeto sin caracteres ambiguos (sin 0/O/1/I/L): los códigos se escriben a

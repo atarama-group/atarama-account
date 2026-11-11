@@ -4,7 +4,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
-import { generateRecoveryCodes, recoveryCodeHash, verifyTotp } from '@/lib/auth/totp';
+import { generateRecoveryCodes, recoveryCodeHash, verifyTotpDelta } from '@/lib/auth/totp';
+import { openSecret } from '@/lib/auth/secret-box';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { twoFaEnableSchema } from '@/lib/auth/validation';
@@ -28,11 +29,15 @@ export async function POST(request: NextRequest) {
   if (user.twoFactorEnabled) return jsonError(400, 'La verificación en dos pasos ya está activada.');
   if (!user.twoFactorSecret) return jsonError(400, 'Genera primero el código QR (paso 1).');
 
-  if (!verifyTotp(user.twoFactorSecret, body.code)) {
+  const delta = verifyTotpDelta(openSecret(user.twoFactorSecret), body.code);
+  if (delta === null) {
     return jsonError(400, 'Código incorrecto. Comprueba que el QR está bien escaneado.');
   }
 
   // Códigos nuevos: limpiamos restos de altas anteriores y guardamos solo hashes.
+  // OJO: el código del alta NO consume su paso de 30 s (anti-replay empieza en
+  // el primer LOGIN): si consumiera el suyo, quien active el 2FA y entre
+  // inmediatamente vería su código rechazado hasta el siguiente paso.
   const codes = generateRecoveryCodes(10);
   await db.$transaction([
     db.recoveryCode.deleteMany({ where: { userId: session.userId } }),

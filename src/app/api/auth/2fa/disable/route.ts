@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { normalizeRecoveryCode, recoveryCodeHash, verifyTotp } from '@/lib/auth/totp';
+import { openSecret } from '@/lib/auth/secret-box';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { DUMMY_HASH, verifyPassword } from '@/lib/auth/password';
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
   const isTotp = /^\d{6}$/.test(normalizeRecoveryCode(body.code));
   let codeOk = false;
   if (isTotp) {
-    codeOk = verifyTotp(user.twoFactorSecret, body.code);
+    codeOk = verifyTotp(openSecret(user.twoFactorSecret), body.code);
   } else {
     const spent = await db.recoveryCode.updateMany({
       where: {
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
   await db.$transaction([
     db.user.update({
       where: { id: user.id },
-      data: { twoFactorEnabled: false, twoFactorSecret: null },
+      data: { twoFactorEnabled: false, twoFactorSecret: null, twoFactorLastPeriod: null },
     }),
     db.recoveryCode.deleteMany({ where: { userId: user.id } }),
   ]);

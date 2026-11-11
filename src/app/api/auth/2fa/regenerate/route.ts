@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { generateRecoveryCodes, recoveryCodeHash, verifyTotp } from '@/lib/auth/totp';
+import { openSecret } from '@/lib/auth/secret-box';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { DUMMY_HASH, verifyPassword } from '@/lib/auth/password';
@@ -36,7 +37,10 @@ export async function POST(request: NextRequest) {
 
   // Regenerar exige la app autenticadora (un código de recuperación no basta:
   // con solo ellos un ladrón podría renovar los códigos que encuentra).
-  if (!/^\d{6}$/.test(body.code.trim()) || !verifyTotp(user.twoFactorSecret, body.code)) {
+  if (
+    !/^\d{6}$/.test(body.code.trim()) ||
+    !verifyTotp(openSecret(user.twoFactorSecret), body.code)
+  ) {
     return jsonError(400, 'Código de la app incorrecto.');
   }
 

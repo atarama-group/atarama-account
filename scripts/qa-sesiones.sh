@@ -38,7 +38,7 @@ finally { await c.end(); }' 2>/dev/null | tail -1
 cleanup_user
 
 # ── Arrancar servidor ────────────────────────────────────────────────────────
-pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; sleep 2
+pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; rm -rf .next; sleep 2
 setsid bash -c 'exec bun run dev > /dev/null 2>&1' &
 for i in $(seq 1 60); do
   curl -s --max-time 2 "$BASE/api" 2>/dev/null | rg -q '"ok":true' && break; sleep 1

@@ -20,11 +20,17 @@ model User {
   // futuro. String validado en src/lib/auth/roles.ts: añadir un rol no exige
   // migración.
   role         String   @default("user")
-  // Verificación en dos pasos (TOTP, RFC 6238). El secreto se guarda en base32;
-  // twoFactorEnabled solo pasa a true cuando el usuario confirma un código
-  // válido (setup → enable). null = nunca activó 2FA.
-  twoFactorSecret  String?  @db.VarChar(64)
+  // Verificación en dos pasos (TOTP, RFC 6238). El secreto se guarda CIFRADO
+  // con AES-256-GCM (secret-box.ts, clave derivada de AUTH_SECRET): "v1:" +
+  // base64url(iv|tag|ciphertext) ≈ 83 chars. twoFactorEnabled solo pasa a true
+  // cuando el usuario confirma un código válido (setup → enable).
+  // null = nunca activó 2FA.
+  twoFactorSecret  String?  @db.VarChar(256)
   twoFactorEnabled Boolean  @default(false)
+  // Anti-replay: último paso de 30 s consumido por un código TOTP aceptado.
+  // Un mismo código (o uno de un paso anterior) no puede volver a usarse,
+  // ni siquiera dentro de su ventana de validez. null = ninguno aún.
+  twoFactorLastPeriod Int?
   createdAt    DateTime @default(now())
 }
 
