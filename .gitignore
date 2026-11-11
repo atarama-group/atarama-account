@@ -53,6 +53,8 @@ test
 prompt
 
 server.log
+# token de GitHub guardado solo en local (nunca se sube)
+.ghpat
 # Skills directory
 /skills/
 # interno del sandbox / demos del scaffold
