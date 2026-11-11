@@ -2,10 +2,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { createSession } from '@/lib/auth/session';
+import { startDbSession } from '@/lib/auth/db-session';
+import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { describeUserAgent } from '@/lib/user-agent';
 import { hashPassword } from '@/lib/auth/password';
 import { registerSchema, RESERVED_USERNAMES } from '@/lib/auth/validation';
 import { roleForUsername } from '@/lib/auth/roles';
-import { guardApi, parseBody, jsonError } from '@/lib/auth/guard';
+import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
 // Anti abuso: máx. 5 registros por IP cada 10 minutos.
 const LIMIT = 5;
@@ -33,6 +36,16 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  await createSession(user.id); // cuenta creada → sesión iniciada
+  const jti = await createSession(user.id); // cuenta creada → sesión iniciada
+  await startDbSession(jti, user.id, clientIp(request), request.headers.get('user-agent') ?? '');
+  const ip = clientIp(request);
+  const userAgent = request.headers.get('user-agent') ?? '';
+  await logActivity({
+    userId: user.id,
+    type: 'register',
+    detail: activityDetail(describeUserAgent(userAgent), ip),
+    ip,
+    userAgent,
+  });
   return NextResponse.json({ username: user.username, role: user.role }, { status: 201 });
 }

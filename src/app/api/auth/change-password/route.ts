@@ -1,13 +1,18 @@
 // POST /api/auth/change-password — cambia la contraseña de la sesión activa.
-// Requiere contraseña actual correcta (anti-tomacuentas) y la nueva vale las
-// mismas reglas que en el registro (password-strength.ts).
+// Requiere contraseña actual correcta (anti-tomacuentas), la nueva vale las
+// mismas reglas que en el registro (password-strength.ts) y, al terminar,
+// CIERRA TODAS LAS DEMÁS SESIONES (patrón universal: si te robaron una
+// sesión, cambiar la contraseña la expulsa). La sesión actual sigue viva.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { getSessionUserId } from '@/lib/auth/session';
+import { getSession } from '@/lib/auth/session';
+import { revokeOtherDbSessions } from '@/lib/auth/db-session';
+import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { describeUserAgent } from '@/lib/user-agent';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '@/lib/auth/password';
 import { changePasswordSchema } from '@/lib/auth/validation';
 import { passesRule } from '@/lib/auth/password-strength';
-import { guardApi, parseBody, jsonError } from '@/lib/auth/guard';
+import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
 // Anti abuso: máx. 5 intentos por IP cada 10 minutos (frena fuerza bruta sobre
 // la contraseña actual).
@@ -18,13 +23,13 @@ export async function POST(request: NextRequest) {
   const blocked = guardApi(request, 'change-password', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
-  const userId = await getSessionUserId();
-  if (!userId) return jsonError(401, 'Necesitas una sesión activa.');
+  const session = await getSession();
+  if (!session) return jsonError(401, 'Necesitas una sesión activa.');
 
   const body = await parseBody(request, changePasswordSchema);
   if (body instanceof NextResponse) return body;
 
-  const user = await db.user.findUnique({ where: { id: userId } });
+  const user = await db.user.findUnique({ where: { id: session.userId } });
 
   // Tiempo constante aunque la cuenta no exista (patrón del login).
   const currentOk = await verifyPassword(
@@ -46,6 +51,21 @@ export async function POST(request: NextRequest) {
   await db.user.update({
     where: { id: user.id },
     data: { passwordHash: await hashPassword(body.newPassword) },
+  });
+
+  // Fuera las demás sesiones: la de este dispositivo continúa.
+  const closed = await revokeOtherDbSessions(user.id, session.jti);
+  const ip = clientIp(request);
+  const userAgent = request.headers.get('user-agent') ?? '';
+  await logActivity({
+    userId: user.id,
+    type: 'password_changed',
+    detail:
+      closed > 0
+        ? `Contraseña cambiada · ${closed} ${closed === 1 ? 'sesión cerrada' : 'sesiones cerradas'} en otros dispositivos`
+        : activityDetail(describeUserAgent(userAgent), ip),
+    ip,
+    userAgent,
   });
 
   return NextResponse.json({ ok: true }); // la sesión sigue válida (el JWT no depende del hash)

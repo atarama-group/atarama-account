@@ -1,8 +1,8 @@
-// Atarama Account — bootstrap del esquema: crea la tabla "User" si falta.
+// Atarama Account — bootstrap del esquema: crea las tablas si faltan.
 //
 // Por qué existe: la variable DATABASE_URL puede apuntar a una base de datos
 // recién creada (otra rama de Neon, una BD nueva de la integración Vercel+Neon,
-// un VPS recién estrenado) donde la tabla aún no existe → P2021 al registrar.
+// un VPS recién estrenado) donde las tablas aún no existen → P2021 al registrar.
 // En vez de depurar cuál cadena vive en cada dashboard, la app se repara sola:
 //
 //   - idempotente: CREATE TABLE / INDEX IF NOT EXISTS (no toca datos nunca);
@@ -13,20 +13,43 @@
 // Cambios de ESTRUCTURA (columnas nuevas, etc.) siguen necesitando `db:push`.
 import type { PrismaClient } from '@prisma/client';
 
-// Igual que la DDL de Prisma: mismos nombres de constraint e índice.
-const DDL_TABLE = `
-  CREATE TABLE IF NOT EXISTS "public"."User" (
+// Igual que la DDL de Prisma: mismos nombres de constraint e índices.
+const DDL = [
+  `CREATE TABLE IF NOT EXISTS "public"."User" (
     "id"          TEXT NOT NULL,
     "username"    VARCHAR(32) NOT NULL,
     "passwordHash" TEXT NOT NULL,
     "role"        TEXT NOT NULL DEFAULT 'user',
     "createdAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "User_pkey" PRIMARY KEY ("id")
-  )`;
-
-const DDL_INDEX = `
-  CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key"
-  ON "public"."User"("username")`;
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key"
+    ON "public"."User"("username")`,
+  `CREATE TABLE IF NOT EXISTS "public"."Session" (
+    "id"         TEXT NOT NULL,
+    "userId"     TEXT NOT NULL,
+    "userAgent"  TEXT NOT NULL DEFAULT '',
+    "ip"         TEXT NOT NULL DEFAULT '',
+    "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "revokedAt"  TIMESTAMP(3),
+    CONSTRAINT "Session_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "Session_userId_idx"
+    ON "public"."Session"("userId")`,
+  `CREATE TABLE IF NOT EXISTS "public"."ActivityLog" (
+    "id"        TEXT NOT NULL,
+    "userId"    TEXT NOT NULL,
+    "type"      TEXT NOT NULL,
+    "detail"    TEXT NOT NULL DEFAULT '',
+    "ip"        TEXT NOT NULL DEFAULT '',
+    "userAgent" TEXT NOT NULL DEFAULT '',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ActivityLog_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ActivityLog_userId_createdAt_idx"
+    ON "public"."ActivityLog"("userId", "createdAt")`,
+];
 
 // Códigos de error Postgres que significan "otra instancia ya lo creó".
 const RACE_CODES = new Set(['42P07', '42710', '23505']); // duplicate_table/object/unique
@@ -38,10 +61,7 @@ let loggedError = false;
 export function ensureSchema(client: PrismaClient): Promise<void> {
   done ??= (async () => {
     try {
-      await client.$transaction([
-        client.$executeRawUnsafe(DDL_TABLE),
-        client.$executeRawUnsafe(DDL_INDEX),
-      ]);
+      await client.$transaction(DDL.map((ddl) => client.$executeRawUnsafe(ddl)));
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code && RACE_CODES.has(code)) return; // otra instancia lo creó: OK

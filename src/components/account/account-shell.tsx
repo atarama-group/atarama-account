@@ -9,7 +9,6 @@ import {
   Bell,
   LayoutDashboard,
   LogOut,
-  MonitorSmartphone,
   ShieldCheck,
   TriangleAlert,
   type LucideIcon,
@@ -30,8 +29,8 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
 ];
 
 // Pestañas propuestas, aún sin implementar.
+// "Sesiones" e historial viven ahora DENTRO de Seguridad: no se listan aquí.
 const NAV_SOON: { label: string; icon: LucideIcon; danger?: boolean }[] = [
-  { label: 'Sesiones', icon: MonitorSmartphone },
   { label: 'Notificaciones', icon: Bell },
   { label: 'Zona de peligro', icon: TriangleAlert, danger: true },
 ];

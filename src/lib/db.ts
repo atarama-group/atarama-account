@@ -1,5 +1,11 @@
-// Atarama Account — cliente Prisma único (singleton)
+// Atarama Account — cliente Prisma único (singleton).
+// Usa el driver adapter de pg (recomendado por Neon): las consultas van por
+// node-postgres dentro de Node, con su DNS resiliente (happy eyeballs), en vez
+// del motor Rust de Prisma, que se queda clavado si el resolver del entorno
+// devuelve direcciones que no responden primero (le pasaba en el sandbox y
+// puede pasar en redes corporativas).
 import { PrismaClient } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
 import { requireEnv } from '@/lib/env'
 import { ensureSchema } from '@/lib/db-bootstrap'
 
@@ -12,7 +18,7 @@ const datasourceUrl = requireEnv('DATABASE_URL')
 
 function makeClient() {
   const base = new PrismaClient({
-    datasourceUrl,
+    adapter: new PrismaPg({ connectionString: datasourceUrl, max: 5 }),
     log: ['error'],
   })
 

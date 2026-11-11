@@ -22,3 +22,36 @@ model User {
   role         String   @default("user")
   createdAt    DateTime @default(now())
 }
+
+// Sesiones activas: una fila por dispositivo con sesión iniciada. El JWT lleva
+// su tokenId (jti) en el payload y aquí vive su estado: si la fila se marca
+// revocada, el token deja de valer aunque la firma sea válida (cerrar sesión
+// remota, cambio de contraseña, "cerrar todas"). Sin FK a User a propósito:
+// el bootstrap idempotente (db-bootstrap.ts) las crea con DDL plana.
+model Session {
+  id         String    @id // = jti del JWT
+  userId     String
+  userAgent  String    @default("")
+  ip         String    @default("")
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime? // null = activa
+
+  @@index([userId])
+}
+
+// Historial de actividad: cada evento relevante de la cuenta queda registrado
+// aquí a través del helper único logActivity() (src/lib/auth/activity.ts):
+// login, login fallido, registro, logout, cambio de contraseña, sesión
+// revocada... Se muestra en Seguridad → Historial de actividad.
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // login | login_failed | register | logout | password_changed | session_revoked
+  detail    String   @default("")
+  ip        String   @default("")
+  userAgent String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}

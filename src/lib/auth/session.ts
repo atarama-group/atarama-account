@@ -1,17 +1,30 @@
-// Atarama Account — sesión JWT firmada, guardada en cookie httpOnly
+// Atarama Account — sesión JWT firmada, guardada en cookie httpOnly.
+// El JWT lleva además un jti (ID de sesión): la sesión solo vale si existe una
+// fila viva en la tabla Session (db-session.ts). Así "cerrar sesión en otro
+// dispositivo" o cambiar la contraseña invalida tokens ya firmados.
 import { SignJWT, jwtVerify } from 'jose';
+import { randomUUID } from 'crypto';
 import { cookies } from 'next/headers';
 import { requireEnv } from '@/lib/env';
+import { db } from '@/lib/db';
 
 export const SESSION_COOKIE = 'atarama_session';
 const SESSION_DAYS = 7;
 
+export interface ActiveSession {
+  userId: string;
+  /** ID de sesión (jti del JWT), igual a la clave de la fila en Session. */
+  jti: string;
+}
+
 const secret = () =>
   new TextEncoder().encode(requireEnv('AUTH_SECRET'));
 
-/** Crea la sesión: firma un JWT y lo deja en una cookie httpOnly. */
-export async function createSession(userId: string): Promise<void> {
-  const token = await new SignJWT({ sub: userId })
+/** Crea la sesión: firma un JWT con jti y lo deja en una cookie httpOnly.
+ *  Devuelve el jti para que el llamador cree su fila en la tabla Session. */
+export async function createSession(userId: string): Promise<string> {
+  const jti = randomUUID();
+  const token = await new SignJWT({ sub: userId, jti })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DAYS}d`)
@@ -25,23 +38,47 @@ export async function createSession(userId: string): Promise<void> {
     path: '/',
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });
+  return jti;
 }
 
-/** Devuelve el userId de la sesión activa, o null si no es válida. */
-export async function getSessionUserId(): Promise<string | null> {
+/** Sesión activa completa: firma válida + fila en BD viva y sin revocar. */
+export async function getSession(): Promise<ActiveSession | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
+  let sub: string | undefined;
+  let jti: string | undefined;
   try {
     const { payload } = await jwtVerify(token, secret());
-    return typeof payload.sub === 'string' ? payload.sub : null;
+    sub = typeof payload.sub === 'string' ? payload.sub : undefined;
+    jti = typeof payload.jti === 'string' ? payload.jti : undefined;
   } catch {
     return null; // token expirado, manipulado o ausente
   }
+  if (!sub || !jti) return null; // sin jti = token antiguo anterior a las sesiones
+
+  const row = await db.session.findUnique({
+    where: { id: jti },
+    select: { userId: true, revokedAt: true },
+  });
+  if (!row || row.revokedAt || row.userId !== sub) return null; // revocada o ajena
+
+  // Última actividad de la sesión (best-effort: no bloquea si falla).
+  await db.session
+    .update({ where: { id: jti }, data: { lastSeenAt: new Date() } })
+    .catch(() => undefined);
+
+  return { userId: sub, jti };
 }
 
-/** Cierra la sesión eliminando la cookie. */
+/** Devuelve el userId de la sesión activa, o null si no es válida. */
+export async function getSessionUserId(): Promise<string | null> {
+  return (await getSession())?.userId ?? null;
+}
+
+/** Cierra la sesión eliminando la cookie. La fila de Session la revoca
+ *  antes el llamador (logout) si quiere dejarla registrada. */
 export async function destroySession(): Promise<void> {
   const store = await cookies();
   store.delete(SESSION_COOKIE);

@@ -83,7 +83,7 @@ export function ChangePasswordModal({ username, open, onOpenChange }: ChangePass
       onOpenChange(false); // el useEffect deja el formulario limpio para la próxima
       toast({
         title: 'Contraseña actualizada',
-        description: 'Usa la nueva la próxima vez que entres.',
+        description: 'Se cerraron las sesiones en otros dispositivos.',
       });
     } catch {
       toast({
