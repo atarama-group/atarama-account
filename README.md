@@ -54,7 +54,7 @@ El código NO cambia entre entornos: solo las 2 variables de entorno deciden dó
 
 5. **Importante**: la app solo debe ser alcanzable por el proxy (firewall al 3000). Así el
    `X-Forwarded-For` lo fija Caddy y nadie puede saltarse el rate-limit suplantando IPs.
-6. **Monitoreo**: `GET /api/health` devuelve `{"ok":true,"database":"up"}` (503 si la BD cae).
+6. **Monitoreo**: `GET /api` devuelve `{"ok":true,"database":"up"}` (503 si la BD cae).
 
 ## Seguridad de los endpoints
 
