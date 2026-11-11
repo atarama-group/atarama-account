@@ -7,6 +7,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ROLE_LABELS, isRole } from '@/lib/auth/roles';
 
+// Color del badge según el rol (owner ámbar, admin índigo, soporte celeste).
+const ROLE_BADGE_STYLES: Record<string, string> = {
+  owner: 'border-amber-300 bg-amber-100 text-amber-800',
+  admin: 'border-indigo-300 bg-indigo-100 text-indigo-800',
+  support: 'border-sky-300 bg-sky-100 text-sky-800',
+};
+
 interface AccountViewProps {
   username: string | null;
   role: string | null;
@@ -63,11 +70,7 @@ export function AccountView({ username, role, memberSince }: AccountViewProps) {
                 {role && (
                   <Badge
                     variant="outline"
-                    className={
-                      role === 'owner'
-                        ? 'border-amber-300 bg-amber-100 text-amber-800'
-                        : 'text-muted-foreground'
-                    }
+                    className={ROLE_BADGE_STYLES[role] ?? 'text-muted-foreground'}
                   >
                     {isRole(role) ? ROLE_LABELS[role] : 'Usuario'}
                   </Badge>
