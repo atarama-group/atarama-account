@@ -30,7 +30,7 @@ const FEATURES = [
 
 export function Hero({ username, onLoginClick, onRegisterClick }: HeroProps) {
   return (
-    <section className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:py-24">
+    <section className="flex w-full flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:px-6 sm:py-24 lg:px-8">
       <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl">
         Hola Mundo<span className="text-emerald-600">.</span>
       </h1>

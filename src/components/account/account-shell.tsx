@@ -94,7 +94,7 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+        <div className="flex h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/my-account" className="flex items-center gap-2">
             <ShieldCheck className="size-6 text-emerald-600" aria-hidden />
             <span className="text-lg font-bold tracking-tight">
@@ -108,7 +108,7 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 md:flex-row md:py-8">
+      <div className="flex w-full flex-1 flex-col gap-6 px-4 py-6 sm:px-6 md:flex-row md:py-8 lg:px-8">
         {/* Barra lateral: vertical en escritorio, fila de pestañas en móvil */}
         <nav
           aria-label="Secciones de la cuenta"
@@ -136,7 +136,7 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
         <main className="min-w-0 flex-1">{children}</main>
       </div>
 
-      <footer className="mt-auto border-t py-6 text-center text-sm text-muted-foreground">
+      <footer className="mt-auto border-t px-4 py-6 text-center text-sm text-muted-foreground sm:px-6 lg:px-8">
         © 2026 Atarama Group — Atarama Account
       </footer>
     </div>

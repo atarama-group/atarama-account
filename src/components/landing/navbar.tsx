@@ -15,7 +15,7 @@ interface NavbarProps {
 export function Navbar({ username, loading, onLoginClick, onLogout }: NavbarProps) {
   return (
     <header className="border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
+      <div className="flex h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-6 text-emerald-600" aria-hidden />
           <span className="text-lg font-bold tracking-tight">
