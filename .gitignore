@@ -66,3 +66,4 @@ server.log
 
 # BD local de QA (Postgres embebido)
 .pgdata-qa/
+/qa-shots/

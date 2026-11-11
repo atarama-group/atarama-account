@@ -1,65 +1,17 @@
-// Atarama Account — página única: landing + modal de acceso
-'use client';
+// Atarama Account — ruta "/": SE RENDERIZA POR PETICIÓN (force-dynamic).
+//
+// Por qué no puede ser estática: el proxy (src/proxy.ts) estampa en cada
+// respuesta una CSP con un nonce nuevo. Next solo inyecta ese nonce en SUS
+// scripts cuando el HTML se genera dinámicamente; en una página prerenderizada
+// el HTML cacheado no lleva nonce y 'strict-dynamic' bloquearía todos los
+// scripts: la página pintaría el esqueleto y jamás hidrataría (el botón
+// "Entrar" no aparecería nunca). Es el mismo motivo por el que /my-account es
+// force-dynamic (su layout lo declara).
+// La parte interactiva vive en HomeClient (componente cliente).
+import { HomeClient } from '@/components/landing/home-client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useSession } from '@/hooks/use-session';
-import { Navbar } from '@/components/landing/navbar';
-import { Hero } from '@/components/landing/hero';
-import { AuthModal, AuthTab } from '@/components/auth/auth-modal';
-import { useToast } from '@/hooks/use-toast';
+export const dynamic = 'force-dynamic';
 
 export default function Home() {
-  const router = useRouter();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [modalTab, setModalTab] = useState<AuthTab>('login');
-  const { username, loading, refresh, logout } = useSession();
-  const { toast } = useToast();
-
-  const openModal = (tab: AuthTab) => {
-    setModalTab(tab);
-    setModalOpen(true);
-  };
-
-  const handleAuthed = (name: string) => {
-    void refresh();
-    // Un usuario autenticado nunca se queda en "/": a su cuenta.
-    router.replace('/my-account');
-  };
-
-  const handleLogout = async () => {
-    await logout();
-    toast({ title: 'Sesión cerrada', description: 'Hasta pronto.' });
-  };
-
-  return (
-    <div className="flex min-h-screen flex-col">
-      <Navbar
-        username={username}
-        loading={loading}
-        onLoginClick={() => openModal('login')}
-        onLogout={handleLogout}
-      />
-
-      <main className="flex flex-1 flex-col">
-        <Hero
-          username={username}
-          onLoginClick={() => openModal('login')}
-          onRegisterClick={() => openModal('register')}
-        />
-      </main>
-
-      <footer className="mt-auto border-t py-6 text-center text-sm text-muted-foreground">
-        © 2026 Atarama Group — Atarama Account
-      </footer>
-
-      <AuthModal
-        open={modalOpen}
-        tab={modalTab}
-        onOpenChange={setModalOpen}
-        onTabChange={setModalTab}
-        onSuccess={handleAuthed}
-      />
-    </div>
-  );
+  return <HomeClient />;
 }
