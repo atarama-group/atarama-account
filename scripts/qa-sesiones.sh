@@ -138,20 +138,29 @@ agent-browser open "$BASE/my-account/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Sesiones activas" --timeout 30000 >/dev/null 2>&1
 agent-browser get count "[title='Próximamente']" | rg -q '^2$' \
   && ok "UI: menú sin 'Sesiones' (solo 2 pendientes)" || bad "UI: el menú aún lista Sesiones"
+# El botón de sesiones vive AL COSTADO del de contraseña; el listado va en modal.
+TILE="[...document.querySelectorAll('button')].find(b => b.textContent.includes('Sesiones activas'))"
+agent-browser wait --fn "$TILE !== undefined" --timeout 30000 >/dev/null 2>&1 \
+  && ok "UI: botón de sesiones al costado de contraseña" || bad "UI: falta el botón de sesiones"
+agent-browser wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Cambiar contraseña'))" --timeout 30000 >/dev/null 2>&1 \
+  && ok "UI: botón de cambiar contraseña al costado" || bad "UI: falta el botón de contraseña"
+agent-browser eval "$TILE?.click()" >/dev/null 2>&1
 agent-browser wait --fn "document.body.innerText.includes('ESTA SESIÓN')" --timeout 30000 >/dev/null 2>&1 \
-  && ok "UI: ficha de sesión actual con badge" || bad "UI: falta el badge 'esta sesión'"
+  && ok "UI: modal lista la sesión actual con badge" || bad "UI: el modal no muestra la sesión actual"
 agent-browser wait --text "Inicio de sesión" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: historial muestra eventos" || bad "UI: historial vacío"
 agent-browser screenshot "$QA/10-seguridad-sesiones.png" >/dev/null 2>&1
 
-# Cerrar UNA sesión ajena desde la UI: toast + la ficha desaparece.
-# Creamos antes una segunda sesión por API para que la UI tenga un botón 'Cerrar'.
+# Cerrar UNA sesión ajena desde la UI (dentro del modal): toast + la ficha desaparece.
+# Creamos antes una segunda sesión por API para que el modal tenga un botón 'Cerrar'.
 rm -f "$JAR"-f
 curl -s -c "$JAR"-f -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -d "{\"username\":\"qa_ses\",\"password\":\"$PWD2\"}" >/dev/null
-agent-browser reload >/dev/null 2>&1 # la lista se cargó antes de crear F: recarga
+agent-browser reload >/dev/null 2>&1 # el modal se cerró con la recarga: reabrir
+agent-browser wait --fn "$TILE !== undefined" --timeout 30000 >/dev/null 2>&1
+agent-browser eval "$TILE?.click()" >/dev/null 2>&1
 agent-browser wait --fn "document.body.innerText.includes('ESTA SESIÓN')" --timeout 30000 >/dev/null 2>&1 # lista cargada
-# Espera determinista del botón del tile (evita el 'Cerrar las demás' de la cabecera) y click exacto
+# Espera determinista del botón del tile (evita el 'Cerrar las demás' del modal) y click exacto
 agent-browser wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Cerrar')" --timeout 10000 >/dev/null 2>&1 || true
 agent-browser eval "[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cerrar')?.click()" >/dev/null 2>&1
 agent-browser wait --text "Ese dispositivo tendrá que volver a entrar." --timeout 8000 >/dev/null 2>&1 \

@@ -1,22 +1,54 @@
-// Atarama Account — pestaña "Seguridad": tarjeta de contraseña (abre el modal),
-// sesiones activas e historial de actividad. Formularios pesados en modal;
-// listas en grid para que la página respire.
+// Atarama Account — pestaña "Seguridad": dos acciones lado a lado (cambiar
+// contraseña y sesiones activas, cada una abre su modal), verificación en dos
+// pasos e historial de actividad como tarjetas. Formularios y listas pesadas
+// en modal; la página respira.
 'use client';
 
 import { useState } from 'react';
-import { KeyRound, ShieldCheck } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ChevronRight, KeyRound, MonitorSmartphone } from 'lucide-react';
 import { ChangePasswordModal } from './change-password-modal';
 import { TwoFactorCard } from './two-factor-card';
-import { SessionsCard } from './sessions-card';
+import { SessionsModal } from './sessions-modal';
 import { ActivityCard } from './activity-card';
 
 interface SecurityViewProps {
   username: string;
 }
 
+/** Botón-tile de acción: icono + título + descripción, con flecha al borde. */
+function ActionTile(props: {
+  onClick: () => void;
+  icon: React.ReactNode;
+  iconClass: string;
+  title: string;
+  description: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className="group flex items-center gap-4 rounded-xl border bg-card p-5 text-left shadow-sm transition-colors hover:bg-accent/40"
+    >
+      <div
+        className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${props.iconClass}`}
+      >
+        {props.icon}
+      </div>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{props.title}</span>
+        <span className="block text-sm text-muted-foreground">{props.description}</span>
+      </span>
+      <ChevronRight
+        className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+        aria-hidden
+      />
+    </button>
+  );
+}
+
 export function SecurityView({ username }: SecurityViewProps) {
-  const [modalOpen, setModalOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -27,31 +59,33 @@ export function SecurityView({ username }: SecurityViewProps) {
         </p>
       </div>
 
-      {/* Contraseña: abrir el modal de cambio */}
-      <div className="rounded-xl border bg-card p-6 shadow-sm">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100">
-            <KeyRound className="size-5 text-emerald-700" aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-semibold">Contraseña</h2>
-            <p className="text-sm text-muted-foreground">
-              Cámbiala cuando quieras: la escribes tú o la genera Atarama. Al
-              guardar, cerramos las sesiones de los demás dispositivos.
-            </p>
-          </div>
-          <Button onClick={() => setModalOpen(true)}>
-            <KeyRound className="size-4" aria-hidden />
-            Cambiar contraseña
-          </Button>
-        </div>
+      {/* Acciones lado a lado: contraseña | sesiones, cada una en su modal */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <ActionTile
+          onClick={() => setPasswordOpen(true)}
+          icon={<KeyRound className="size-5 text-emerald-700" aria-hidden />}
+          iconClass="bg-emerald-100"
+          title="Cambiar contraseña"
+          description="La escribes tú o la genera Atarama. Al guardar, cerramos las sesiones de los demás dispositivos."
+        />
+        <ActionTile
+          onClick={() => setSessionsOpen(true)}
+          icon={<MonitorSmartphone className="size-5 text-sky-700" aria-hidden />}
+          iconClass="bg-sky-100"
+          title="Sesiones activas"
+          description="Dónde está tu cuenta abierta. Cierra con un clic la que no reconozcas."
+        />
       </div>
 
       <TwoFactorCard />
-      <SessionsCard />
       <ActivityCard />
 
-      <ChangePasswordModal username={username} open={modalOpen} onOpenChange={setModalOpen} />
+      <ChangePasswordModal
+        username={username}
+        open={passwordOpen}
+        onOpenChange={setPasswordOpen}
+      />
+      <SessionsModal open={sessionsOpen} onOpenChange={setSessionsOpen} />
     </div>
   );
 }
