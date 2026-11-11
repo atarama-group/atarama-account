@@ -56,5 +56,14 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
+// Cambiar contraseña desde el panel (Seguridad): la nueva vale las mismas reglas
+// que en el registro; la regla del username se comprueba en la ruta (necesita
+// el username real de la BD, no el del formulario).
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Escribe tu contraseña actual').max(128),
+  newPassword: passwordSchema,
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

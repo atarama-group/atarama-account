@@ -18,9 +18,19 @@ interface ManualPasswordProps {
   value: string;
   onChange: (value: string) => void;
   username: string;
+  /** id del input (único por página si se usa más de una vez) */
+  id?: string;
+  /** etiqueta sobre el campo */
+  label?: string;
 }
 
-export function ManualPassword({ value, onChange, username }: ManualPasswordProps) {
+export function ManualPassword({
+  value,
+  onChange,
+  username,
+  id = 'register-password',
+  label = 'Tu contraseña',
+}: ManualPasswordProps) {
   const [visible, setVisible] = useState(false);
   const score = passwordScore(value);
   const level = STRENGTH_LEVELS[score];
@@ -28,7 +38,7 @@ export function ManualPassword({ value, onChange, username }: ManualPasswordProp
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <Label htmlFor="register-password">Tu contraseña</Label>
+        <Label htmlFor={id}>{label}</Label>
         {value && (
           <span className={`text-xs ${level.text}`}>Seguridad: {level.label}</span>
         )}
@@ -36,7 +46,7 @@ export function ManualPassword({ value, onChange, username }: ManualPasswordProp
 
       <div className="flex gap-2">
         <Input
-          id="register-password"
+          id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           type={visible ? 'text' : 'password'}

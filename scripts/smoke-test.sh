@@ -76,6 +76,48 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" 
 echo "HTTP $CODE"
 [ "$CODE" = "400" ] || { echo "FALLO: una contraseña con el username debería rechazarse con 400"; exit 1; }
 
+NEWPASS='Nuev4#ClaveLarga42!'
+
+echo "== change-password sin sesión (esperado 401) =="
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/change-password" \
+  -H 'content-type: application/json' \
+  -d '{"currentPassword":"lo que sea","newPassword":"'"$NEWPASS"'"}')
+echo "HTTP $CODE"
+[ "$CODE" = "401" ] || { echo "FALLO: cambiar contraseña sin sesión debería ser 401"; exit 1; }
+
+echo "== login de nuevo (para el flujo de change-password) =="
+CODE=$(curl -s -c "$JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" \
+  -H 'content-type: application/json' \
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}")
+echo "HTTP $CODE"
+[ "$CODE" = "200" ] || { echo "FALLO: el re-login debería ser 200"; exit 1; }
+
+echo "== change-password con contraseña actual incorrecta (esperado 400) =="
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/change-password" \
+  -H 'content-type: application/json' -b "$JAR" \
+  -d '{"currentPassword":"IncorrectaAa1!","newPassword":"'"$NEWPASS"'"}')
+echo "HTTP $CODE"
+[ "$CODE" = "400" ] || { echo "FALLO: la contraseña actual incorrecta debería ser 400"; exit 1; }
+
+echo "== change-password correcto (esperado 200) =="
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/change-password" \
+  -H 'content-type: application/json' -b "$JAR" \
+  -d '{"currentPassword":"'"$PASS"'","newPassword":"'"$NEWPASS"'"}')
+echo "HTTP $CODE"
+[ "$CODE" = "200" ] || { echo "FALLO: el cambio de contraseña debería ser 200"; exit 1; }
+
+echo "== login con la contraseña antigua (esperado 401) =="
+curl -s -o /dev/null -w 'HTTP %{http_code}\n' -X POST "$BASE/api/auth/login" \
+  -H 'content-type: application/json' \
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}"
+
+echo "== login con la contraseña nueva (esperado 200) =="
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" \
+  -H 'content-type: application/json' \
+  -d "{\"username\":\"$USER\",\"password\":\"$NEWPASS\"}")
+echo "HTTP $CODE"
+[ "$CODE" = "200" ] || { echo "FALLO: el login con la contraseña nueva debería ser 200"; exit 1; }
+
 echo "== register owner (esperado 201 + rol owner) =="
 OWNER_CREATED=0
 OWNER=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/register" \
