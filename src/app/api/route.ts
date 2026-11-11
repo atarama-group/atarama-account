@@ -1,5 +1,7 @@
 // Atarama Account — health check para monitoreo (VPS: uptime, balanceador, etc.)
-// No filtra detalles internos: solo indica si la app y la base de datos responden.
+// No filtra detalles internos: solo indica si la app y la base de datos responden
+// y si el esquema (tabla User) está creado. Así un fallo de despliegue tipo P2021
+// ("The table public.User does not exist") se ve AQUÍ y no al registrar un usuario.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { guardApi } from '@/lib/auth/guard';
@@ -19,8 +21,22 @@ export async function GET(request: NextRequest) {
     database = 'down';
   }
 
+  // ¿Existe la tabla User? (sin excepciones: pregunta al catálogo)
+  let schema = 'ok';
+  if (database === 'up') {
+    try {
+      const rows = await db.$queryRaw<{ presente: number }[]>`
+        SELECT COUNT(*)::int AS presente
+        FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = 'User'`;
+      schema = rows[0]?.presente ? 'ok' : 'missing'; // missing = falta db:push en esta BD
+    } catch {
+      schema = 'unknown';
+    }
+  }
+
   return NextResponse.json(
-    { ok: database === 'up', database },
-    { status: database === 'up' ? 200 : 503 },
+    { ok: database === 'up' && schema === 'ok', database, schema },
+    { status: database === 'up' && schema === 'ok' ? 200 : 503 },
   );
 }

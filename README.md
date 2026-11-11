@@ -77,6 +77,22 @@ El panel tiene barra lateral con pestañas (shell en `layout.tsx`):
 El middleware (`src/proxy.ts`) protege `/my-account` y todas sus subrutas; cada página además
 recomprueba la sesión en el servidor.
 
+## Solución de problemas
+
+- **P2021: `The table public.User does not exist in the current database`** (al registrar o entrar).
+  La app conecta bien, pero apunta a una base de datos donde NUNCA se creó la tabla: suele pasar
+  cuando Vercel usa otra base de Neon (rama de producción o la BD que crea la integración
+  Vercel+Neon) distinta de la del desarrollo. Compruébalo en `GET /api`: si responde
+  `"schema":"missing"`, es esto. Arreglo — crea la tabla en ESA base de datos con su propia cadena
+  (cópiala de Vercel → Settings → Environment Variables → `DATABASE_URL`):
+
+  ```bash
+  DATABASE_URL="<cadena de Vercel, pooler y sin channel_binding>" bun run db:push
+  ```
+
+  Vuelve a `GET /api`: debe decir `"schema":"ok"`. Recuerda que cada base de datos tiene sus
+  usuarios: en la de producción, reclama `owner` nada más crear la tabla.
+
 ## Despliegue
 
 El código NO cambia entre entornos: solo las 2 variables de entorno deciden dónde vive todo.
