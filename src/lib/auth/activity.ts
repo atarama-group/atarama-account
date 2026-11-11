@@ -17,7 +17,10 @@ export type ActivityType =
   // Verificación en dos pasos (2FA)
   | '2fa_enabled'
   | '2fa_disabled'
-  | '2fa_recovery_regenerated';
+  | '2fa_recovery_regenerated'
+  // El usuario limpia su propio historial (la limpieza se registra a sí misma)
+  | 'activity_deleted'
+  | 'activity_purged';
 
 export interface ActivityInput {
   userId: string;

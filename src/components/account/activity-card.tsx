@@ -1,64 +1,33 @@
-// Atarama Account — tarjeta "Historial de actividad": últimos eventos de la
-// cuenta en una rejilla limpia (evento · detalle · cuándo). Los eventos los
-// escribe el helper único logActivity() desde login/register/logout/etc.
+// Atarama Account — tarjeta "Historial de actividad": las ÚLTIMAS 10
+// actividades de la cuenta (evento · detalle · cuándo). Si hay más de 10,
+// ofrece la pestaña "Historial" con la tabla completa. Los eventos los escribe
+// el helper único logActivity() desde login/register/logout/etc.
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import {
-  History,
-  KeyRound,
-  LogIn,
-  LogOut,
-  MonitorX,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldOff,
-  UserRoundPlus,
-  type LucideIcon,
-} from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ChevronRight, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { History } from 'lucide-react';
+import { EVENT_META, fallbackMeta, fecha, type ActivityEvent } from './activity-meta';
 
-interface ActivityEvent {
-  id: string;
-  type: string;
-  detail: string;
-  ip: string;
-  createdAt: string;
-}
-
-const EVENT_META: Record<string, { label: string; icon: LucideIcon; danger?: boolean }> = {
-  login: { label: 'Inicio de sesión', icon: LogIn },
-  login_failed: { label: 'Inicio de sesión fallido', icon: ShieldAlert, danger: true },
-  register: { label: 'Cuenta creada', icon: UserRoundPlus },
-  logout: { label: 'Cierre de sesión', icon: LogOut },
-  password_changed: { label: 'Contraseña cambiada', icon: KeyRound },
-  session_revoked: { label: 'Sesión cerrada', icon: MonitorX },
-  '2fa_enabled': { label: 'Verificación en dos pasos activada', icon: ShieldCheck },
-  '2fa_disabled': { label: 'Verificación en dos pasos desactivada', icon: ShieldOff, danger: true },
-  '2fa_recovery_regenerated': { label: 'Códigos de recuperación regenerados', icon: RefreshCw },
-};
-
-const fecha = (iso: string) =>
-  new Date(iso).toLocaleString('es-ES', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+const CARD_SIZE = 10; // las últimas 10, como pide la tarjeta
 
 export function ActivityCard() {
+  const router = useRouter();
   const [events, setEvents] = useState<ActivityEvent[] | null>(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState(false);
 
   const load = useCallback(async () => {
     setError(false);
     try {
-      const res = await fetch('/api/auth/activity');
+      const res = await fetch(`/api/auth/activity?pageSize=${CARD_SIZE}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
       setEvents(data.events);
+      setTotal(data.total);
     } catch {
       setError(true);
     }
@@ -69,7 +38,7 @@ export function ActivityCard() {
   }, [load]);
 
   return (
-    <div className="rounded-xl border bg-card p-6 shadow-sm">
+    <div className="flex h-full flex-col rounded-xl border bg-card p-6 shadow-sm">
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-violet-100">
           <History className="size-5 text-violet-700" aria-hidden />
@@ -77,7 +46,7 @@ export function ActivityCard() {
         <div className="min-w-0 flex-1">
           <h2 className="font-semibold">Historial de actividad</h2>
           <p className="text-sm text-muted-foreground">
-            Los últimos 25 eventos de tu cuenta, del más reciente al más viejo.
+            Las últimas 10 actividades de tu cuenta, del más reciente al más viejo.
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => void load()}>
@@ -87,7 +56,7 @@ export function ActivityCard() {
       </div>
 
       {/* Cabecera de la rejilla (solo pantallas medianas+) */}
-      <div className="mt-4 hidden gap-x-3 px-2 pb-1 sm:grid sm:grid-cols-[auto_1fr_auto] text-xs font-semibold uppercase tracking-wide text-muted-foreground/60">
+      <div className="mt-4 hidden gap-x-3 px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground/60 sm:grid sm:grid-cols-[auto_1fr_auto]">
         <span className="w-9" aria-hidden />
         <span>Evento</span>
         <span>Cuándo</span>
@@ -115,7 +84,7 @@ export function ActivityCard() {
         )}
 
         {events?.map((event) => {
-          const meta = EVENT_META[event.type] ?? { label: event.type, icon: History };
+          const meta = EVENT_META[event.type] ?? fallbackMeta(event.type);
           const Icon = meta.icon;
           return (
             <div
@@ -152,6 +121,21 @@ export function ActivityCard() {
           );
         })}
       </div>
+
+      {/* Solo si hay más de 10: la pestaña Historial con la tabla completa */}
+      {total > CARD_SIZE && (
+        <div className="mt-auto pt-4">
+          <Button
+            variant="outline"
+            className="w-full justify-between"
+            onClick={() => router.push('/my-account/historial')}
+          >
+            Ver historial completo
+            <span className="text-muted-foreground">{total} eventos</span>
+            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

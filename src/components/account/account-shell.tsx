@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
+  History,
   LayoutDashboard,
   LogOut,
   ShieldCheck,
@@ -26,10 +27,11 @@ interface AccountShellProps {
 const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/my-account', label: 'Resumen', icon: LayoutDashboard },
   { href: '/my-account/seguridad', label: 'Seguridad', icon: ShieldCheck },
+  { href: '/my-account/historial', label: 'Historial', icon: History },
 ];
 
 // Pestañas propuestas, aún sin implementar.
-// "Sesiones" e historial viven ahora DENTRO de Seguridad: no se listan aquí.
+// "Sesiones" vive dentro de Seguridad (modal); el historial tiene pestaña propia.
 const NAV_SOON: { label: string; icon: LucideIcon; danger?: boolean }[] = [
   { label: 'Notificaciones', icon: Bell },
   { label: 'Zona de peligro', icon: TriangleAlert, danger: true },

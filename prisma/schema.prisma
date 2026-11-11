@@ -58,7 +58,7 @@ model Session {
 model ActivityLog {
   id        String   @id @default(cuid())
   userId    String
-  type      String // login | login_failed | register | logout | password_changed | session_revoked
+  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged
   detail    String   @default("")
   ip        String   @default("")
   userAgent String   @default("")

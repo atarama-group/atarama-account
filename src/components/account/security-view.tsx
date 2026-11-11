@@ -77,8 +77,11 @@ export function SecurityView({ username }: SecurityViewProps) {
         />
       </div>
 
-      <TwoFactorCard />
-      <ActivityCard />
+      {/* Verificación e historial, uno al costado del otro en pantallas anchas */}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <TwoFactorCard />
+        <ActivityCard />
+      </div>
 
       <ChangePasswordModal
         username={username}
