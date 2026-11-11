@@ -65,8 +65,13 @@ async function hasValidSession(request: NextRequest): Promise<boolean> {
 }
 
 export default async function proxy(request: NextRequest) {
-  const logged = await hasValidSession(request);
   const { pathname } = request.nextUrl;
+
+  // Solo / y /my-account deciden redirección por sesión — y solo ahí toca la
+  // BD. Para el resto de páginas (404 incluido) el proxy solo estampa la CSP:
+  // así el matcher catch-all no convierte cada asset en una consulta.
+  const needsAuth = pathname === '/' || pathname.startsWith('/my-account');
+  const logged = needsAuth ? await hasValidSession(request) : false;
 
   if (pathname === '/' && logged) {
     return NextResponse.redirect(new URL('/my-account', request.url));
@@ -86,5 +91,9 @@ export default async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/my-account', '/my-account/:path*'], // sin api, _next ni estáticos
+  // Catch-all de PÁGINAS: todo lleva CSP con nonce (el 404 incluido — una
+  // página nueva no se le olvidará la política). Quedan fuera: /api (JSON,
+  // sin HTML que inyectar), chunks y assets de _next, y cualquier ruta con
+  // punto (imágenes, robots.txt, favicon).
+  matcher: ['/((?!api|_next/static|_next/image|.*\\.).*)'],
 };
