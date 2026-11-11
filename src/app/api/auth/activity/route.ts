@@ -10,7 +10,7 @@ const WINDOW_MS = 60 * 1000;
 const TAKE = 25; // últimos eventos mostrados
 
 export async function GET(request: NextRequest) {
-  const blocked = guardApi(request, 'activity-list', LIMIT_API, WINDOW_MS);
+  const blocked = await guardApi(request, 'activity-list', LIMIT_API, WINDOW_MS);
   if (blocked) return blocked;
 
   const userId = await getSessionUserId();

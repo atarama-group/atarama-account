@@ -13,7 +13,7 @@ import { twoFaDisableSchema } from '@/lib/auth/validation';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
 export async function POST(request: NextRequest) {
-  const blocked = guardApi(request, '2fa-regenerate', 10, 10 * 60 * 1000);
+  const blocked = await guardApi(request, '2fa-regenerate', 10, 10 * 60 * 1000);
   if (blocked) return blocked;
 
   const session = await getSession();

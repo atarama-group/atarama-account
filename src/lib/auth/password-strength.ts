@@ -4,7 +4,9 @@
 // y el servidor (passwordSchema en validation.ts): no pueden divergir.
 
 export const MIN_PASSWORD_LENGTH = 8;
-export const MAX_PASSWORD_LENGTH = 128;
+// 72 y no más: bcrypt SOLO evalúa los primeros 72 bytes y el resto los ignora
+// en silencio. Un máximo de 128 prometería entropía que el hash no usa.
+export const MAX_PASSWORD_LENGTH = 72;
 
 export type PasswordRuleId =
   | 'length'

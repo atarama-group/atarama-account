@@ -27,7 +27,7 @@ const revokeSchema = z
   });
 
 export async function GET(request: NextRequest) {
-  const blocked = guardApi(request, 'sessions-list', LIMIT, WINDOW_MS);
+  const blocked = await guardApi(request, 'sessions-list', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
   const session = await getSession();
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const blocked = guardApi(request, 'sessions-revoke', LIMIT, WINDOW_MS);
+  const blocked = await guardApi(request, 'sessions-revoke', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
   const session = await getSession();

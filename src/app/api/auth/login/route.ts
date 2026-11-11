@@ -8,18 +8,27 @@ import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyPassword, DUMMY_HASH } from '@/lib/auth/password';
 import { loginSchema } from '@/lib/auth/validation';
-import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { guardApi, guardAccount, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { ACCOUNT_LOGIN_LIMIT, ACCOUNT_WINDOW_MS, bumpAccountAttempts, clearAccountAttempts } from '@/lib/auth/rate-limit';
 
 // Anti fuerza bruta: máx. 10 intentos por IP cada 5 minutos.
 const LIMIT = 10;
 const WINDOW_MS = 5 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
-  const blocked = guardApi(request, 'login', LIMIT, WINDOW_MS);
+  const blocked = await guardApi(request, 'login', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
   const body = await parseBody(request, loginSchema);
   if (body instanceof NextResponse) return body;
+
+  // Throttle por CUENTA (independiente de la IP): quien rota IPs se salta el
+  // límite por IP, pero el contador de la cuenta sigue creciendo. Mensaje
+  // idéntico al límite por IP: no delata si la cuenta existe. Se cuenta TODO
+  // fallo (también usuarios inexistentes) para que el 429 no enumere cuentas.
+  const acctKey = `login:${body.username}`;
+  const accountBlocked = await guardAccount(acctKey, ACCOUNT_LOGIN_LIMIT, ACCOUNT_WINDOW_MS);
+  if (accountBlocked) return accountBlocked;
 
   const user = await db.user.findUnique({ where: { username: body.username } });
   const ip = clientIp(request);
@@ -31,6 +40,8 @@ export async function POST(request: NextRequest) {
   const valid = await verifyPassword(body.password, user?.passwordHash ?? DUMMY_HASH);
 
   if (!user || !valid) {
+    // Intento fallido para esta cuenta (con usuario o sin él: igual de contado).
+    await bumpAccountAttempts(acctKey);
     // Testigo del intento fallido (solo si la cuenta existe: sin usuario real
     // no hay a quién adjuntarle el evento).
     if (user) {
@@ -44,6 +55,9 @@ export async function POST(request: NextRequest) {
     }
     return jsonError(401, 'Usuario o contraseña incorrectos.');
   }
+
+  // La contraseña ya es correcta: el contador de fallos de esta cuenta, a cero.
+  await clearAccountAttempts(acctKey);
 
   // 2FA activada: la contraseña no basta. Sin sesión todavía — solo un reto
   // efímero (5 min) que el segundo paso (/api/auth/2fa/verify) canjea por una

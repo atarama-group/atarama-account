@@ -10,7 +10,7 @@ const MIN = 8;
 const MAX = 64;
 
 export async function GET(request: NextRequest) {
-  const blocked = guardApi(request, 'suggest', LIMIT, WINDOW_MS);
+  const blocked = await guardApi(request, 'suggest', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
   const requested = Number(request.nextUrl.searchParams.get('length'));

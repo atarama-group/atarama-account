@@ -26,10 +26,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  reactStrictMode: false,
+  // Un error de tipos NO llega a producción: el build falla como debe.
+  reactStrictMode: true,
 };
 
 export default nextConfig;

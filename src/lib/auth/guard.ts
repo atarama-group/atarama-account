@@ -2,9 +2,14 @@
 // Combina: limitador anti fuerza bruta + validación de entrada + errores genéricos.
 import { NextRequest, NextResponse } from 'next/server';
 import { ZodType } from 'zod';
-import { rateLimit } from './rate-limit';
+import { rateLimit, accountAttempts, rateStore } from './rate-limit';
 
-/** Extrae la IP real detrás del proxy/gateway. */
+/** Extrae la IP real detrás del proxy/gateway.
+ *  CONFIANZA: esta app se despliega tras Vercel o tras Caddy, y ambos
+ *  REESCRIBEN X-Forwarded-For con la IP del cliente real (no la añaden), así
+ *  que el primer valor es fiable. Detrás de OTRO proxy configurable, asegúrate
+ *  de que también lo reescriba (header_up en Caddy), o un cliente podría
+ *  falsear su IP y saltarse el límite por IP. */
 export function clientIp(request: NextRequest): string {
   return (
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
@@ -19,20 +24,39 @@ export function jsonError(status: number, message: string): NextResponse {
 }
 
 /**
- * Rate limit por IP + nombre del endpoint.
- * Devuelve una Response 429 si se superó el límite, o null si puede continuar.
+ * Rate limit por IP + nombre del endpoint (el store es conectable: memoria o
+ * Redis REST). Devuelve una Response 429 si se superó el límite, o null.
  */
-export function guardApi(
+export async function guardApi(
   request: NextRequest,
   endpoint: string,
   limit: number,
   windowMs: number,
-): NextResponse | null {
-  const result = rateLimit(`${endpoint}:${clientIp(request)}`, limit, windowMs);
+): Promise<NextResponse | null> {
+  const result = await rateLimit(`${endpoint}:${clientIp(request)}`, limit, windowMs);
   if (result.ok) return null;
 
   const response = jsonError(429, 'Demasiados intentos. Espera un momento.');
   response.headers.set('Retry-After', String(result.retryAfterSeconds));
+  return response;
+}
+
+/**
+ * Throttle por CUENTA: bloquea cuando `key` (username o userId) acumula
+ * demasiados intentos fallidos, INDEPENDIENTEMENTE de la IP. Mensaje
+ * idéntico al del límite por IP: no filtra si la cuenta existe o no.
+ */
+export async function guardAccount(
+  key: string,
+  limit: number,
+  windowMs: number,
+): Promise<NextResponse | null> {
+  const attempts = await accountAttempts(key);
+  if (attempts < limit) return null;
+
+  const ttl = await (await rateStore()).ttlMs(key);
+  const response = jsonError(429, 'Demasiados intentos. Espera un momento.');
+  response.headers.set('Retry-After', String(Math.max(1, Math.ceil(ttl / 1000))));
   return response;
 }
 

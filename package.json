@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "grep -q '@localhost' .env 2>/dev/null && bash scripts/postgres.sh start || true",
+    "predev": "bash scripts/env-local.sh && (grep -q '@localhost' .env 2>/dev/null && bash scripts/postgres.sh start || true)",
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
     "build": "prisma generate && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
     "start": "set -a; [ -f .env ] && . ./.env; set +a; NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",

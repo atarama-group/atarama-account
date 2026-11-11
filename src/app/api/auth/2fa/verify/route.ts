@@ -10,7 +10,8 @@ import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyTotp, recoveryCodeHash } from '@/lib/auth/totp';
 import { twoFaVerifySchema } from '@/lib/auth/validation';
-import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { guardApi, guardAccount, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { ACCOUNT_VERIFY_LIMIT, ACCOUNT_WINDOW_MS, bumpAccountAttempts, clearAccountAttempts } from '@/lib/auth/rate-limit';
 
 // Puerta del login: estricto. 10 intentos por IP cada 5 minutos (igual que el
 // propio login: un atacante con la contraseña no puede machacar el código).
@@ -18,7 +19,7 @@ const LIMIT = 10;
 const WINDOW_MS = 5 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
-  const blocked = guardApi(request, '2fa-verify', LIMIT, WINDOW_MS);
+  const blocked = await guardApi(request, '2fa-verify', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
   const body = await parseBody(request, twoFaVerifySchema);
@@ -37,6 +38,12 @@ export async function POST(request: NextRequest) {
     return jsonError(401, 'El intento ha caducado. Vuelve a iniciar sesión.');
   }
 
+  // Throttle por CUENTA: el código es de 6 dígitos, así que el que tenga la
+  // contraseña (o el reto) no va a machacarlo tampoco rotando IPs.
+  const acctKey = `2fa:${user.id}`;
+  const accountBlocked = await guardAccount(acctKey, ACCOUNT_VERIFY_LIMIT, ACCOUNT_WINDOW_MS);
+  if (accountBlocked) return accountBlocked;
+
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   const device = describeUserAgent(userAgent);
@@ -53,6 +60,7 @@ export async function POST(request: NextRequest) {
       data: { usedAt: new Date() },
     });
     if (spent.count !== 1) {
+      await bumpAccountAttempts(acctKey);
       await logActivity({
         userId: user.id,
         type: 'login_failed',
@@ -63,6 +71,7 @@ export async function POST(request: NextRequest) {
       return jsonError(401, 'Código de recuperación no válido.');
     }
   } else if (!verifyTotp(user.twoFactorSecret, body.code ?? '')) {
+    await bumpAccountAttempts(acctKey);
     await logActivity({
       userId: user.id,
       type: 'login_failed',
@@ -72,6 +81,9 @@ export async function POST(request: NextRequest) {
     });
     return jsonError(401, 'Código incorrecto. Inténtalo de nuevo.');
   }
+
+  // Código aceptado: el contador de fallos de esta cuenta, a cero.
+  await clearAccountAttempts(acctKey);
 
   const jti = await createSession(user.id);
   await startDbSession(jti, user.id, ip, userAgent);

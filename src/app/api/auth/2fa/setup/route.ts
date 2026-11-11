@@ -9,7 +9,7 @@ import { generateTotpSecret, totpUri } from '@/lib/auth/totp';
 import { guardApi, jsonError } from '@/lib/auth/guard';
 
 export async function POST(request: NextRequest) {
-  const blocked = guardApi(request, '2fa-setup', 10, 10 * 60 * 1000);
+  const blocked = await guardApi(request, '2fa-setup', 10, 10 * 60 * 1000);
   if (blocked) return blocked;
 
   const session = await getSession();

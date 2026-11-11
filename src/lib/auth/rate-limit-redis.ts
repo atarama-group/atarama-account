@@ -1,0 +1,55 @@
+// Atarama Account — store de rate limit sobre Redis REST (p. ej. Upstash), sin SDK.
+// Se activa solo si el entorno define UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN.
+// Protocolo REST de Upstash: POST con cuerpo ["incr", clave] (o pipeline de
+// comandos) → {"result": ...}. Nada más que instalar.
+//
+// FILOSOFÍA fail-open: si Redis no responde, registramos el error y dejamos
+// pasar la petición (count→0, hit→0). El límite es defensa extra, nunca una
+// pieza crítica: mejor degradar a "sin límite un momento" que tumbar el login.
+import type { RateStore } from './rate-limit';
+
+const PREFIX = 'atarama:rl:'; // espacio de claves propio, no pisa nada
+
+const url = () => process.env.UPSTASH_REDIS_REST_URL ?? '';
+const token = () => process.env.UPSTASH_REDIS_REST_TOKEN ?? '';
+
+/** Ejecuta un comando REST (comando simple o pipeline de comandos);
+ *  error de red → fallback (fail-open). */
+async function command<T>(
+  args: (string | number)[] | (string | number)[][],
+  fallback: T,
+): Promise<T> {
+  try {
+    const res = await fetch(url(), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token()}` },
+      body: JSON.stringify(args),
+    });
+    if (!res.ok) throw new Error(`upstash REST ${res.status}`);
+    const data = (await res.json()) as { result: T };
+    return data.result;
+  } catch (error) {
+    console.error('[rate-limit] Redis REST no respondió, fail-open:', error);
+    return fallback;
+  }
+}
+
+export const redisStore: RateStore = {
+  async hit(key, windowMs) {
+    // Pipeline INCR + PEXPIRE: el TTL se renueva en cada intento (ventana que
+    // se reinicia desde el último fallo, igual de disuasoria y más simple).
+    const result = await command<number[]>([[ 'incr', PREFIX + key ], [ 'pexpire', PREFIX + key, windowMs ]], [0, 0]);
+    return result[0] ?? 0;
+  },
+  async count(key) {
+    const raw = await command<string | null>(['get', PREFIX + key], null);
+    return raw ? parseInt(raw, 10) || 0 : 0;
+  },
+  async ttlMs(key) {
+    const raw = await command<number>(['pttl', PREFIX + key], -2);
+    return raw >= 0 ? raw : 0;
+  },
+  async reset(key) {
+    await command(['del', PREFIX + key], 0);
+  },
+};

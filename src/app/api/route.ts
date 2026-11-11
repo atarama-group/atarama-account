@@ -11,7 +11,7 @@ const LIMIT = 30;
 const WINDOW_MS = 60 * 1000;
 
 export async function GET(request: NextRequest) {
-  const blocked = guardApi(request, 'health', LIMIT, WINDOW_MS);
+  const blocked = await guardApi(request, 'health', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
   let database = 'up';

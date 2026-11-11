@@ -20,7 +20,7 @@ const LIMIT = 5;
 const WINDOW_MS = 10 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
-  const blocked = guardApi(request, 'change-password', LIMIT, WINDOW_MS);
+  const blocked = await guardApi(request, 'change-password', LIMIT, WINDOW_MS);
   if (blocked) return blocked;
 
   const session = await getSession();
