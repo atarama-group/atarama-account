@@ -1,23 +1,46 @@
-// Atarama Account — guard de rutas (proxy de Next 16: SIEMPRE runtime Node.js).
-// Reglas:
+// Atarama Account — guard de rutas + Content-Security-Policy con nonce
+// (proxy de Next 16: SIEMPRE runtime Node.js).
+//
+// Reglas de sesión:
 //   1. Usuario con sesión válida en "/"        → redirige a /my-account
 //   2. Usuario sin sesión en "/my-account"     → redirige a /
 //
-// "Válida" ahora significa dos cosas:
+// "Válida" significa dos cosas:
 //   a) JWT firmado y sin expirar (verificación barata, sin red);
 //   b) la fila Session correspondiente existe, está viva y pertenece al dueño
-//      del token. Así una sesión REVOCADA ("cerrar los demás dispositivos",
-//      cambio de contraseña, all:true) deja de ver incluso la carcasa del
-//      panel: antes las APIs la rechazaban, pero la página se pintaba.
-// El secreto se obtiene con requireEnv(): lee .env si existe (VPS) y si no usa
-// las variables del sistema (Vercel). Si falta la configuración o la BD no
+//      del token. Una sesión REVOCADA deja de ver incluso la carcasa del panel.
+//
+// CSP: cada petición de página genera un nonce; Next lo aplica
+// automáticamente a SUS scripts (incluidos los de datos de vuelo) cuando ve la
+// cabecera CSP en la petición entrante. Con 'strict-dynamic', un script
+// legítimo puede cargar los chunks, pero un <script> inyectado por un XSS
+// (sin nonce) no ejecuta. object-src 'none' y base-uri 'self' cierran el resto.
+// El secreto se obtiene con requireEnv(): si falta la configuración o la BD no
 // responde, falla RUIDOSO (500) en vez de dejar pasar a nadie.
 import { NextRequest, NextResponse } from 'next/server';
 import { jwtVerify } from 'jose';
+import { randomBytes } from 'crypto';
 import { requireEnv } from '@/lib/env';
 import { db } from '@/lib/db';
 
 const SESSION_COOKIE = 'atarama_session';
+
+/** Política CSP para páginas: scripts solo con nonce generado AHORA. */
+function contentSecurityPolicy(nonce: string): string {
+  const dev = process.env.NODE_ENV !== 'production';
+  return [
+    `default-src 'self'`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
+    `style-src 'self' 'unsafe-inline'`, // estilos inline de React/Radix y CSS de dev
+    `img-src 'self' data: blob:`,
+    `font-src 'self' data:`,
+    `connect-src 'self'`,
+    `object-src 'none'`,
+    `base-uri 'self'`,
+    `frame-ancestors 'none'`, // doble candado junto a X-Frame-Options: DENY
+    `form-action 'self'`,
+  ].join('; ');
+}
 
 async function hasValidSession(request: NextRequest): Promise<boolean> {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -51,7 +74,15 @@ export default async function proxy(request: NextRequest) {
   if (pathname.startsWith('/my-account') && !logged) {
     return NextResponse.redirect(new URL('/', request.url));
   }
-  return NextResponse.next();
+
+  // Página que SÍ se renderiza: CSP con nonce fresco para esta petición.
+  const nonce = randomBytes(16).toString('base64');
+  const policy = contentSecurityPolicy(nonce);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('Content-Security-Policy', policy); // Next extrae el nonce de aquí
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set('Content-Security-Policy', policy); // y el navegador de aquí
+  return response;
 }
 
 export const config = {
