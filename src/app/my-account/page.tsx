@@ -12,12 +12,16 @@ export default async function MyAccountPage() {
 
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { username: true, createdAt: true }, // nunca exponemos el hash
+    select: { username: true, role: true, createdAt: true }, // nunca exponemos el hash
   });
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AccountView username={user?.username ?? null} memberSince={user?.createdAt ?? null} />
+      <AccountView
+        username={user?.username ?? null}
+        role={user?.role ?? null}
+        memberSince={user?.createdAt ?? null}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { createSession } from '@/lib/auth/session';
 import { hashPassword } from '@/lib/auth/password';
 import { registerSchema, RESERVED_USERNAMES } from '@/lib/auth/validation';
+import { roleForUsername } from '@/lib/auth/roles';
 import { guardApi, parseBody, jsonError } from '@/lib/auth/guard';
 
 // Anti abuso: máx. 5 registros por IP cada 10 minutos.
@@ -23,10 +24,15 @@ export async function POST(request: NextRequest) {
   const exists = await db.user.findUnique({ where: { username } });
   if (exists) return jsonError(409, 'Ese username no está disponible.');
 
+  // "admin" es el único username que nace owner (bootstrap del dueño).
   const user = await db.user.create({
-    data: { username, passwordHash: await hashPassword(body.password) },
+    data: {
+      username,
+      passwordHash: await hashPassword(body.password),
+      role: roleForUsername(username),
+    },
   });
 
   await createSession(user.id); // cuenta creada → sesión iniciada
-  return NextResponse.json({ username: user.username }, { status: 201 });
+  return NextResponse.json({ username: user.username, role: user.role }, { status: 201 });
 }

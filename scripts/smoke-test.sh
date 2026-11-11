@@ -40,8 +40,10 @@ BODY=$(echo "$REG" | head -n 1); CODE=$(echo "$REG" | tail -n 1)
 echo "HTTP $CODE $BODY"
 [ "$CODE" = "201" ] || { echo "FALLO en register"; exit 1; }
 
-echo "== me con cookie: GET /api/auth/me =="
-curl -s -b "$JAR" -w '\nHTTP %{http_code}\n' "$BASE/api/auth/me"
+echo "== me con cookie: GET /api/auth/me (rol esperado: user) =="
+ME=$(curl -s -b "$JAR" -w '\nHTTP %{http_code}' "$BASE/api/auth/me")
+echo "$ME"
+echo "$ME" | grep -q '"role":"user"' || { echo "FALLO: el rol debería ser user"; exit 1; }
 
 echo "== login: POST /api/auth/login =="
 LOGIN=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/login" \
@@ -60,10 +62,31 @@ curl -s -w '\nHTTP %{http_code}\n' -X POST "$BASE/api/auth/register" \
   -H 'content-type: application/json' \
   -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}"
 
-echo "== limpieza: borra el usuario de prueba =="
+echo "== register admin (esperado 201 + rol owner) =="
+ADMIN_CREATED=0
+ADMIN=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/register" \
+  -H 'content-type: application/json' \
+  -d '{"username":"admin","password":"'"$PASS"'"}')
+ACODE=$(echo "$ADMIN" | tail -n 1)
+echo "HTTP $ACODE $(echo "$ADMIN" | head -n 1)"
+if [ "$ACODE" = "201" ]; then
+  ADMIN_CREATED=1
+  ME=$(curl -s -b "$JAR" "$BASE/api/auth/me")
+  echo "$ME"
+  echo "$ME" | grep -q '"role":"owner"' || { echo "FALLO: admin debería nacer owner"; exit 1; }
+else
+  echo "(admin ya existe en esta BD: se omite la comprobación de rol owner)"
+fi
+
+echo "== limpieza: borra los usuarios de prueba =="
+SQL="DELETE FROM \"User\" WHERE username = '$USER';"
+if [ "$ADMIN_CREATED" = "1" ]; then
+  SQL="$SQL
+DELETE FROM \"User\" WHERE username = 'admin';"
+fi
 bash scripts/with-env.sh bunx prisma db execute --schema prisma/schema.prisma --stdin <<SQL
-DELETE FROM "User" WHERE username = '$USER';
+$SQL
 SQL
-echo "usuario $USER eliminado"
+echo "usuarios de prueba eliminados"
 
 echo "SMOKE TEST OK"

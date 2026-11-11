@@ -3,14 +3,17 @@
 
 import { useRouter } from 'next/navigation';
 import { LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ROLE_LABELS, isRole } from '@/lib/auth/roles';
 
 interface AccountViewProps {
   username: string | null;
+  role: string | null;
   memberSince: Date | null;
 }
 
-export function AccountView({ username, memberSince }: AccountViewProps) {
+export function AccountView({ username, role, memberSince }: AccountViewProps) {
   const router = useRouter();
 
   const logout = async () => {
@@ -55,7 +58,21 @@ export function AccountView({ username, memberSince }: AccountViewProps) {
               <UserRound className="size-6 text-emerald-700" aria-hidden />
             </div>
             <div>
-              <h1 className="text-xl font-bold">Hola, {username}</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-bold">Hola, {username}</h1>
+                {role && (
+                  <Badge
+                    variant="outline"
+                    className={
+                      role === 'owner'
+                        ? 'border-amber-300 bg-amber-100 text-amber-800'
+                        : 'text-muted-foreground'
+                    }
+                  >
+                    {isRole(role) ? ROLE_LABELS[role] : 'Usuario'}
+                  </Badge>
+                )}
+              </div>
               <p className="text-sm text-muted-foreground">
                 {memberSince &&
                   `Miembro desde el ${memberSince.toLocaleDateString('es-ES', {

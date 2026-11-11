@@ -10,7 +10,7 @@ export async function GET() {
 
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { username: true, createdAt: true }, // nunca exponemos el hash
+    select: { username: true, role: true, createdAt: true }, // nunca exponemos el hash
   });
   if (!user) return jsonError(401, 'Sin sesión activa.');
 
