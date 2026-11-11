@@ -81,25 +81,19 @@ recomprueba la sesión en el servidor.
 
 ## Solución de problemas
 
-- **P2021: `The table public.User does not exist in the current database`** (al registrar o entrar).
-  La app conecta bien, pero apunta a una base de datos donde NUNCA se creó la tabla: suele pasar
-  cuando Vercel usa otra base de Neon (rama de producción o la BD que crea la integración
-  Vercel+Neon) distinta de la del desarrollo. Compruébalo en `GET /api`: si responde
-  `"schema":"missing"`, es esto. Arreglo — crea la tabla en ESA base de datos con su propia cadena
-  (cópiala de Vercel → Settings → Environment Variables → `DATABASE_URL`):
-
-  ```bash
-  DATABASE_URL="<cadena de Vercel>" bun run db:push
-  ```
-
-  Vuelve a `GET /api`: debe decir `"schema":"ok"`. Recuerda que cada base de datos tiene sus
-  usuarios: en la de producción, reclama `owner` nada más crear la tabla.
-
-  Para auditar una cadena concreta sin arrancar nada:
-  `node scripts/check-db-url.mjs "postgresql://..."` — dice si conecta, si la tabla
-  existe y qué usuarios hay. OJO: si la cadena del dashboard de Vercel NO es la misma
-  que te da Neon (u otro equipo la cambió), Vercel estará conectando a otra base:
-  compara el trozo `ep-xxxx` del host en ambas.
+- **P2021: `The table public.User does not exist in the current database`** (versiones antiguas).
+  Hoy la app **se repara sola**: antes de la primera consulta comprueba si la tabla `User`
+  existe en la BD apuntada y, si falta, la crea (`src/lib/db-bootstrap.ts`, DDL idéntica a
+  `db:push`, idempotente, sin tocar datos). Así una rama nueva de Neon, la BD de la integración
+  Vercel+Neon o un VPS recién estrenado funcionan al primer uso, sin pasos manuales.
+  - `GET /api` informa `"schema":"ok"` cuando está sanado (y lo sana él mismo con el ping).
+  - Si viera `"schema":"missing"` de forma persistente, la BD no acepta DDL (permisos) o la
+    variable apunta a otra parte: `DATABASE_URL="<cadena>" bun run db:push` sigue siendo el
+    arreglo manual.
+  - Cambios de ESTRUCTURA (columnas nuevas) sí necesitan `db:push` como siempre.
+  - Para auditar una cadena concreta sin arrancar nada:
+    `node scripts/check-db-url.mjs "postgresql://..."` — dice si conecta, si la tabla
+    existe y qué usuarios hay.
 
 ## Despliegue
 
@@ -108,7 +102,7 @@ El código NO cambia entre entornos: solo las 2 variables de entorno deciden dó
 ### Desarrollo — Vercel + Neon (actual)
 1. Importa el repo en Vercel (no hay `.env` en el repo: las variables van en el dashboard).
 2. Variables: `DATABASE_URL` (cadena **pooler** de Neon) y `AUTH_SECRET`.
-3. La tabla se crea UNA sola vez: `DATABASE_URL="<neon>" bun run db:push` desde local.
+3. La tabla se crea sola al primer uso (bootstrap); `bun run db:push` queda para cambios de esquema.
 
 ### Producción — VPS (futuro)
 1. **Postgres**: el del sistema o el embebido (`bun run db:start`, no necesita root). `DATABASE_URL` apunta a `localhost`.

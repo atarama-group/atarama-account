@@ -1,0 +1,57 @@
+// Atarama Account — bootstrap del esquema: crea la tabla "User" si falta.
+//
+// Por qué existe: la variable DATABASE_URL puede apuntar a una base de datos
+// recién creada (otra rama de Neon, una BD nueva de la integración Vercel+Neon,
+// un VPS recién estrenado) donde la tabla aún no existe → P2021 al registrar.
+// En vez de depurar cuál cadena vive en cada dashboard, la app se repara sola:
+//
+//   - idempotente: CREATE TABLE / INDEX IF NOT EXISTS (no toca datos nunca);
+//   - DDL idéntica a la que genera `prisma db push` (sin drift);
+//   - una sola vez por proceso (memoizado) y con reintento si falló antes;
+//   - tolera la carrera de dos instancias arrancando a la vez.
+//
+// Cambios de ESTRUCTURA (columnas nuevas, etc.) siguen necesitando `db:push`.
+import type { PrismaClient } from '@prisma/client';
+
+// Igual que la DDL de Prisma: mismos nombres de constraint e índice.
+const DDL_TABLE = `
+  CREATE TABLE IF NOT EXISTS "public"."User" (
+    "id"          TEXT NOT NULL,
+    "username"    VARCHAR(32) NOT NULL,
+    "passwordHash" TEXT NOT NULL,
+    "role"        TEXT NOT NULL DEFAULT 'user',
+    "createdAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "User_pkey" PRIMARY KEY ("id")
+  )`;
+
+const DDL_INDEX = `
+  CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key"
+  ON "public"."User"("username")`;
+
+// Códigos de error Postgres que significan "otra instancia ya lo creó".
+const RACE_CODES = new Set(['42P07', '42710', '23505']); // duplicate_table/object/unique
+
+let done: Promise<void> | null = null;
+let loggedError = false;
+
+/** Ejecuta el bootstrap una sola vez por proceso; reintenta si falló antes. */
+export function ensureSchema(client: PrismaClient): Promise<void> {
+  done ??= (async () => {
+    try {
+      await client.$transaction([
+        client.$executeRawUnsafe(DDL_TABLE),
+        client.$executeRawUnsafe(DDL_INDEX),
+      ]);
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code && RACE_CODES.has(code)) return; // otra instancia lo creó: OK
+      done = null; // permite reintento en la siguiente consulta
+      if (!loggedError) {
+        loggedError = true;
+        console.error('[db-bootstrap] No se pudo crear la tabla User:', error);
+      }
+      throw error;
+    }
+  })();
+  return done;
+}

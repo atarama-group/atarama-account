@@ -21,15 +21,22 @@ export async function GET(request: NextRequest) {
     database = 'down';
   }
 
-  // ¿Existe la tabla User? (sin excepciones: pregunta al catálogo)
-  let schema = 'ok';
+  // ¿Existe la tabla User? El count() de abajo DISPARA el bootstrap
+  // (db-bootstrap.ts): si la tabla faltaba, este ping la crea y el estado
+  // informado ya es el real, arreglado. Si sigue "missing", la BD no aceptó DDL.
+  let schema = 'unknown';
   if (database === 'up') {
+    try {
+      await db.user.count(); // bootstrap incluido: repara bases de datos vacías
+    } catch {
+      /* el estado real lo dice la comprobación de abajo */
+    }
     try {
       const rows = await db.$queryRaw<{ presente: number }[]>`
         SELECT COUNT(*)::int AS presente
         FROM information_schema.tables
         WHERE table_schema = 'public' AND table_name = 'User'`;
-      schema = rows[0]?.presente ? 'ok' : 'missing'; // missing = falta db:push en esta BD
+      schema = rows[0]?.presente ? 'ok' : 'missing'; // missing = la BD no aceptó el bootstrap
     } catch {
       schema = 'unknown';
     }

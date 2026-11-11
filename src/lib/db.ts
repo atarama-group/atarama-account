@@ -1,25 +1,45 @@
 // Atarama Account — cliente Prisma único (singleton)
 import { PrismaClient } from '@prisma/client'
 import { requireEnv } from '@/lib/env'
+import { ensureSchema } from '@/lib/db-bootstrap'
 
 const globalForPrisma = globalThis as unknown as {
-  prisma?: PrismaClient
+  client?: ReturnType<typeof makeClient>
   prismaUrl?: string
 }
 
 const datasourceUrl = requireEnv('DATABASE_URL')
 
-// Si .env cambió (p. ej. de Postgres local a Neon), descarta el cliente viejo.
-if (globalForPrisma.prisma && globalForPrisma.prismaUrl !== datasourceUrl) {
-  globalForPrisma.prisma = undefined
-}
-
-export const db =
-  globalForPrisma.prisma ??
-  new PrismaClient({
+function makeClient() {
+  const base = new PrismaClient({
     datasourceUrl,
     log: ['error'],
   })
 
-globalForPrisma.prisma = db
+  // Antes de CUALQUIER consulta de modelo: si la tabla "User" no existe en la
+  // BD apuntada (otra rama de Neon, BD nueva de Vercel, VPS recién estrenado),
+  // se crea sola — así el registro nunca revienta con P2021 (db-bootstrap.ts).
+  const db = base.$extends({
+    query: {
+      $allModels: {
+        async $allOperations({ args, query }) {
+          await ensureSchema(base);
+          return query(args);
+        },
+      },
+    },
+  });
+
+  return { base, db };
+}
+
+// Si .env cambió (p. ej. de Postgres local a Neon), descarta el cliente viejo.
+if (globalForPrisma.client && globalForPrisma.prismaUrl !== datasourceUrl) {
+  globalForPrisma.client = undefined
+}
+
+const fresh = globalForPrisma.client ?? makeClient()
+globalForPrisma.client = fresh
 globalForPrisma.prismaUrl = datasourceUrl
+
+export const db = fresh.db
