@@ -36,10 +36,22 @@ async function command<T>(
 
 export const redisStore: RateStore = {
   async hit(key, windowMs) {
-    // Pipeline INCR + PEXPIRE: el TTL se renueva en cada intento (ventana que
-    // se reinicia desde el último fallo, igual de disuasoria y más simple).
-    const result = await command<number[]>([[ 'incr', PREFIX + key ], [ 'pexpire', PREFIX + key, windowMs ]], [0, 0]);
-    return result[0] ?? 0;
+    // Ventana FIJA, igual que el store en memoria: el TTL se fija SOLO cuando
+    // nace la clave (v == 1) y NO se renueva con cada intento. Si se renovara
+    // (PEXPIRE en cada hit), machacar la cuenta mantendría el bloqueo vivo
+    // para siempre: DoS dirigido barato contra cualquier username conocido.
+    // EVAL da atomicidad: INCR + PEXPIRE condicional en un solo viaje.
+    const result = await command<number>(
+      [
+        'eval',
+        "local v = redis.call('INCR', KEYS[1]); if v == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end; return v",
+        1,
+        PREFIX + key,
+        windowMs,
+      ],
+      0,
+    );
+    return result ?? 0;
   },
   async count(key) {
     const raw = await command<string | null>(['get', PREFIX + key], null);
