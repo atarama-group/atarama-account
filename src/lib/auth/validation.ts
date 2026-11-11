@@ -1,5 +1,11 @@
 // Atarama Account — validación de entrada con zod (nada entra sin validar)
 import { z } from 'zod';
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_RULES,
+  passesRule,
+} from './password-strength';
 
 // Usernames reservados: evitan suplantación de marca o de sistema
 // (un atacante no podrá registrarse como "soporte", "owner", etc.).
@@ -22,16 +28,28 @@ export const usernameSchema = z
   .max(32, 'Máximo 32 caracteres')
   .regex(/^[a-z0-9._-]+$/, 'Solo letras, números, punto, guion y guion bajo');
 
-// La contraseña la genera el sistema: se exige un mínimo razonable por seguridad.
-export const passwordSchema = z
-  .string()
-  .min(8, 'Mínimo 8 caracteres')
-  .max(128, 'Máximo 128 caracteres');
+// La contraseña puede escribirla el usuario o generarla el sistema: en ambos
+// casos valen las reglas de password-strength.ts (fuente única cliente/servidor).
+export const passwordSchema = PASSWORD_RULES.filter(
+  (rule) => rule.id !== 'length' && rule.id !== 'username',
+).reduce(
+  (schema, rule) => schema.refine((value) => passesRule(rule.id, value), rule.label),
+  z
+    .string()
+    .min(MIN_PASSWORD_LENGTH, `Mínimo ${MIN_PASSWORD_LENGTH} caracteres`)
+    .max(MAX_PASSWORD_LENGTH, `Máximo ${MAX_PASSWORD_LENGTH} caracteres`),
+);
 
-export const registerSchema = z.object({
-  username: usernameSchema,
-  password: passwordSchema,
-});
+export const registerSchema = z
+  .object({
+    username: usernameSchema,
+    password: passwordSchema,
+  })
+  // La contraseña no puede contener el username (comparación en minúsculas).
+  .refine((data) => passesRule('username', data.password, data.username), {
+    message: 'La contraseña no puede contener tu username',
+    path: ['password'],
+  });
 
 export const loginSchema = z.object({
   username: usernameSchema,

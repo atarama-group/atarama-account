@@ -62,6 +62,20 @@ curl -s -w '\nHTTP %{http_code}\n' -X POST "$BASE/api/auth/register" \
   -H 'content-type: application/json' \
   -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}"
 
+echo "== register con contraseña débil (esperado 400) =="
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" \
+  -H 'content-type: application/json' \
+  -d "{\"username\":\"debil$RANDOM\",\"password\":\"abc\"}")
+echo "HTTP $CODE"
+[ "$CODE" = "400" ] || { echo "FALLO: una contraseña débil debería rechazarse con 400"; exit 1; }
+
+echo "== register con contraseña que contiene el username (esperado 400) =="
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" \
+  -H 'content-type: application/json' \
+  -d "{\"username\":\"$USER\",\"password\":\"${USER}Aa1!\"}")
+echo "HTTP $CODE"
+[ "$CODE" = "400" ] || { echo "FALLO: una contraseña con el username debería rechazarse con 400"; exit 1; }
+
 echo "== register admin (esperado 201 + rol owner) =="
 ADMIN_CREATED=0
 ADMIN=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/register" \

@@ -89,8 +89,8 @@ export function AccountView({ username, role, memberSince }: AccountViewProps) {
 
           <div className="mt-5 space-y-2 rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
             <p>
-              <strong className="text-foreground">Tu contraseña la creamos nosotros:</strong> si la
-              pierdes, la redefiniremos desde el equipo.
+              <strong className="text-foreground">Tu contraseña la creaste tú o el sistema:</strong>{' '}
+              si la pierdes, la redefiniremos desde el equipo.
             </p>
             <p>Aquí irán llegando más funciones de tu cuenta Atarama.</p>
           </div>

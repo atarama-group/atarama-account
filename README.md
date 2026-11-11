@@ -54,6 +54,17 @@ añadir uno nuevo es una línea en `ROLES`, sin migraciones.
 Los permisos por rol (qué puede hacer cada uno) llegarán con el panel de
 administración; hoy el rol es identidad, no permisos.
 
+## Contraseñas
+
+Al registrarse, cada uno elige: **generada por el sistema** (por defecto, slider
+de 8-64 caracteres) o **escrita por el usuario**, con medidor de fuerza y
+checklist en vivo. En ambos casos valen las mismas reglas, compartidas por
+cliente y servidor en `src/lib/auth/password-strength.ts`:
+
+- Mínimo 8 caracteres (máximo 128).
+- Al menos una mayúscula, una minúscula, un número y un carácter especial.
+- No puede contener el username.
+
 ## Despliegue
 
 El código NO cambia entre entornos: solo las 2 variables de entorno deciden dónde vive todo.
