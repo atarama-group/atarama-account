@@ -4,19 +4,19 @@
 // aquí, así que añadir un rol nuevo = añadirlo a ROLES (sin migración).
 //
 // Escalera (de más a menos):
-//   owner   — el dueño (bootstrap: quien registra el username "admin")
+//   owner   — el dueño (bootstrap: quien registra el username "owner")
 //   admin   — confianza alta: gestión de usuarios y configuración (panel futuro)
 //   support — primera línea: atiende a los usuarios y escala a los admins
 //   user    — cuenta normal
 //
-// "admin" es la ÚNICA cuenta que arranca como owner; el resto de roles se
+// "owner" es la ÚNICA cuenta que arranca como owner; el resto de roles se
 // asignarán desde el panel de administración (futuro) o con seed-owner.mjs.
 
 export const ROLES = ['owner', 'admin', 'support', 'user'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Único username que arranca como owner al registrarse. */
-export const OWNER_USERNAME = 'admin';
+export const OWNER_USERNAME = 'owner';
 
 export const DEFAULT_ROLE: Role = 'user';
 

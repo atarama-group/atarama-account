@@ -76,27 +76,27 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" 
 echo "HTTP $CODE"
 [ "$CODE" = "400" ] || { echo "FALLO: una contraseña con el username debería rechazarse con 400"; exit 1; }
 
-echo "== register admin (esperado 201 + rol owner) =="
-ADMIN_CREATED=0
-ADMIN=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/register" \
+echo "== register owner (esperado 201 + rol owner) =="
+OWNER_CREATED=0
+OWNER=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/register" \
   -H 'content-type: application/json' \
-  -d '{"username":"admin","password":"'"$PASS"'"}')
-ACODE=$(echo "$ADMIN" | tail -n 1)
-echo "HTTP $ACODE $(echo "$ADMIN" | head -n 1)"
-if [ "$ACODE" = "201" ]; then
-  ADMIN_CREATED=1
+  -d '{"username":"owner","password":"'"$PASS"'"}')
+OCODE=$(echo "$OWNER" | tail -n 1)
+echo "HTTP $OCODE $(echo "$OWNER" | head -n 1)"
+if [ "$OCODE" = "201" ]; then
+  OWNER_CREATED=1
   ME=$(curl -s -b "$JAR" "$BASE/api/auth/me")
   echo "$ME"
-  echo "$ME" | grep -q '"role":"owner"' || { echo "FALLO: admin debería nacer owner"; exit 1; }
+  echo "$ME" | grep -q '"role":"owner"' || { echo "FALLO: owner debería nacer owner"; exit 1; }
 else
-  echo "(admin ya existe en esta BD: se omite la comprobación de rol owner)"
+  echo "(owner ya existe en esta BD: se omite la comprobación de rol owner)"
 fi
 
 echo "== limpieza: borra los usuarios de prueba =="
 SQL="DELETE FROM \"User\" WHERE username = '$USER';"
-if [ "$ADMIN_CREATED" = "1" ]; then
+if [ "$OWNER_CREATED" = "1" ]; then
   SQL="$SQL
-DELETE FROM \"User\" WHERE username = 'admin';"
+DELETE FROM \"User\" WHERE username = 'owner';"
 fi
 bash scripts/with-env.sh bunx prisma db execute --schema prisma/schema.prisma --stdin <<SQL
 $SQL

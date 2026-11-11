@@ -8,10 +8,10 @@ import {
 } from './password-strength';
 
 // Usernames reservados: evitan suplantación de marca o de sistema
-// (un atacante no podrá registrarse como "soporte", "owner", etc.).
-// OJO: "admin" NO está reservado — es la cuenta que nace owner (roles.ts).
+// (un atacante no podrá registrarse como "soporte", "admin", etc.).
+// OJO: "owner" NO está reservado — es la cuenta que nace owner (roles.ts).
 export const RESERVED_USERNAMES = new Set([
-  'owner', 'administrator', 'atarama', 'ataramagroup', 'atarama_group', 'group',
+  'admin', 'administrator', 'atarama', 'ataramagroup', 'atarama_group', 'group',
   'soporte', 'support', 'help', 'ayuda', 'root', 'system', 'sistema',
   'security', 'seguridad', 'staff', 'team', 'equipo', 'api', 'www',
   'info', 'contacto', 'contact', 'billing', 'abuse', 'official', 'oficial',

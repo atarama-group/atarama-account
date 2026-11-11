@@ -36,12 +36,12 @@ Cuatro roles de momento: **owner** (dueño), **admin**, **support** y **user**.
 Viven en la columna `role` de `User`, validados en `src/lib/auth/roles.ts`:
 añadir uno nuevo es una línea en `ROLES`, sin migraciones.
 
-- **owner**: la cuenta `admin`. Quien registre ese username nace owner.
+- **owner**: la cuenta `owner`. Quien registre ese username nace owner.
 - **admin**: personas de confianza — gestión de usuarios y configuración (panel futuro).
 - **support**: primera línea — atiende a los usuarios y escala a los admins.
 - **user**: cualquier otra cuenta.
 
-> ⚠️ **Reclama `admin` cuanto antes**: hasta que alguien lo registre, cualquiera
+> ⚠️ **Reclama `owner` cuanto antes**: hasta que alguien lo registre, cualquiera
 > puede hacerlo y quedarse el rol owner. Créalo tú nada más desplegar:
 >
 > ```bash

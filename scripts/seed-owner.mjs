@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Atarama Account — crea (o repara) la cuenta owner "admin" en la BD objetivo.
+// Atarama Account — crea (o repara) la cuenta owner "owner" en la BD objetivo.
 //
-// Por qué existe: quien registre el username "admin" nace owner, así que hay
+// Por qué existe: quien registre el username "owner" nace owner, así que hay
 // que reclamarlo CUANTO ANTES. Este script lo crea de forma segura incluso
 // antes de que el deploy sea público, con contraseña generada por el sistema.
 //
@@ -16,7 +16,7 @@ import { randomInt } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
-const OWNER_USERNAME = 'admin';
+const OWNER_USERNAME = 'owner';
 const BCRYPT_COST = 12;
 const LENGTH = 20;
 
@@ -58,9 +58,9 @@ const reset = process.argv.includes('--reset');
 const db = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL });
 
 try {
-  const admin = await db.user.findUnique({ where: { username: OWNER_USERNAME } });
+  const owner = await db.user.findUnique({ where: { username: OWNER_USERNAME } });
 
-  if (!admin) {
+  if (!owner) {
     const password = generatePassword();
     await db.user.create({
       data: {
@@ -70,22 +70,22 @@ try {
       },
     });
     console.log('\nCuenta owner creada en la BD activa:');
-    console.log('  username:   admin');
+    console.log('  username:   owner');
     console.log(`  contraseña: ${password}`);
     console.log('  Guárdala YA (gestor de contraseñas): no se volverá a mostrar.\n');
-  } else if (admin.role !== 'owner') {
+  } else if (owner.role !== 'owner') {
     await db.user.update({ where: { username: OWNER_USERNAME }, data: { role: 'owner' } });
-    console.log('La cuenta admin ya existía con otro rol: ahora es owner. Contraseña sin cambios.');
+    console.log('La cuenta owner ya existía con otro rol: ahora es owner. Contraseña sin cambios.');
   } else if (reset) {
     const password = generatePassword();
     await db.user.update({
       where: { username: OWNER_USERNAME },
       data: { passwordHash: await bcrypt.hash(password, BCRYPT_COST) },
     });
-    console.log(`\nContraseña nueva para admin: ${password}`);
+    console.log(`\nContraseña nueva para owner: ${password}`);
     console.log('  Guárdala YA: no se volverá a mostrar.\n');
   } else {
-    console.log('La cuenta admin ya existe y es owner. Nada que hacer (--reset genera nueva contraseña).');
+    console.log('La cuenta owner ya existe y es owner. Nada que hacer (--reset genera nueva contraseña).');
   }
 } finally {
   await db.$disconnect();

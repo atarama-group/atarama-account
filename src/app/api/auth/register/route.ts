@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
   const exists = await db.user.findUnique({ where: { username } });
   if (exists) return jsonError(409, 'Ese username no está disponible.');
 
-  // "admin" es el único username que nace owner (bootstrap del dueño).
+  // "owner" es el único username que nace owner (bootstrap del dueño).
   const user = await db.user.create({
     data: {
       username,
