@@ -19,10 +19,16 @@ AUTH_SECRET="un-secreto-largo-y-aleatorio"   # openssl rand -hex 32
 
 ```bash
 bun install
-bun run db:start     # Postgres embebido (puerto 5433)
-bun run db:push      # crea tablas
-bun run dev          # http://localhost:3000 (db:start corre solo con predev)
+bun run db:push      # crea/actualiza tablas en la BD de DATABASE_URL
+bun run dev          # http://localhost:3000
 ```
+
+**Base de datos, dos modos según `DATABASE_URL` en `.env`:**
+- Apuntando a **localhost** → `bun run db:start` levanta el Postgres embebido (el `predev` lo hace solo).
+- Apuntando a **Neon** (u otro Postgres remoto) → se usa directamente; el `predev` detecta `@localhost` y no arranca nada local.
+
+> Nota Neon + Prisma: usa la cadena **pooler** (`-pooler`) y **sin** `channel_binding=require`
+> (parámetro de libpq que el motor de Prisma no soporta). Deja `sslmode=require`.
 
 ## Seguridad de los endpoints
 
