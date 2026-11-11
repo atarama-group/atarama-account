@@ -30,6 +30,32 @@ bun run dev          # http://localhost:3000
 > Nota Neon + Prisma: usa la cadena **pooler** (`-pooler`) y **sin** `channel_binding=require`
 > (parámetro de libpq que el motor de Prisma no soporta). Deja `sslmode=require`.
 
+## Despliegue
+
+El código NO cambia entre entornos: solo las 2 variables de entorno deciden dónde vive todo.
+
+### Desarrollo — Vercel + Neon (actual)
+1. Importa el repo en Vercel (no hay `.env` en el repo: las variables van en el dashboard).
+2. Variables: `DATABASE_URL` (cadena **pooler** de Neon, sin `channel_binding`) y `AUTH_SECRET`.
+3. La tabla se crea UNA sola vez: `DATABASE_URL="<neon>" bun run db:push` desde local.
+
+### Producción — VPS (futuro)
+1. **Postgres**: el del sistema o el embebido (`bun run db:start`, no necesita root). `DATABASE_URL` apunta a `localhost`.
+2. **Variables**: archivo `.env` junto al proyecto con `DATABASE_URL` y un `AUTH_SECRET` NUEVO.
+3. **Arrancar**: `bun install` → `bun run db:push` (una vez) → `bun run build` → `bun run start`.
+   El script `start` carga `.env` automáticamente; el servidor escucha en `127.0.0.1:3000`.
+4. **TLS + proxy** (obligatorio: la cookie de sesión es `secure` y HSTS ya va activado). Caddy de ejemplo:
+
+   ```
+   account.tudominio.com {
+       reverse_proxy 127.0.0.1:3000
+   }
+   ```
+
+5. **Importante**: la app solo debe ser alcanzable por el proxy (firewall al 3000). Así el
+   `X-Forwarded-For` lo fija Caddy y nadie puede saltarse el rate-limit suplantando IPs.
+6. **Monitoreo**: `GET /api/health` devuelve `{"ok":true,"database":"up"}` (503 si la BD cae).
+
 ## Seguridad de los endpoints
 
 | Medida | Dónde |
