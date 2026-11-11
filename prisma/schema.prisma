@@ -9,11 +9,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Solo guardamos lo imprescindible: username y hash de contraseña.
+// Solo guardamos lo imprescindible: username, hash de contraseña y rol.
 // Nunca guardamos la contraseña en texto plano.
 model User {
   id           String   @id @default(cuid())
   username     String   @unique @db.VarChar(32)
   passwordHash String
+  // Roles vivos: "owner" (dueño; nace del username "admin") y "user".
+  // String validado en src/lib/auth/roles.ts: añadir un rol no exige migración.
+  role         String   @default("user")
   createdAt    DateTime @default(now())
 }
