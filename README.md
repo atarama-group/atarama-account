@@ -27,8 +27,10 @@ bun run dev          # http://localhost:3000
 - Apuntando a **localhost** → `bun run db:start` levanta el Postgres embebido (el `predev` lo hace solo).
 - Apuntando a **Neon** (u otro Postgres remoto) → se usa directamente; el `predev` detecta `@localhost` y no arranca nada local.
 
-> Nota Neon + Prisma: usa la cadena **pooler** (`-pooler`) y **sin** `channel_binding=require`
-> (parámetro de libpq que el motor de Prisma no soporta). Deja `sslmode=require`.
+> Nota Neon + Prisma: usa la cadena **pooler** (`-pooler`) con `sslmode=require`.
+> El parámetro `channel_binding=require` que Neon añade hoy por defecto es
+> inofensivo: Prisma lo ignora (verificado con la app completa). No pasa nada por
+> dejarlo tal cual llega del dashboard de Neon.
 
 ## Roles
 
@@ -87,11 +89,17 @@ recomprueba la sesión en el servidor.
   (cópiala de Vercel → Settings → Environment Variables → `DATABASE_URL`):
 
   ```bash
-  DATABASE_URL="<cadena de Vercel, pooler y sin channel_binding>" bun run db:push
+  DATABASE_URL="<cadena de Vercel>" bun run db:push
   ```
 
   Vuelve a `GET /api`: debe decir `"schema":"ok"`. Recuerda que cada base de datos tiene sus
   usuarios: en la de producción, reclama `owner` nada más crear la tabla.
+
+  Para auditar una cadena concreta sin arrancar nada:
+  `node scripts/check-db-url.mjs "postgresql://..."` — dice si conecta, si la tabla
+  existe y qué usuarios hay. OJO: si la cadena del dashboard de Vercel NO es la misma
+  que te da Neon (u otro equipo la cambió), Vercel estará conectando a otra base:
+  compara el trozo `ep-xxxx` del host en ambas.
 
 ## Despliegue
 
@@ -99,7 +107,7 @@ El código NO cambia entre entornos: solo las 2 variables de entorno deciden dó
 
 ### Desarrollo — Vercel + Neon (actual)
 1. Importa el repo en Vercel (no hay `.env` en el repo: las variables van en el dashboard).
-2. Variables: `DATABASE_URL` (cadena **pooler** de Neon, sin `channel_binding`) y `AUTH_SECRET`.
+2. Variables: `DATABASE_URL` (cadena **pooler** de Neon) y `AUTH_SECRET`.
 3. La tabla se crea UNA sola vez: `DATABASE_URL="<neon>" bun run db:push` desde local.
 
 ### Producción — VPS (futuro)
