@@ -1,13 +1,25 @@
 // Atarama Account — validación de entrada con zod (nada entra sin validar)
 import { z } from 'zod';
 
-// Username: 3-32 caracteres, letras/números/._- (empieza y termina alfanumérico)
+// Usernames reservados: evitan suplantación de marca o de sistema
+// (un atacante no podrá registrarse como "admin", "soporte", etc.).
+export const RESERVED_USERNAMES = new Set([
+  'admin', 'administrator', 'atarama', 'ataramagroup', 'atarama_group', 'group',
+  'soporte', 'support', 'help', 'ayuda', 'root', 'system', 'sistema',
+  'security', 'seguridad', 'staff', 'team', 'equipo', 'api', 'www',
+  'info', 'contacto', 'contact', 'billing', 'abuse', 'official', 'oficial',
+  'moderator', 'moderador', 'null', 'undefined', 'todos',
+]);
+
+// Username: 3-32 caracteres, letras/números/._- (empieza y termina alfanumérico).
+// Se normaliza a minúsculas: "Ana" y "ana" no pueden ser cuentas distintas.
 export const usernameSchema = z
   .string()
   .trim()
+  .toLowerCase()
   .min(3, 'Mínimo 3 caracteres')
   .max(32, 'Máximo 32 caracteres')
-  .regex(/^[a-zA-Z0-9._-]+$/, 'Solo letras, números, punto, guion y guion bajo');
+  .regex(/^[a-z0-9._-]+$/, 'Solo letras, números, punto, guion y guion bajo');
 
 // La contraseña la genera el sistema: se exige un mínimo razonable por seguridad.
 export const passwordSchema = z
