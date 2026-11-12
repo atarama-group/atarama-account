@@ -61,3 +61,17 @@ export function canEditTarget(
   if (!canManageUsers(actorRole)) return false;
   return !(targetRole === 'owner' && actorRole !== 'owner');
 }
+
+/** ¿Puede `actorRole` ASIGNAR el rol `newRole` a una cuenta?
+ *  owner: puede asignar cualquier rol del escalafón, incluso owner.
+ *  admin: solo puede asignar soporte y usuario — JAMÁS admin ni owner
+ *  ("los admins no podrán dar de admin ni owner"). */
+export function canAssignRole(
+  actorRole: string | null | undefined,
+  newRole: string,
+): boolean {
+  if (!canManageUsers(actorRole)) return false;
+  if (!isRole(newRole)) return false;
+  if (actorRole === 'owner') return true;
+  return newRole === 'support' || newRole === 'user';
+}

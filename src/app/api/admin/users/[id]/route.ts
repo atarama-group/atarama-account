@@ -2,16 +2,19 @@
 //   username → nuevo username (único y no reservado; se normaliza a minúsculas)
 //   email    → correo de la cuenta ('' = quitarlo; único entre cuentas)
 //   password → nueva contraseña (mismas reglas que el registro; cierra sesiones)
+//   role     → nuevo rol del escalafón (cierra sesiones; lo decide roles.ts)
 //
 // Protección en capas:
 //   1. rate limit por IP + sesión activa (cookie);
 //   2. rol fresco del actor desde la BD: solo owner/admin pueden editar;
-//   3. un admin JAMÁS edita a un owner (canEditTarget); un owner, a cualquiera.
+//   3. un admin JAMÁS edita a un owner (canEditTarget); un owner, a cualquiera;
+//   4. roles: owner asigna cualquiera; un admin JAMÁS asigna admin ni owner
+//      (canAssignRole) y NADIE cambia su propio rol.
 // Cada cambio queda en el historial de actividad de la cuenta editada.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
-import { canEditTarget, canManageUsers } from '@/lib/auth/roles';
+import { canAssignRole, canEditTarget, canManageUsers, ROLE_LABELS } from '@/lib/auth/roles';
 import { hashPassword } from '@/lib/auth/password';
 import { passesRule } from '@/lib/auth/password-strength';
 import { adminEditSchema, RESERVED_USERNAMES } from '@/lib/auth/validation';
@@ -25,7 +28,7 @@ const WINDOW_MS = 60 * 1000;
 /** Error 4xx con el campo implicado: la UI lo pinta bajo el input correcto. */
 function fieldError(
   status: number,
-  field: 'username' | 'email' | 'password',
+  field: 'username' | 'email' | 'password' | 'role',
   message: string,
 ): NextResponse {
   return NextResponse.json({ error: message, field }, { status });
@@ -64,7 +67,8 @@ export async function PATCH(
   const body = await parseBody(request, adminEditSchema);
   if (body instanceof NextResponse) return body;
 
-  const data: { username?: string; email?: string | null; passwordHash?: string } = {};
+  const data: { username?: string; email?: string | null; passwordHash?: string; role?: string } =
+    {};
   const changed: string[] = [];
 
   // ── Username: único y no reservado (mismas reglas que el registro) ────────
@@ -114,6 +118,25 @@ export async function PATCH(
     changed.push('contraseña');
   }
 
+  // ── Rol: owner asigna cualquier rol; admin solo soporte y usuario. Nadie ──
+  //    cambia su PROPIO rol (nadie se quita ni se da poderes a sí mismo).
+  if (body.role !== undefined && body.role !== target.role) {
+    if (target.id === actor.id) {
+      return fieldError(403, 'role', 'No puedes cambiar tu propio rol.');
+    }
+    if (!canAssignRole(actor.role, body.role)) {
+      return fieldError(
+        403,
+        'role',
+        actor.role === 'admin'
+          ? 'Como admin solo puedes asignar los roles Soporte y Usuario.'
+          : 'No puedes asignar ese rol.',
+      );
+    }
+    data.role = body.role;
+    changed.push('rol');
+  }
+
   // El cliente solo envía cambios reales, pero por robustez: si no quedó nada
   // que aplicar, respondemos OK con la cuenta tal cual.
   if (changed.length === 0) {
@@ -153,12 +176,17 @@ export async function PATCH(
         ? await revokeOtherDbSessions(target.id, session.jti)
         : await revokeAllDbSessions(target.id);
   }
+  // Rol nuevo: también fuera sesiones (el cambio de poderes se aplica al
+  // instante; ningún token viejo sigue valiendo con el rol anterior).
+  if (data.role) {
+    closedSessions = await revokeAllDbSessions(target.id);
+  }
 
   // Testigo en el historial de la CUENTA EDITADA: siempre se sabe quién tocó.
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   const own = target.id === actor.id;
-  const dataFields = changed.filter((c) => c !== 'contraseña');
+  const dataFields = changed.filter((c) => c !== 'contraseña' && c !== 'rol');
   if (dataFields.length > 0) {
     await logActivity({
       userId: target.id,
@@ -182,6 +210,17 @@ export async function PATCH(
         closedSessions > 0
           ? ` · ${closedSessions} ${closedSessions === 1 ? 'sesión cerrada' : 'sesiones cerradas'}`
           : ''
+      }`,
+      ip,
+      userAgent,
+    });
+  }
+  if (data.role) {
+    await logActivity({
+      userId: target.id,
+      type: 'role_changed',
+      detail: `El staff @${actor.username} te asignó el rol ${ROLE_LABELS[data.role as keyof typeof ROLE_LABELS] ?? data.role}${
+        closedSessions > 0 ? ` · tus sesiones fueron cerradas` : ''
       }`,
       ip,
       userAgent,

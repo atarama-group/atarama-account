@@ -1,6 +1,6 @@
 // Atarama Account — pestaña "Resumen" del panel, organizada en GRIDS:
 //   fila 1 (lg:grid-cols-2)  → tarjeta de identidad (avatar + datos visibles)
-//                              y tarjeta de datos editables (correo + cargo)
+//                              y tarjeta de datos editables (correo)
 //   fila 2 (sm:grid-cols-2)  → atajos a Seguridad e Historial
 // La foto de perfil se edita en el modal (photo-modal.tsx); nada de contenido
 // pesado vive en la página.
@@ -21,7 +21,6 @@ interface SummaryViewProps {
   role: string | null;
   memberSince: Date | null;
   email: string | null;
-  cargo: string | null;
   hasPhoto: boolean;
   photoVersion: string | null;
 }
@@ -31,7 +30,6 @@ export function SummaryView({
   role,
   memberSince,
   email,
-  cargo,
   hasPhoto,
   photoVersion,
 }: SummaryViewProps) {
@@ -66,10 +64,7 @@ export function SummaryView({
                 <h2 className="truncate text-xl font-bold">{username}</h2>
                 {role && <RoleBadge role={role} />}
               </div>
-              <p className="mt-0.5 text-sm font-medium">
-                {cargo ?? <span className="font-normal text-muted-foreground">Sin cargo definido</span>}
-              </p>
-              <p className="truncate text-sm text-muted-foreground">
+              <p className="mt-0.5 truncate text-sm text-muted-foreground">
                 {email ?? 'Sin correo'}
               </p>
               {memberSinceText && (
@@ -90,8 +85,8 @@ export function SummaryView({
           </Button>
         </div>
 
-        {/* Tarjeta de datos editables (correo + cargo) */}
-        <ProfileDataCard email={email} cargo={cargo} onSaved={refresh} />
+        {/* Tarjeta de datos editables (correo) */}
+        <ProfileDataCard email={email} onSaved={refresh} />
       </div>
 
       {/* Fila 2: atajos rápidos, misma altura por columna */}

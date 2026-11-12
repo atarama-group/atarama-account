@@ -39,7 +39,7 @@ Viven en la columna `role` de `User`, validados en `src/lib/auth/roles.ts`:
 añadir uno nuevo es una línea en `ROLES`, sin migraciones.
 
 - **owner**: la cuenta `owner`. Quien registre ese username nace owner.
-- **admin**: personas de confianza — gestión de usuarios y configuración (panel futuro).
+- **admin**: personas de confianza — gestión de usuarios desde el panel.
 - **support**: primera línea — atiende a los usuarios y escala a los admins.
 - **user**: cualquier otra cuenta.
 
@@ -53,8 +53,11 @@ añadir uno nuevo es una línea en `ROLES`, sin migraciones.
 > Genera la cuenta con una contraseña fuerte que se muestra UNA sola vez.
 > Si ya existe con otro rol, lo repara a owner; con `--reset` genera otra contraseña.
 
-Los permisos por rol (qué puede hacer cada uno) llegarán con el panel de
-administración; hoy el rol es identidad, no permisos.
+Los permisos viven en `roles.ts` y se aplican en las rutas y en la UI del panel:
+**owner** edita cuentas y asigna cualquier rol; **admin** edita cuentas y asigna
+solo `support` y `user` (jamás `admin` ni `owner`, y jamás toca a un owner);
+nadie cambia su propio rol. Cambiar el rol cierra las sesiones de la cuenta
+editada y deja evento `role_changed` en su historial.
 
 ## Contraseñas
 
@@ -74,14 +77,15 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
 (shell en `src/app/panel/layout.tsx`):
 
 - **Resumen** (`/panel`): perfil en grid — avatar (foto guardada en bytea en la
-  BD, máx. 512 KB PNG/JPG/WEBP con sniffing del MIME real), cargo y correo
-  visibles y editables por su dueño (`PATCH /api/profile`,
-  `/api/profile/photo`) y atajos a las demás secciones.
+  BD, máx. 512 KB PNG/JPG/WEBP con sniffing del MIME real) y correo visible y
+  editable por su dueño (`PATCH /api/profile`, `/api/profile/photo`) y atajos a
+  las demás secciones.
 - **Seguridad** (`/panel/user/seguridad`): cambiar contraseña (contraseña actual + nueva con las
   mismas reglas y medidor; endpoint `POST /api/auth/change-password`, rate-limited).
 - **Historial** (`/panel/user/historial`): tabla completa de actividad.
 - **Admin · Usuarios** (`/panel/admin/usuarios`): solo staff; listado y edición de cuentas
-  (username, correo, contraseña y sesiones; owner/admin — un admin jamás edita a un owner).
+  (username, correo, contraseña, rol y sesiones; owner/admin — un admin jamás
+  edita a un owner ni asigna admin u owner).
 
 Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
 (`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus

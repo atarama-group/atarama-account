@@ -20,9 +20,10 @@ model User {
   // null = todavía sin correo (Postgres admite varios NULL en un índice único).
   email        String?  @unique @db.VarChar(254)
   // Roles vivos: owner (dueño), admin, support y user. Quien registra el
-  // username "owner" nace owner (roles.ts); el resto se asigna desde el panel
-  // futuro. String validado en src/lib/auth/roles.ts: añadir un rol no exige
-  // migración.
+  // username "owner" nace owner (roles.ts); el resto se asigna desde
+  // Admin · Usuarios (owner puede asignar cualquiera; admin, solo soporte y
+  // usuario). String validado en src/lib/auth/roles.ts: añadir un rol no
+  // exige migración.
   role         String   @default("user")
   // Verificación en dos pasos (TOTP, RFC 6238). El secreto se guarda CIFRADO
   // con AES-256-GCM (secret-box.ts, clave derivada de AUTH_SECRET): "v1:" +
@@ -39,9 +40,6 @@ model User {
   // (registro, login sin 2FA o segundo paso de la 2FA). La tabla de
   // Admin · Usuarios la muestra como "última conexión".
   lastLoginAt  DateTime?
-  // Cargo visible del perfil: lo que la persona hace en Atarama ("Soporte
-  // técnico", "Gerencia"...). Se guarda recortado; null = sin cargo.
-  cargo        String?  @db.VarChar(80)
   // Foto de perfil guardada EN la base (columna bytea, sin discos ni servicios
   // externos): los bytes, el MIME REAL detectado por sniffing al subir (nunca
   // confiamos en el mime que declara el cliente) y cuándo cambió (invalida la

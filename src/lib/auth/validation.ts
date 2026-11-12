@@ -6,6 +6,7 @@ import {
   PASSWORD_RULES,
   passesRule,
 } from './password-strength';
+import { ROLES } from './roles';
 
 // Usernames reservados: evitan suplantación de marca o de sistema
 // (un atacante no podrá registrarse como "soporte", "admin", etc.).
@@ -103,7 +104,9 @@ export const emailSchema = z
   .email('Escribe un correo válido');
 
 // Edición de una cuenta desde Admin · Usuarios (PATCH): todo opcional, se
-// envía solo lo que cambia. El correo '' significa "quitar el correo".
+// envía solo lo que cambia. El correo '' significa "quitar el correo". El rol
+// es un string del escalafón (ROLES); QUIÉN puede asignarlo lo decide la ruta
+// con roles.ts (un admin jamás asigna admin ni owner).
 // La regla "no contener el username" se aplica en la ruta contra el username
 // real de la cuenta objetivo.
 export const adminEditSchema = z
@@ -111,27 +114,25 @@ export const adminEditSchema = z
     username: usernameSchema.optional(),
     email: z.union([emailSchema, z.literal('')]).optional(),
     password: passwordSchema.optional(),
+    role: z.enum(ROLES).optional(),
   })
-  .refine((v) => v.username !== undefined || v.email !== undefined || v.password !== undefined, {
-    message: 'Nada que cambiar.',
-  });
+  .refine(
+    (v) =>
+      v.username !== undefined ||
+      v.email !== undefined ||
+      v.password !== undefined ||
+      v.role !== undefined,
+    { message: 'Nada que cambiar.' },
+  );
 
-// Cargo visible del perfil ("Soporte técnico", "Gerencia"...). Se recorta al
-// guardar; '' = quitarlo.
-export const cargoSchema = z
-  .string()
-  .trim()
-  .min(1, 'Escribe tu cargo')
-  .max(80, 'Máximo 80 caracteres');
-
-// Edición de los datos visibles por su DUEÑO (PATCH /api/profile): correo y
-// cargo. El '' en cualquiera significa "quitarlo" (igual que en adminEdit).
+// Edición de los datos visibles por su DUEÑO (PATCH /api/profile): solo el
+// correo ('' = quitarlo). El rol y el resto de datos sensibles NO se tocan
+// aquí: eso lo gestiona el staff desde Admin · Usuarios.
 export const profileUpdateSchema = z
   .object({
     email: z.union([emailSchema, z.literal('')]).optional(),
-    cargo: z.union([cargoSchema, z.literal('')]).optional(),
   })
-  .refine((v) => v.email !== undefined || v.cargo !== undefined, {
+  .refine((v) => v.email !== undefined, {
     message: 'Nada que cambiar.',
   });
 

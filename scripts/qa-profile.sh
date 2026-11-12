@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QA E2E — perfil propio: datos visibles (correo/cargo) y foto en bytea
+# QA E2E — perfil propio: datos visibles (correo) y foto en bytea
 # (subir, servir, quitar) + Resumen en el navegador. TODO en UNA llamada:
 # el sandbox mata procesos entre llamadas.
 set -u
@@ -52,17 +52,14 @@ CK=$(REG "$USR") && [ -n "$CK" ] && ok "usuario registrado y con sesión" || { b
 CK_V=$(REG "$OTRO") && [ -n "$CK_V" ] && ok "segunda cuenta registrada" || { bad "sin cookie de la otra cuenta"; exit 1; }
 
 echo "== 2. PATCH /api/profile: permisos y validación =="
-CODE=$(HTTP "$BASE/api/profile" -X PATCH -H 'Content-Type: application/json' -d '{"cargo":"Dev"}')
+CODE=$(HTTP "$BASE/api/profile" -X PATCH -H 'Content-Type: application/json' -d '{"email":"x@y.dev"}')
 [ "$CODE" = 401 ] && ok "sin sesión: 401" || bad "sin sesión devolvió $CODE"
 CODE=$(HTTP "$BASE/api/profile" -X PATCH -H "Cookie: $CK" -H 'Content-Type: application/json' -d '{"cargo":"Soporte técnico"}')
-[ "$CODE" = 200 ] && ok "cargo guardado: 200" || { bad "cargo devolvió $CODE"; cat /tmp/qa-body.json; }
+[ "$CODE" = 400 ] && ok "el campo cargo ya no existe (400, nada que cambiar)" || { bad "cargo retirado devolvió $CODE"; cat /tmp/qa-body.json; }
 CODE=$(HTTP "$BASE/api/profile" -X PATCH -H "Cookie: $CK" -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL_U\"}")
 [ "$CODE" = 200 ] && ok "correo propio guardado: 200" || { bad "correo devolvió $CODE"; cat /tmp/qa-body.json; }
 CODE=$(HTTP "$BASE/api/profile" -X PATCH -H "Cookie: $CK" -H 'Content-Type: application/json' -d '{"email":"no-es-correo"}')
 [ "$CODE" = 400 ] && ok "correo mal formado: 400" || bad "correo inválido devolvió $CODE"
-LONG=$(node -e 'console.log("x".repeat(81))')
-CODE=$(HTTP "$BASE/api/profile" -X PATCH -H "Cookie: $CK" -H 'Content-Type: application/json' -d "{\"cargo\":\"$LONG\"}")
-[ "$CODE" = 400 ] && ok "cargo de 81 caracteres: 400" || bad "cargo largo devolvió $CODE"
 CODE=$(HTTP "$BASE/api/profile" -X PATCH -H "Cookie: $CK_V" -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL_V\"}")
 [ "$CODE" = 200 ] && ok "la otra cuenta toma su correo: 200" || bad "correo de la otra devolvió $CODE"
 CODE=$(HTTP "$BASE/api/profile" -X PATCH -H "Cookie: $CK" -H 'Content-Type: application/json' -d "{\"email\":\"$EMAIL_V\"}")
@@ -105,7 +102,7 @@ echo "== 4. Historial: los cambios quedan registrados =="
 OUT=$(curl -s -H "Cookie: $CK" "$BASE/api/auth/activity" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);const t=j.events.map(e=>e.type);console.log(t.includes("profile_updated")?"registrado":"falta")})')
 [ "$OUT" = "registrado" ] && ok "profile_updated en el historial de la cuenta" || bad "historial sin profile_updated"
 
-echo "== 5. Navegador: Resumen en grid, cargo visible y guardado =="
+echo "== 5. Navegador: Resumen en grid, correo visible y guardado =="
 agent-browser open "$BASE" >/dev/null 2>&1
 agent-browser cookies clear >/dev/null 2>&1
 agent-browser open "$BASE" >/dev/null 2>&1
@@ -117,11 +114,13 @@ agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
 agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login en el navegador" || bad "no entró: $(agent-browser get url)"
 agent-browser wait --text "Datos de la cuenta" --timeout 10000 >/dev/null 2>&1 && ok "la tarjeta de datos carga en el Resumen" || bad "sin tarjeta de datos"
-agent-browser find label "Cargo" fill "Gerencia QA" >/dev/null 2>&1
+N=$(agent-browser get count 'input#profile-cargo' 2>/dev/null | tr -dc '0-9')
+[ "$N" = "0" ] && ok "el campo Cargo ya no existe en el perfil" || bad "quedan $N inputs de cargo"
+agent-browser find label "Correo" fill "panel$STAMP@qa.dev" >/dev/null 2>&1
 agent-browser find role button click --name "Guardar datos" >/dev/null 2>&1
 agent-browser wait --text "Datos actualizados" --timeout 10000 >/dev/null 2>&1 && ok "guardado con toast de confirmación" || bad "el guardado falló"
 sleep 1
-agent-browser get text body 2>/dev/null | rg -q "Gerencia QA" && ok "el cargo aparece visible en la tarjeta de identidad" || bad "el cargo no se ve en el perfil"
+agent-browser get text body 2>/dev/null | rg -q "panel$STAMP@qa.dev" && ok "el correo aparece visible en la tarjeta de identidad" || bad "el correo no se ve en el perfil"
 agent-browser screenshot qa-shots/panel-03-resumen.png >/dev/null 2>&1
 
 echo "== RESULTADO: $([ $FAILED = 0 ] && echo TODO-BIEN || echo HAY-FALLOS) =="

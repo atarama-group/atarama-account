@@ -13,6 +13,9 @@ export type ActivityType =
   | 'register'
   | 'logout'
   | 'password_changed'
+  // Cambio de rol desde Admin · Usuarios (owner asigna cualquiera;
+  // admin solo soporte y usuario)
+  | 'role_changed'
   | 'session_revoked'
   | 'profile_updated'
   // Verificación en dos pasos (2FA)

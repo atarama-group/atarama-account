@@ -25,9 +25,11 @@ export default async function AdminSectionPage({
 
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { role: true },
+    select: { id: true, role: true },
   });
   if (!user || !isAdminRole(user.role)) redirect('/panel');
 
-  return <AdminUsersView />;
+  // El id y el rol frescos del actor alimentan los límites de la UI (un admin
+  // jamás ve el rol owner/admin como asignable; nadie edita su propio rol).
+  return <AdminUsersView actorId={user.id} actorRole={user.role} />;
 }

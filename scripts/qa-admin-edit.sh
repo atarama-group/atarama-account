@@ -35,16 +35,24 @@ READY=0
 for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; break; }; sleep 1; done
 [ "$READY" = 1 ] && ok "server listo" || { bad "server no arranca"; tail -20 server.log; exit 1; }
 
-# cookie(username): registra y entra; devuelve la cookie de sesión
+# cookie(username): registra y entra; devuelve la cookie de sesión.
+# Cada llamada viaja con una X-Forwarded-For propia: el login está limitado a
+# 10/5 min por IP y así los pasos por curl no agotan el bucket del navegador
+# (que comparte la IP real 127.0.0.1).
 REG() {
+  local XFF="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
   curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
+    -H "X-Forwarded-For: $XFF" \
     -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}"
   curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+    -H "X-Forwarded-For: $XFF" \
     -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}" \
     | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1
 }
 ROLE() { U="$1" R="$2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.U},data:{role:process.env.R}}).then(()=>console.log("ok")).catch(e=>{console.log(e.message);process.exit(1)}).finally(()=>p.$disconnect())'; }
 UIDOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{id:true}}).then(u=>console.log(u?u.id:"")).catch(()=>console.log("")).finally(()=>p.$disconnect())'; }
+ROLEOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{role:true}}).then(u=>console.log(u?u.role:"?")).catch(()=>console.log("?")).finally(()=>p.$disconnect())'; }
+LOGIN() { local XFF="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"; curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$2\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1; }
 HTTP() { curl -s -o /tmp/qa-body.json -w '%{http_code}' "${@:2}" "$1"; }
 
 echo "== 1. Cuentas de prueba (admin, owner, peón, soporte y objetivo) =="
@@ -56,7 +64,7 @@ CK_P=$(REG "$PEON") && [ -n "$CK_P" ] && ok "peón registrado" || { bad "sin coo
 CK_T=$(REG "$TARGET") && [ -n "$CK_T" ] && ok "cuenta objetivo registrada" || { bad "sin cookie objetivo"; exit 1; }
 CK_S=$(REG "$SUPPORT") && [ -n "$CK_S" ] && ok "soporte registrado" || { bad "sin cookie soporte"; exit 1; }
 ROLE "$SUPPORT" support >/dev/null && ok "promovido a soporte" || bad "promoción soporte"
-node scripts/qa-insert-users.mjs "$FILL" 3 >/dev/null 2>&1 && ok "3 cuentas de relleno" || bad "relleno no insertado"
+node scripts/qa-insert-users.mjs "$FILL" 17 >/dev/null 2>&1 && ok "17 cuentas de relleno (la página 1 queda llena)" || bad "relleno no insertado"
 
 ID_A=$(UIDOF "$ADMIN")
 ID_O=$(UIDOF "$OWNER")
@@ -125,6 +133,43 @@ CODE=$(HTTP "$BASE/api/admin/users/$ID_P" -X PATCH -H "Cookie: $CK_A" -H 'Conten
 FIELD=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.field||"")')
 [ "$CODE" = 400 ] && [ "$FIELD" = "password" ] && ok "contraseña que contiene el username: 400 con campo" || bad "regla username devolvió $CODE campo=$FIELD"
 
+echo "== 5b. PATCH: gestión de roles (admin jamás asigna admin ni owner) =="
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"role":"support"}')
+[ "$CODE" = 200 ] && ok "el admin baja a una cuenta user a Soporte: 200" || { bad "admin→support devolvió $CODE"; cat /tmp/qa-body.json; }
+R=$(ROLEOF "${TARGET}2")
+[ "$R" = "support" ] && ok "la BD refleja el rol support" || bad "rol en BD: $R"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"role":"admin"}')
+FIELD=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.field||"")')
+[ "$CODE" = 403 ] && [ "$FIELD" = "role" ] && ok "el admin NO asigna Admin: 403 con campo" || bad "admin→admin devolvió $CODE campo=$FIELD"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"role":"owner"}')
+[ "$CODE" = 403 ] && ok "el admin NO asigna Owner: 403" || bad "admin→owner devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"role":"boss"}')
+[ "$CODE" = 400 ] && ok "rol desconocido del escalafón: 400" || bad "role=boss devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"role":"admin"}')
+[ "$CODE" = 200 ] && ok "el owner SÍ asigna Admin: 200" || { bad "owner→admin devolvió $CODE"; cat /tmp/qa-body.json; }
+R=$(ROLEOF "${TARGET}2")
+[ "$R" = "admin" ] && ok "la BD refleja admin" || bad "rol en BD: $R"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_S" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"role":"owner"}')
+[ "$CODE" = 200 ] && ok "el owner SÍ crea otro owner (soporte→owner): 200" || { bad "owner→owner devolvió $CODE"; cat /tmp/qa-body.json; }
+R=$(ROLEOF "$SUPPORT")
+[ "$R" = "owner" ] && ok "la BD refleja el owner nuevo" || bad "rol soporte en BD: $R"
+ROLE "$SUPPORT" support >/dev/null && ok "el soporte vuelve a su sitio (directo en BD)" || bad "rollback soporte"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_O" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"role":"user"}')
+FIELD=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.field||"")')
+[ "$CODE" = 403 ] && [ "$FIELD" = "role" ] && ok "el owner no cambia SU propio rol: 403 con campo" || bad "self owner devolvió $CODE campo=$FIELD"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_A" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"role":"user"}')
+[ "$CODE" = 403 ] && ok "el admin tampoco (a sí mismo): 403" || bad "self admin devolvió $CODE"
+CK_T3=$(LOGIN "${TARGET}2" "$QA_PWD")
+[ -n "$CK_T3" ] && ok "la cuenta objetivo entra (rol admin vigente)" || { bad "login objetivo falló"; exit 1; }
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"role":"user"}')
+CLOSED=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.closedSessions??0)')
+[ "$CODE" = 200 ] && [ "$CLOSED" -ge 1 ] && ok "cambiar el rol cierra las sesiones de la cuenta ($CLOSED)" || { bad "owner→user devolvió $CODE cerradas=$CLOSED"; cat /tmp/qa-body.json; }
+CODE=$(HTTP "$BASE/api/auth/me" -H "Cookie: $CK_T3")
+[ "$CODE" = 401 ] && ok "la sesión de la cuenta editada quedó revocada (401)" || bad "me tras rol devolvió $CODE"
+CK_T4=$(LOGIN "${TARGET}2" "$QA_PWD")
+OUT=$(curl -s -H "Cookie: $CK_T4" "$BASE/api/auth/activity" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);const t=j.events.map(e=>e.type);console.log(t.includes("role_changed")?"registrado":"falta")})')
+[ "$OUT" = "registrado" ] && ok "role_changed en el historial de la cuenta editada" || bad "historial sin role_changed"
+
 echo "== 6. Sesiones de un usuario (GET/DELETE) =="
 CODE=$(HTTP "$BASE/api/admin/users/$ID_P/sessions")
 [ "$CODE" = 401 ] && ok "GET sesiones sin sesión: 401" || bad "GET sesiones sin sesión devolvió $CODE"
@@ -180,22 +225,57 @@ N=$(agent-browser get count 'tbody tr' 2>/dev/null | tr -dc '0-9')
 N=$(agent-browser get count 'tbody button' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "20" ] && ok "las 20 filas muestran Editar (owner edita todo)" || bad "botones Editar: $N"
 agent-browser screenshot qa-shots/panel-01-usuarios.png >/dev/null 2>&1
-# 1) Edición: correo nuevo → guardar → toast de confirmación (el modal se cierra)
+# 1) Sesiones: abrir el modal y entrar al apilado de sesiones de esa cuenta
+#    (ANTES del cambio de rol: al cambiar el rol se revocan sus sesiones)
 agent-browser find role button click --name "Editar" >> qa-shots/log.txt 2>&1
 agent-browser wait --text "Editar usuario" --timeout 10000 >/dev/null 2>&1 && ok "el modal de edición abre" || bad "el modal no abrió"
+N=$(agent-browser get count '[role="radiogroup"] button' 2>/dev/null | tr -dc '0-9')
+[ "$N" = "4" ] && ok "el owner ve las 4 opciones de rol en el modal" || bad "opciones de rol para el owner: $N"
+agent-browser find role button click --name "Sesiones activas" >/dev/null 2>&1
+agent-browser wait --text "Sesiones de" --timeout 10000 >/dev/null 2>&1 && ok "el modal apilado de sesiones abre" || bad "el modal de sesiones no abrió"
+N=0
+for _ in 1 2 3 4; do
+  N=$(agent-browser get count 'button[aria-label^="Cerrar la sesión"]' 2>/dev/null | tr -dc '0-9')
+  [ "$N" -ge 1 ] && break
+  sleep 1
+done
+[ "$N" -ge 1 ] && ok "hay botones para cerrar sesiones ($N)" || bad "botones cerrar: $N"
+agent-browser screenshot qa-shots/panel-02-sesiones.png >/dev/null 2>&1
+agent-browser press Escape >/dev/null 2>&1
+agent-browser sleep 1 2>/dev/null || sleep 1
+# 2) Edición: rol + correo nuevo → guardar → toast de confirmación (el modal se cierra)
+agent-browser find role button click --name "Editar" >/dev/null 2>&1
+agent-browser wait --text "Editar usuario" --timeout 10000 >/dev/null 2>&1
+agent-browser find role button click --name "Soporte" >/dev/null 2>&1
 agent-browser find label "Correo" fill "nvo$STAMP@qa.dev" >/dev/null 2>&1
 agent-browser find role button click --name "Guardar cambios" >/dev/null 2>&1
 agent-browser wait --text "Usuario actualizado" --timeout 10000 >/dev/null 2>&1 && ok "guardado con toast de confirmación" || { bad "el guardado falló"; { echo "--- debug save $(date +%T) ---"; agent-browser get url; agent-browser snapshot 2>/dev/null | rg -i 'textbox|alert|no se pudo|actualizado|error|demasiados|button' | head -30; echo "--- server.log ---"; tail -8 server.log; } > qa-shots/debug-save.txt 2>&1; agent-browser screenshot qa-shots/debug-save.png >/dev/null 2>&1; }
-# 2) Sesiones: reabrir el modal y entrar al apilado de sesiones de esa cuenta
-agent-browser sleep 1 2>/dev/null || sleep 1
-agent-browser find role button click --name "Editar" >/dev/null 2>&1
-agent-browser wait --text "Editar usuario" --timeout 10000 >/dev/null 2>&1
-agent-browser find role button click --name "Sesiones activas" >/dev/null 2>&1
-agent-browser wait --text "Sesiones de" --timeout 10000 >/dev/null 2>&1 && ok "el modal apilado de sesiones abre" || bad "el modal de sesiones no abrió"
 sleep 1
-N=$(agent-browser get count 'button[aria-label^="Cerrar la sesión"]' 2>/dev/null | tr -dc '0-9')
-[ "$N" -ge 1 ] && ok "hay botones para cerrar sesiones ($N)" || bad "botones cerrar: $N"
-agent-browser screenshot qa-shots/panel-02-sesiones.png >/dev/null 2>&1
+agent-browser get text body 2>/dev/null | rg -q "Soporte" && ok "el badge del rol nuevo se ve en la tabla" || bad "el rol nuevo no aparece en la tabla"
+
+echo "== 8b. Navegador: el admin solo ve Soporte y Usuario en el selector de rol =="
+agent-browser cookies clear >/dev/null 2>&1
+agent-browser open "$BASE" >/dev/null 2>&1
+sleep 2
+agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+agent-browser wait --text "Username" --timeout 10000 >/dev/null 2>&1
+agent-browser find label "Username" fill "$ADMIN" >/dev/null 2>&1
+agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
+agent-browser press Enter >/dev/null 2>&1
+agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del admin en el navegador" || bad "el admin no entró"
+agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1
+agent-browser wait --text "Última conexión" --timeout 10000 >/dev/null 2>&1
+sleep 1 # margen para que carguen las filas antes del primer click
+agent-browser find role button click --name "Editar" >/dev/null 2>&1
+agent-browser wait --text "Editar usuario" --timeout 10000 >/dev/null 2>&1 && ok "el modal de edición abre para el admin" || bad "el modal no abrió para el admin"
+N=0
+for _ in 1 2 3 4; do
+  N=$(agent-browser get count '[role="radiogroup"] button' 2>/dev/null | tr -dc '0-9')
+  [ "$N" -ge 1 ] && break
+  sleep 1
+done
+[ "$N" = "2" ] && ok "el admin ve SOLO 2 opciones de rol (Soporte y Usuario)" || bad "opciones de rol para el admin: $N"
+agent-browser screenshot qa-shots/panel-04-rol-admin.png >/dev/null 2>&1
 
 echo "== 9. Navegador: el peón no ve Admin ni entra por URL =="
 agent-browser cookies clear >/dev/null 2>&1

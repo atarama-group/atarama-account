@@ -1,7 +1,7 @@
 // Atarama Account — /panel: página principal del panel (pestaña "Resumen").
 // El shell (cabecera + barra lateral + protección de sesión) vive en layout.tsx.
-// Carga los datos visibles del perfil (correo, cargo, foto) SIN traer los
-// bytes: el <img> los pide a /api/profile/photo por su cuenta.
+// Carga los datos visibles del perfil (correo, foto) SIN traer los bytes: el
+// <img> los pide a /api/profile/photo por su cuenta.
 import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
@@ -20,7 +20,6 @@ export default async function PanelPage() {
       role: true,
       createdAt: true,
       email: true,
-      cargo: true,
       photoType: true, // basta para saber si hay foto (sin traer los bytes)
       photoUpdatedAt: true, // versión para invalidar la caché del <img>
     },
@@ -33,7 +32,6 @@ export default async function PanelPage() {
       role={user.role}
       memberSince={user.createdAt}
       email={user.email}
-      cargo={user.cargo}
       hasPhoto={Boolean(user.photoType)}
       photoVersion={user.photoUpdatedAt ? user.photoUpdatedAt.toISOString() : null}
     />

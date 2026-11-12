@@ -10,7 +10,9 @@
 //   - una sola vez por proceso (memoizado) y con reintento si falló antes;
 //   - tolera la carrera de dos instancias arrancando a la vez.
 //
-// Cambios de ESTRUCTURA (columnas nuevas, etc.) siguen necesitando `db:push`.
+// Cambios de ESTRUCTURA (columnas nuevas) siguen necesitando `db:push`; la
+// única excepción son las columnas retiradas de la app, que se eliminan aquí
+// con DROP COLUMN IF EXISTS para dejar limpias las BDs de versiones viejas.
 import type { PrismaClient } from '@prisma/client';
 
 // Igual que la DDL de Prisma: mismos nombres de constraint e índices.
@@ -63,9 +65,11 @@ const DDL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "User_email_key"
     ON "public"."User"("email")`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "lastLoginAt" TIMESTAMP(3)`,
-  // Perfil: cargo visible y foto guardada en bytea (bytes + MIME real por
-  // sniffing + marca de tiempo para invalidar la caché del <img>).
-  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "cargo" VARCHAR(80)`,
+  // Perfil: foto guardada en bytea (bytes + MIME real por sniffing + marca de
+  // tiempo para invalidar la caché del <img>). El "cargo" del perfil se retiró
+  // (los roles los asigna el staff desde Admin · Usuarios): esta línea limpia
+  // la columna abandonada de las BDs que la crearon con versiones viejas.
+  `ALTER TABLE "public"."User" DROP COLUMN IF EXISTS "cargo"`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photo" BYTEA`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photoType" VARCHAR(32)`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photoUpdatedAt" TIMESTAMP(3)`,

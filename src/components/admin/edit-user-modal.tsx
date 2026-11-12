@@ -1,8 +1,10 @@
 // Atarama Account — modal "Editar usuario" (Admin · Usuarios): cambia el
-// username, el correo y (opcionalmente) la contraseña de una cuenta. Las
-// comprobaciones de unicidad las hace el SERVIDOR (consulta + índice único);
-// aquí solo se validan las reglas de forma compartidas. La contraseña es
-// opcional: la casilla apagada = no se toca.
+// username, el correo, el ROL y (opcionalmente) la contraseña de una cuenta.
+// Las comprobaciones de unicidad las hace el SERVIDOR (consulta + índice
+// único); aquí solo se validan las reglas de forma compartidas. La contraseña
+// es opcional: la casilla apagada = no se toca. El selector de rol solo
+// muestra lo que el actor puede asignar (owner: todos; admin: soporte y
+// usuario) y desaparece al editar la propia cuenta: nadie cambia su rol.
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -20,6 +22,7 @@ import { Label } from '@/components/ui/label';
 import { GeneratedPassword } from '@/components/auth/generated-password';
 import { ManualPassword } from '@/components/auth/manual-password';
 import { RoleBadge } from '@/components/account/role-badge';
+import { canAssignRole, ROLES, ROLE_LABELS } from '@/lib/auth/roles';
 import { failedRules } from '@/lib/auth/password-strength';
 import { useToast } from '@/hooks/use-toast';
 import type { AdminUser } from './users-view';
@@ -29,6 +32,10 @@ interface EditUserModalProps {
   user: AdminUser | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Quién edita: su id (para ocultar el rol si se edita a sí mismo) y su rol
+   *  (para filtrar las opciones del selector). */
+  actorId: string;
+  actorRole: string | null;
   /** Recarga la tabla tras guardar. */
   onSaved: () => void;
   /** Abre el modal de sesiones de esta cuenta (se pasa solo si el actor puede). */
@@ -44,11 +51,14 @@ export function EditUserModal({
   user,
   open,
   onOpenChange,
+  actorId,
+  actorRole,
   onSaved,
   onOpenSessions,
 }: EditUserModalProps) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
+  const [role, setRole] = useState('');
   const [changePassword, setChangePassword] = useState(false);
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<PasswordMode>('manual');
@@ -57,8 +67,12 @@ export function EditUserModal({
     username?: string;
     email?: string;
     password?: string;
+    role?: string;
   } | null>(null);
   const { toast } = useToast();
+
+  // Roles que este actor puede asignar (roles.ts es la única fuente de verdad).
+  const roleOptions = ROLES.filter((r) => canAssignRole(actorRole, r));
 
   // Al abrir, precarga los datos actuales; al cerrar, se olvida todo
   // (igual que el modal de contraseña: nada queda en pantalla).
@@ -66,6 +80,7 @@ export function EditUserModal({
     if (open && user) {
       setUsername(user.username);
       setEmail(user.email ?? '');
+      setRole(user.role);
       setChangePassword(false);
       setPassword('');
       setMode('manual');
@@ -82,6 +97,7 @@ export function EditUserModal({
     user !== null &&
     (username !== user.username ||
       emailTrim !== (user.email ?? '') ||
+      role !== user.role ||
       (changePassword && password.length > 0));
   const passwordReady = !changePassword || (password.length > 0 && pwdFailed.length === 0);
   const canSubmit = dirty && usernameValid && emailValid && passwordReady && !submitting;
@@ -108,6 +124,7 @@ export function EditUserModal({
       const payload: Record<string, string> = {};
       if (username !== user.username) payload.username = username;
       if (emailTrim !== (user.email ?? '')) payload.email = emailTrim;
+      if (role !== user.role) payload.role = role;
       if (changePassword && password.length > 0) payload.password = password;
 
       const res = await fetch(`/api/admin/users/${user.id}`, {
@@ -121,6 +138,7 @@ export function EditUserModal({
         if (result.field === 'username') setFieldError({ username: result.error });
         else if (result.field === 'email') setFieldError({ email: result.error });
         else if (result.field === 'password') setFieldError({ password: result.error });
+        else if (result.field === 'role') setFieldError({ role: result.error });
         toast({
           title: 'No se pudo guardar',
           description: result.error,
@@ -206,6 +224,43 @@ export function EditUserModal({
               <p className="text-xs font-medium text-destructive">{fieldError.email}</p>
             )}
           </div>
+
+          {/* Rol: solo si la cuenta NO es la del propio actor; opciones
+              filtradas por lo que el actor puede asignar (roles.ts) */}
+          {user && user.id !== actorId && roleOptions.length > 0 && (
+            <div className="space-y-2">
+              <p id="edit-role-label" className="text-sm font-medium">
+                Rol de la cuenta
+              </p>
+              <div
+                className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+                role="radiogroup"
+                aria-labelledby="edit-role-label"
+              >
+                {roleOptions.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRole(r)}
+                    aria-pressed={role === r}
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                      role === r ? MODE_ACTIVE : MODE_IDLE
+                    }`}
+                  >
+                    {ROLE_LABELS[r]}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {actorRole === 'owner'
+                  ? 'Como owner puedes asignar cualquier rol, incluso owner.'
+                  : 'Como admin solo puedes asignar Soporte y Usuario.'}
+              </p>
+              {fieldError?.role && (
+                <p className="text-xs font-medium text-destructive">{fieldError.role}</p>
+              )}
+            </div>
+          )}
 
           {/* Contraseña nueva: opcional, con casilla explícita */}
           <div className="space-y-3 rounded-lg border bg-muted/30 p-3">

@@ -1,9 +1,11 @@
 // Atarama Account — Admin · Usuarios: tabla profesional con todas las cuentas,
 // la más nueva primero (createdAt desc) y paginación de 20 en 20. La tabla
-// muestra lo esencial: usuario, última conexión y creación. Todo lo demás
-// (username, correo, contraseña y sesiones) se edita en el modal que abre el
-// botón "Editar" de cada fila; solo aparece si canEdit (owner/admin: un admin
-// jamás edita a un owner, y el soporte ve la tabla sin botones).
+// muestra lo esencial: usuario (con su rol), última conexión y creación. Todo
+// lo demás (username, correo, contraseña, rol y sesiones) se edita en el modal
+// que abre el botón "Editar" de cada fila; solo aparece si canEdit
+// (owner/admin: un admin jamás edita a un owner, y el soporte ve la tabla sin
+// botones). El rol lo asigna el staff con los límites de roles.ts: owner
+// cualquiera; admin solo soporte y usuario, nunca admin ni owner.
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -18,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { RoleBadge } from '@/components/account/role-badge';
 import { EditUserModal } from './edit-user-modal';
 import { UserSessionsModal } from './user-sessions-modal';
 
@@ -55,7 +58,13 @@ const dia = (iso: string) =>
     year: 'numeric',
   });
 
-export function AdminUsersView() {
+interface AdminUsersViewProps {
+  /** Quién mira la tabla: su id y rol filtran edición y roles asignables. */
+  actorId: string;
+  actorRole: string | null;
+}
+
+export function AdminUsersView({ actorId, actorRole }: AdminUsersViewProps) {
   const [data, setData] = useState<UsersPayload | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState(false);
@@ -95,7 +104,7 @@ export function AdminUsersView() {
         <h1 className="text-2xl font-bold tracking-tight">Usuarios</h1>
         <p className="text-sm text-muted-foreground">
           Todas las cuentas de Atarama, la más nueva primero, de 20 en 20. Pulsa Editar para
-          cambiar usuario, correo, contraseña o sesiones.
+          cambiar usuario, correo, contraseña, rol o sesiones.
         </p>
       </div>
 
@@ -149,7 +158,12 @@ export function AdminUsersView() {
 
             {users?.map((user) => (
               <TableRow key={user.id}>
-                <TableCell className="font-medium">{user.username}</TableCell>
+                <TableCell>
+                  <span className="flex items-center gap-2">
+                    <span className="font-medium">{user.username}</span>
+                    <RoleBadge role={user.role} />
+                  </span>
+                </TableCell>
                 <TableCell className="text-muted-foreground">
                   {user.lastLoginAt ? fecha(user.lastLoginAt) : '—'}
                 </TableCell>
@@ -198,6 +212,8 @@ export function AdminUsersView() {
       <EditUserModal
         user={editing}
         open={editing !== null}
+        actorId={actorId}
+        actorRole={actorRole}
         onOpenChange={(open) => {
           if (!open) setEditing(null);
         }}
