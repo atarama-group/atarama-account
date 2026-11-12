@@ -170,26 +170,30 @@ export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
                   IP {session.ip || 'desconocida'} · Iniciada el {fecha(session.createdAt)}
                 </p>
               </div>
-              {session.current ? (
+              {session.current && (
                 <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
                   esta sesión
                 </span>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0 text-destructive hover:text-destructive"
-                  onClick={() => void revoke(session.id)}
-                  disabled={busyId !== null}
-                >
-                  {busyId === session.id ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <LogOut className="size-4" aria-hidden />
-                  )}
-                  Cerrar
-                </Button>
               )}
+              <Button
+                variant={session.current ? 'outline' : 'ghost'}
+                size="sm"
+                aria-label={session.current ? 'Cerrar y salir de Atarama' : 'Cerrar esta sesión'}
+                className={
+                  session.current
+                    ? 'shrink-0'
+                    : 'shrink-0 text-destructive hover:text-destructive'
+                }
+                onClick={() => void revoke(session.id)}
+                disabled={busyId !== null}
+              >
+                {busyId === session.id ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <LogOut className="size-4" aria-hidden />
+                )}
+                {session.current ? 'Cerrar y salir' : 'Cerrar'}
+              </Button>
             </div>
           ))}
 

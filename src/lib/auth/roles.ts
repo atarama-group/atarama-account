@@ -37,3 +37,9 @@ export const ROLE_LABELS: Record<Role, string> = {
 export function isRole(value: string): value is Role {
   return (ROLES as readonly string[]).includes(value);
 }
+
+/** Staff: los roles que no son cuentas normales ("los que no son usuarios").
+ *  Solo ellos ven la sección Admin de la barra lateral y sus páginas. */
+export function isAdminRole(value: string | null | undefined): boolean {
+  return value !== null && value !== undefined && value !== 'user' && isRole(value);
+}

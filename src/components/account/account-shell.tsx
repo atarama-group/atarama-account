@@ -12,10 +12,12 @@ import {
   LogOut,
   ShieldCheck,
   TriangleAlert,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RoleBadge } from './role-badge';
+import { isAdminRole } from '@/lib/auth/roles';
 
 interface AccountShellProps {
   username: string | null;
@@ -28,6 +30,12 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/my-account', label: 'Resumen', icon: LayoutDashboard },
   { href: '/my-account/seguridad', label: 'Seguridad', icon: ShieldCheck },
   { href: '/my-account/historial', label: 'Historial', icon: History },
+];
+
+// Sección Admin, separada en la barra lateral: solo la ve el staff (los que
+// no son cuentas "user"). Las páginas validan el rol de nuevo en el servidor.
+const NAV_ADMIN: { href: string; label: string; icon: LucideIcon }[] = [
+  { href: '/my-account/admin/usuarios', label: 'Usuarios', icon: Users },
 ];
 
 // Pestañas propuestas, aún sin implementar.
@@ -118,6 +126,19 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
           {NAV_ACTIVE.map(({ href, label, icon }) =>
             navItem(href, label, icon, pathname === href),
           )}
+
+          {/* Grupo Admin, separado: solo existe si el rol no es "user" */}
+          {isAdminRole(role) && (
+            <>
+              <div className="hidden px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground/60 md:block">
+                Admin
+              </div>
+              {NAV_ADMIN.map(({ href, label, icon }) =>
+                navItem(href, label, icon, pathname === href),
+              )}
+            </>
+          )}
+
           <div className="hidden px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground/60 md:block">
             Próximamente
           </div>
