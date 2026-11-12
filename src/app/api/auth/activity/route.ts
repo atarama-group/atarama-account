@@ -4,14 +4,17 @@
 //   DELETE { id }            → borra UN evento propio
 //   DELETE { all: true }     → borra TODO el historial propio
 // La escritura de eventos la hace el helper único logActivity(); aquí solo se
-// lee, se pagina y se borra. Cada borrado se registra a sí mismo en el log
-// (activity_deleted / activity_purged): limpiar historia nunca es invisible.
+// lee, se pagina y se borra. POLÍTICA DE RETENCIÓN: solo se sirven los
+// eventos de los ÚLTIMOS 7 DÍAS (el purgado físico lo hace cada entrada con
+// purgeOldActivity(), en activity.ts). Cada borrado se registra a sí mismo en
+// el log (activity_deleted / activity_purged): limpiar historia nunca es
+// invisible.
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
+import { logActivity, activityDetail, RETAIN_ACTIVITY_DAYS } from '@/lib/auth/activity';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
-import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 
 const LIMIT_LIST = 60; // anti abuso del listado
@@ -21,7 +24,7 @@ const LIMIT_EXPORT = 5; // la copia completa es pesada: pocas por ventana
 const WINDOW_EXPORT = 10 * 60 * 1000;
 const DEFAULT_PAGE_SIZE = 10; // "las últimas 10" — tarjeta y pestaña
 const MAX_PAGE_SIZE = 50;
-const EXPORT_CAP = 5000; // techo de la copia (la retención ya corta a 90 días)
+const EXPORT_CAP = 5000; // techo de la copia (la retención ya corta a 7 días)
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
@@ -50,10 +53,14 @@ export async function GET(request: NextRequest) {
   const userId = await getSessionUserId();
   if (!userId) return jsonError(401, 'Sin sesión activa.');
 
+  // Política de retención: SOLO los últimos 7 días (purga física en cada
+  // entrada; este filtro garantiza que ni un evento vencido se sirva).
+  const since = new Date(Date.now() - RETAIN_ACTIVITY_DAYS * 24 * 60 * 60 * 1000);
+
   // Copia descargable: JSON completo (más reciente primero), como adjunto.
   if (isExport) {
     const events = await db.activityLog.findMany({
-      where: { userId },
+      where: { userId, createdAt: { gte: since } },
       select: { ...SELECT, userAgent: true },
       orderBy: { createdAt: 'desc' },
       take: EXPORT_CAP,
@@ -80,7 +87,7 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) return jsonError(400, 'Parámetros de paginación inválidos.');
   const { page, pageSize } = parsed.data;
 
-  const where = { userId };
+  const where = { userId, createdAt: { gte: since } };
   const total = await db.activityLog.count({ where });
   const events = await db.activityLog.findMany({
     where,

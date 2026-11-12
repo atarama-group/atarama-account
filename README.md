@@ -89,7 +89,10 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
   visible y editable por su dueño (`PATCH /api/profile`, `/api/profile/photo`).
 - **Seguridad** (`/panel/user/seguridad`): cambiar contraseña (contraseña actual + nueva con las
   mismas reglas y medidor; endpoint `POST /api/auth/change-password`, rate-limited).
-- **Historial** (`/panel/user/historial`): tabla completa de actividad.
+- **Historial** (`/panel/user/historial`): tabla completa de actividad de los
+  ÚLTIMOS 7 DÍAS (política de privacidad: cada entrada a la app — login, 2FA o
+  registro — purga de toda la BD los eventos vencidos; `purgeOldActivity()` en
+  `activity.ts`, con índice por fecha y limpieza oportunista de respaldo).
 - **Admin · Usuarios** (`/panel/admin/usuarios`): solo staff; listado y edición de cuentas
   (username, correo, contraseña, rol, suspensión y sesiones; owner/admin — un
   admin jamás edita a un owner, no asigna admin u owner ni suspende a otro

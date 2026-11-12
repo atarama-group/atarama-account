@@ -6,7 +6,7 @@ import { db } from '@/lib/db';
 import { createSession } from '@/lib/auth/session';
 import { startDbSession } from '@/lib/auth/db-session';
 import { verifyChallenge } from '@/lib/auth/challenge';
-import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { logActivity, activityDetail, purgeOldActivity } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyTotpDelta, currentPeriod, recoveryCodeHash } from '@/lib/auth/totp';
 import { openSecret } from '@/lib/auth/secret-box';
@@ -136,6 +136,9 @@ export async function POST(request: NextRequest) {
   await startDbSession(jti, user.id, ip, userAgent);
   // Última conexión completada (segundo paso superado): la muestra Admin · Usuarios.
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  // Política de retención (historial: 7 días): esta entrada también purga de
+  // TODA la BD los eventos vencidos. Best-effort: jamás bloquea el acceso.
+  await purgeOldActivity().catch(() => undefined);
   await logActivity({
     userId: user.id,
     type: 'login',

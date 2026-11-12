@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { createSession } from '@/lib/auth/session';
 import { startDbSession } from '@/lib/auth/db-session';
-import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { logActivity, activityDetail, purgeOldActivity } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { hashPassword } from '@/lib/auth/password';
 import { registerSchema, RESERVED_USERNAMES } from '@/lib/auth/validation';
@@ -50,6 +50,9 @@ export async function POST(request: NextRequest) {
 
   const jti = await createSession(user.id); // cuenta creada → sesión iniciada
   await startDbSession(jti, user.id, clientIp(request), request.headers.get('user-agent') ?? '');
+  // Política de retención (historial: 7 días): crear la cuenta también purga
+  // el historial vencido de TODA la BD. Best-effort: jamás bloquea el registro.
+  await purgeOldActivity().catch(() => undefined);
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   await logActivity({

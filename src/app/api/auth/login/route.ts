@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { createSession } from '@/lib/auth/session';
 import { startDbSession } from '@/lib/auth/db-session';
 import { signChallenge } from '@/lib/auth/challenge';
-import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { logActivity, activityDetail, purgeOldActivity } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyPassword, DUMMY_HASH } from '@/lib/auth/password';
 import { loginSchema } from '@/lib/auth/validation';
@@ -84,6 +84,10 @@ export async function POST(request: NextRequest) {
   await startDbSession(jti, user.id, ip, userAgent);
   // Última conexión completada: la muestra Admin · Usuarios.
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  // Política de retención (historial: 7 días): cada entrada purga de TODA la
+  // BD los eventos vencidos, no solo los de esta cuenta. Best-effort: jamás
+  // bloquea el login.
+  await purgeOldActivity().catch(() => undefined);
   await logActivity({
     userId: user.id,
     type: 'login',

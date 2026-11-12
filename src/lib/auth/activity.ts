@@ -57,37 +57,49 @@ export async function logActivity(input: ActivityInput): Promise<void> {
 }
 
 // ── Retención (privacidad: IP y user-agent son datos personales) ────────────
-const RETAIN_ACTIVITY_DAYS = 90; // historial: 90 días
+// Política del Historial: SOLO se conservan los eventos de los últimos 7
+// días; todo lo anterior se elimina de la base de datos. Cada entrada (login,
+// segundo paso de la 2FA, registro) ejecuta purgeOldActivity() — que limpia
+// TODA la BD, no solo la cuenta que entra — y maybePrune() queda como red de
+// seguridad oportunista.
+export const RETAIN_ACTIVITY_DAYS = 7; // historial: los últimos 7 días
 const RETAIN_SESSION_DAYS = 30; // sesiones: los JWT viven 7 días; 30 sobra
+
+/** Purga GLOBAL (toda la BD) de eventos y sesiones por encima de la
+ *  retención. La llama cada entrada a la app (login/2FA/registro) y
+ *  maybePrune() como red de seguridad. Puede lanzar si la BD falla: los
+ *  llamadores la tratan como best-effort (jamás bloquean el flujo de auth). */
+export async function purgeOldActivity(): Promise<{ logs: number; sessions: number }> {
+  const now = Date.now();
+  const cutoffActivity = new Date(now - RETAIN_ACTIVITY_DAYS * 24 * 60 * 60 * 1000);
+  const cutoffSessions = new Date(now - RETAIN_SESSION_DAYS * 24 * 60 * 60 * 1000);
+  const [logs, sessions] = await Promise.all([
+    db.activityLog.deleteMany({ where: { createdAt: { lt: cutoffActivity } } }),
+    db.session.deleteMany({ where: { createdAt: { lt: cutoffSessions } } }),
+  ]);
+  if (logs.count || sessions.count) {
+    console.log(
+      `[activity] retención: ${logs.count} eventos y ${sessions.count} sesiones viejas eliminadas`,
+    );
+  }
+  return { logs: logs.count, sessions: sessions.count };
+}
+
 const PRUNE_CHANCE = 0.02; // ~1 de cada 50 eventos dispara la limpieza
 const PRUNE_EVERY_MS = 60 * 60 * 1000; // y como mucho 1 vez por hora/proceso
 
 let lastPrune = 0;
 
-/** Limpieza oportunista de datos viejos: sin cron ni servicios externos.
- *  Se dispara tras algunos eventos y como mucho una vez por hora por proceso.
- *  Best-effort: si falla, no afecta al flujo de auth. */
+/** Limpieza oportunista (red de seguridad de purgeOldActivity): sin cron ni
+ *  servicios externos. Se dispara tras algunos eventos y como mucho una vez
+ *  por hora por proceso. Best-effort: si falla, no afecta al flujo de auth. */
 function maybePrune(): void {
   const now = Date.now();
   if (Math.random() > PRUNE_CHANCE || now - lastPrune < PRUNE_EVERY_MS) return;
   lastPrune = now;
-  void (async () => {
-    try {
-      const cutoffActivity = new Date(now - RETAIN_ACTIVITY_DAYS * 24 * 60 * 60 * 1000);
-      const cutoffSessions = new Date(now - RETAIN_SESSION_DAYS * 24 * 60 * 60 * 1000);
-      const [logs, sessions] = await Promise.all([
-        db.activityLog.deleteMany({ where: { createdAt: { lt: cutoffActivity } } }),
-        db.session.deleteMany({ where: { createdAt: { lt: cutoffSessions } } }),
-      ]);
-      if (logs.count || sessions.count) {
-        console.log(
-          `[activity] retención: ${logs.count} eventos y ${sessions.count} sesiones viejas eliminadas`,
-        );
-      }
-    } catch (error) {
-      console.error('[activity] retención: no se pudo limpiar:', error);
-    }
-  })();
+  void purgeOldActivity().catch((error) =>
+    console.error('[activity] retención: no se pudo limpiar:', error),
+  );
 }
 
 /** Compone el detalle estándar "Dispositivo · IP" para los eventos. */

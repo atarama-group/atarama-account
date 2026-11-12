@@ -102,6 +102,21 @@ echo "== 4. Historial: los cambios quedan registrados =="
 OUT=$(curl -s -H "Cookie: $CK" "$BASE/api/auth/activity" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);const t=j.events.map(e=>e.type);console.log(t.includes("profile_updated")?"registrado":"falta")})')
 [ "$OUT" = "registrado" ] && ok "profile_updated en el historial de la cuenta" || bad "historial sin profile_updated"
 
+echo "== 4b. Retención: el Historial solo guarda los últimos 7 días =="
+EV=$(U="$USR" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();(async()=>{const u=await p.user.findUnique({where:{username:process.env.U},select:{id:true}});if(!u){console.log("");return;}const e=await p.activityLog.findFirst({where:{userId:u.id,type:"profile_updated"},orderBy:{createdAt:"desc"},select:{id:true}});console.log(e?e.id:"")})().catch(()=>console.log("")).finally(()=>p.$disconnect())')
+[ -n "$EV" ] && ok "evento localizado para retrodatar" || bad "sin evento para la prueba"
+BACK=$(EV="$EV" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.update({where:{id:process.env.EV},data:{createdAt:new Date(Date.now()-8*24*60*60*1000)}}).then(()=>console.log("ok")).catch(()=>console.log("fallo")).finally(()=>p.$disconnect())')
+[ "$BACK" = "ok" ] && ok "el evento retrodata a hace 8 días (directo en BD)" || bad "no se pudo retrodatar"
+OUT=$(curl -s -H "Cookie: $CK" "$BASE/api/auth/activity?pageSize=50" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);console.log(j.events.some(e=>e.id===process.env.EV)?"sale":"fuera")})' EV="$EV")
+[ "$OUT" = "fuera" ] && ok "el GET ya no sirve el evento de hace 8 días" || bad "el evento vencido sigue listándose"
+# Entrada nueva (con XFF propia: no roba bucket del navegador) → purga global
+XFFP="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFFP" -d "{\"username\":\"$USR\",\"password\":\"$QA_PWD\"}"
+OLD=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.count({where:{createdAt:{lt:new Date(Date.now()-7*24*60*60*1000)}}}).then(n=>console.log(n)).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
+[ "$OLD" = "0" ] && ok "un login purga TODA la BD: 0 eventos con más de 7 días" || bad "quedan $OLD eventos vencidos"
+GONE=$(ID="$EV" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.findUnique({where:{id:process.env.ID},select:{id:true}}).then(e=>console.log(e?"sigue":"null")).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
+[ "$GONE" = "null" ] && ok "el evento retrodatado desapareció físicamente" || bad "la fila sigue en la BD"
+
 echo "== 5. Navegador: Perfil en grid, correo visible y guardado =="
 agent-browser open "$BASE" >/dev/null 2>&1
 agent-browser cookies clear >/dev/null 2>&1
@@ -122,6 +137,9 @@ agent-browser wait --text "Datos actualizados" --timeout 10000 >/dev/null 2>&1 &
 sleep 1
 agent-browser get text body 2>/dev/null | rg -q "panel$STAMP@qa.dev" && ok "el correo aparece visible en la tarjeta de identidad" || bad "el correo no se ve en el perfil"
 agent-browser screenshot qa-shots/panel-03-resumen.png >/dev/null 2>&1
+agent-browser open "$BASE/panel/user/historial" >/dev/null 2>&1
+agent-browser wait --text "últimos 7 días" --timeout 10000 >/dev/null 2>&1 && ok "la nota de retención (últimos 7 días) se ve en el Historial" || bad "sin nota de retención en el Historial"
+agent-browser screenshot qa-shots/panel-06-historial.png >/dev/null 2>&1
 
 echo "== RESULTADO: $([ $FAILED = 0 ] && echo TODO-BIEN || echo HAY-FALLOS) =="
 exit $FAILED

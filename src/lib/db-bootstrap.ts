@@ -51,6 +51,10 @@ const DDL = [
   )`,
   `CREATE INDEX IF NOT EXISTS "ActivityLog_userId_createdAt_idx"
     ON "public"."ActivityLog"("userId", "createdAt")`,
+  // Purga por fecha (política de retención: el historial solo guarda 7 días
+  // y cada entrada a la app purga TODA la BD con deleteMany por createdAt).
+  `CREATE INDEX IF NOT EXISTS "ActivityLog_createdAt_idx"
+    ON "public"."ActivityLog"("createdAt")`,
   // 2FA (TOTP): columnas nuevas sobre User (idempotentes: si ya existen, nada).
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorSecret" VARCHAR(256)`,
   // El secreto ahora va cifrado (v1:iv|tag|ct ≈ 83 chars): ensancha la columna

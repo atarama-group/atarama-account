@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Info,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
@@ -132,8 +133,7 @@ export function HistoryView() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Historial</h1>
           <p className="text-sm text-muted-foreground">
-            Todos los eventos de tu cuenta. Se conservan 90 días; aquí puedes borrarlos
-            antes.
+            Todos los eventos de tu cuenta de los últimos 7 días; aquí puedes borrarlos antes.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -160,6 +160,17 @@ export function HistoryView() {
             Borrar todo
           </Button>
         </div>
+      </div>
+
+      {/* Retención: el Historial solo guarda los últimos 7 días. La purga
+          física la hace cada entrada a la cuenta (purgeOldActivity, en
+          activity.ts) sobre TODA la base de datos. */}
+      <div className="flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+        <Info className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden />
+        <p>
+          Solo se muestran los eventos de los <strong>últimos 7 días</strong>: el resto se
+          elimina por política de privacidad cada vez que un usuario inicia sesión.
+        </p>
       </div>
 
       <div className="rounded-xl border bg-card p-6 shadow-sm">
