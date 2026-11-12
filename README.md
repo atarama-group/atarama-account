@@ -73,11 +73,15 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
 (cuenta) y `/panel/admin/:opcion` (staff). Barra lateral con pestañas
 (shell en `src/app/panel/layout.tsx`):
 
-- **Resumen** (`/panel`): datos de la cuenta y atajos.
+- **Resumen** (`/panel`): perfil en grid — avatar (foto guardada en bytea en la
+  BD, máx. 512 KB PNG/JPG/WEBP con sniffing del MIME real), cargo y correo
+  visibles y editables por su dueño (`PATCH /api/profile`,
+  `/api/profile/photo`) y atajos a las demás secciones.
 - **Seguridad** (`/panel/user/seguridad`): cambiar contraseña (contraseña actual + nueva con las
   mismas reglas y medidor; endpoint `POST /api/auth/change-password`, rate-limited).
 - **Historial** (`/panel/user/historial`): tabla completa de actividad.
-- **Admin · Usuarios** (`/panel/admin/usuarios`): solo staff; listado y edición de cuentas.
+- **Admin · Usuarios** (`/panel/admin/usuarios`): solo staff; listado y edición de cuentas
+  (username, correo, contraseña y sesiones; owner/admin — un admin jamás edita a un owner).
 
 Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
 (`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus
