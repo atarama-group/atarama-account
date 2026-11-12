@@ -189,7 +189,7 @@ export function EditUserModal({
 
           {/* Correo (opcional; vacío = la cuenta se queda sin correo) */}
           <div className="space-y-2">
-            <Label htmlFor="edit-email">Correo (opcional)</Label>
+            <Label htmlFor="edit-email">Correo</Label>
             <Input
               id="edit-email"
               value={email}
@@ -200,7 +200,7 @@ export function EditUserModal({
               autoComplete="off"
             />
             <p className="text-xs text-muted-foreground">
-              No puede repetirse en otra cuenta. Déjalo vacío para quitarlo.
+              Opcional: no puede repetirse en otra cuenta. Déjalo vacío para quitarlo.
             </p>
             {fieldError?.email && (
               <p className="text-xs font-medium text-destructive">{fieldError.email}</p>

@@ -19,7 +19,7 @@ import { logActivity } from '@/lib/auth/activity';
 import { revokeAllDbSessions, revokeOtherDbSessions } from '@/lib/auth/db-session';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
-const LIMIT = 10; // anti abuso de la edición
+const LIMIT = 30; // anti abuso: margen para ediciones en serie desde el panel
 const WINDOW_MS = 60 * 1000;
 
 /** Error 4xx con el campo implicado: la UI lo pinta bajo el input correcto. */
