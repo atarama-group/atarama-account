@@ -43,3 +43,21 @@ export function isRole(value: string): value is Role {
 export function isAdminRole(value: string | null | undefined): boolean {
   return value !== null && value !== undefined && value !== 'user' && isRole(value);
 }
+
+/** Privilegio de GESTIÓN de cuentas (editar usuario/correo/contraseña y
+ *  manejar sus sesiones): owner y admin. El soporte ve el listado, pero no
+ *  toca: "eso lo pueden hacer admins y owners". */
+export function canManageUsers(role: string | null | undefined): boolean {
+  return role === 'owner' || role === 'admin';
+}
+
+/** ¿Puede `actorRole` editar la cuenta cuyo rol es `targetRole`?
+ *  owner: edita a cualquiera (incluidos otros owners).
+ *  admin: edita a admins, soporte y usuarios, JAMÁS a un owner. */
+export function canEditTarget(
+  actorRole: string | null | undefined,
+  targetRole: string,
+): boolean {
+  if (!canManageUsers(actorRole)) return false;
+  return !(targetRole === 'owner' && actorRole !== 'owner');
+}

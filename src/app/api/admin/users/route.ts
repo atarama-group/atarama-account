@@ -3,10 +3,16 @@
 // de la cookie, nunca con datos del cliente. Orden fijo: createdAt desc
 // (la cuenta más nueva primero). Paginación: page (1-based) + pageSize
 // (20 por defecto, 50 máximo).
+//
+// Cada fila trae SOLO lo que la tabla muestra (usuario, última conexión,
+// creación) más lo mínimo para decidir la UI: email y canEdit (si el que
+// mira puede editar esa fila: owner/admin sí, admin jamás a un owner).
+// Las sesiones activas no vienen aquí: se cargan vivas al abrir el modal
+// de sesiones de cada cuenta.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
-import { isAdminRole } from '@/lib/auth/roles';
+import { canEditTarget, isAdminRole } from '@/lib/auth/roles';
 import { guardApi, jsonError } from '@/lib/auth/guard';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -51,23 +57,11 @@ export async function GET(request: NextRequest) {
       id: true,
       username: true,
       role: true,
-      twoFactorEnabled: true,
+      email: true,
+      lastLoginAt: true,
       createdAt: true,
     },
   });
-
-  // Sesiones vivas y última conexión de los usuarios de esta página: una sola
-  // query agrupada en lugar de una por usuario.
-  const ids = users.map((u) => u.id);
-  const stats = ids.length
-    ? await db.session.groupBy({
-        by: ['userId'],
-        where: { userId: { in: ids }, revokedAt: null },
-        _count: { _all: true },
-        _max: { lastSeenAt: true },
-      })
-    : [];
-  const statsByUser = new Map(stats.map((s) => [s.userId, s]));
 
   return NextResponse.json({
     total,
@@ -78,10 +72,10 @@ export async function GET(request: NextRequest) {
       id: u.id,
       username: u.username,
       role: u.role,
-      twoFactorEnabled: u.twoFactorEnabled,
+      email: u.email,
+      lastLoginAt: u.lastLoginAt,
       createdAt: u.createdAt,
-      sessions: statsByUser.get(u.id)?._count._all ?? 0,
-      lastSeenAt: statsByUser.get(u.id)?._max.lastSeenAt ?? null,
+      canEdit: canEditTarget(me.role, u.role),
     })),
   });
 }

@@ -39,6 +39,17 @@ export async function revokeOtherDbSessions(userId: string, keepJti: string): Pr
   return result.count;
 }
 
+/** Revoca TODAS las sesiones activas del usuario, sin excepción. Es lo que
+ *  hace el staff al ponerle una contraseña nueva a una cuenta ajena: nadie
+ *  sigue dentro con la contraseña vieja. Devuelve cuántas se cerraron. */
+export async function revokeAllDbSessions(userId: string): Promise<number> {
+  const result = await db.session.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  return result.count;
+}
+
 export interface SessionRow {
   id: string;
   userAgent: string;
