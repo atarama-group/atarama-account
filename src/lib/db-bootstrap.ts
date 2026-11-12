@@ -129,6 +129,75 @@ const DDL = [
     ON "public"."RecoveryCode"("codeHash")`,
   `CREATE INDEX IF NOT EXISTS "RecoveryCode_userId_idx"
     ON "public"."RecoveryCode"("userId")`,
+  // La clave de email de una app hermana enlaza con su cliente OIDC
+  // (Admin · Aplicaciones): null = clave huérfana de versiones anteriores.
+  `ALTER TABLE "public"."EmailAppKey" ADD COLUMN IF NOT EXISTS "oidcClientId" VARCHAR(48)`,
+  `CREATE INDEX IF NOT EXISTS "EmailAppKey_oidcClientId_idx"
+    ON "public"."EmailAppKey"("oidcClientId")`,
+  // Apps hermanas registradas para INICIAR SESIÓN con Atarama Account (OIDC):
+  // el "registro de clientes" del proveedor. El secreto solo como hash.
+  `CREATE TABLE IF NOT EXISTS "public"."OidcClient" (
+    "id"              TEXT NOT NULL,
+    "name"            VARCHAR(64) NOT NULL,
+    "clientId"        VARCHAR(48) NOT NULL,
+    "clientSecretHash" VARCHAR(64) NOT NULL,
+    "redirectUris"    TEXT NOT NULL,
+    "createdBy"       TEXT NOT NULL DEFAULT '',
+    "lastAuthAt"      TIMESTAMP(3),
+    "revokedAt"       TIMESTAMP(3),
+    "createdAt"       TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "OidcClient_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OidcClient_name_key"
+    ON "public"."OidcClient"("name")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OidcClient_clientId_key"
+    ON "public"."OidcClient"("clientId")`,
+  // Códigos de autorización: 5 minutos y UN solo uso (usedAt). Solo el hash.
+  `CREATE TABLE IF NOT EXISTS "public"."OidcCode" (
+    "id"            TEXT NOT NULL,
+    "codeHash"      VARCHAR(64) NOT NULL,
+    "clientId"      VARCHAR(48) NOT NULL,
+    "userId"        TEXT NOT NULL,
+    "redirectUri"   VARCHAR(300) NOT NULL,
+    "scope"         VARCHAR(64) NOT NULL DEFAULT 'openid profile',
+    "nonce"         VARCHAR(128) NOT NULL DEFAULT '',
+    "codeChallenge" VARCHAR(64) NOT NULL DEFAULT '',
+    "expiresAt"     TIMESTAMP(3) NOT NULL,
+    "usedAt"        TIMESTAMP(3),
+    "createdAt"     TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "OidcCode_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OidcCode_codeHash_key"
+    ON "public"."OidcCode"("codeHash")`,
+  `CREATE INDEX IF NOT EXISTS "OidcCode_clientId_idx"
+    ON "public"."OidcCode"("clientId")`,
+  // Access tokens OIDC (Bearer del userinfo): hash, 1 hora, revocables.
+  `CREATE TABLE IF NOT EXISTS "public"."OidcToken" (
+    "id"        TEXT NOT NULL,
+    "tokenHash" VARCHAR(64) NOT NULL,
+    "clientId"  VARCHAR(48) NOT NULL,
+    "userId"    TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "revokedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "OidcToken_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OidcToken_tokenHash_key"
+    ON "public"."OidcToken"("tokenHash")`,
+  `CREATE INDEX IF NOT EXISTS "OidcToken_clientId_idx"
+    ON "public"."OidcToken"("clientId")`,
+  // Clave RSA de firma de id_tokens (RS256): kid para el JWKS, privada como
+  // JWK JSON. Se crea al primer uso; rotación futura añade otra y el JWKS
+  // sirve ambas mientras haya tokens vivos.
+  `CREATE TABLE IF NOT EXISTS "public"."OidcSigningKey" (
+    "id"         TEXT NOT NULL,
+    "kid"        VARCHAR(16) NOT NULL,
+    "privateJwk" TEXT NOT NULL,
+    "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "OidcSigningKey_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OidcSigningKey_kid_key"
+    ON "public"."OidcSigningKey"("kid")`,
 ];
 
 // Códigos de error Postgres que significan "otra instancia ya lo creó".

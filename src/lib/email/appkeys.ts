@@ -20,7 +20,9 @@ const MIN_KEY_LENGTH = KEY_PREFIX.length + 20; // rechaza truncados/basura pront
 const MAX_KEYS = 20; // techo duro: el panel no es un generador ilimitado
 
 // Unicode (\p{L}\p{N}): nombres reales como "Gestión Web" o "CRM Año".
-const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,63}$/u;
+// Exportado: la MISMA regla gobierna el nombre de las apps en Admin ·
+// Aplicaciones (el nombre de la app es el nombre de su clave de email).
+export const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,63}$/u;
 
 export interface EmailAppKeyView {
   id: string;

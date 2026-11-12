@@ -83,7 +83,7 @@ model Session {
 model ActivityLog {
   id        String   @id @default(cuid())
   userId    String?
-  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send
+  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send | oidc_login | oidc_app
   detail    String   @default("")
   ip        String   @default("")
   userAgent String   @default("")
@@ -136,8 +136,75 @@ model EmailAppKey {
   name       String    @unique @db.VarChar(64)
   keyHash    String    @unique @db.VarChar(64)
   keyPrefix  String    @db.VarChar(16)
+  // Enlace con la app registrada en Admin · Aplicaciones (OidcClient.clientId):
+  // una app registrada recibe SU clave de email al crearse. null = clave huérfana
+  // de versiones anteriores (se puede revocar desde Aplicaciones igualmente).
+  oidcClientId String? @db.VarChar(48)
   createdBy  String    @default("")
   lastUsedAt DateTime?
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
+
+  @@index([oidcClientId])
+}
+
+// Apps hermanas registradas para INICIAR SESIÓN con Atarama Account (OIDC).
+// Es el "registro de cliente" de un proveedor OIDC: cada app tiene su
+// client_id y SU SECRETO (solo hash SHA-256 en la BD, la cruda se muestra UNA
+// vez al registrar). redirectUris es un JSON array de URLs EXACTAS: el
+// authorize solo redirige a una de ellas (protección contra redirect
+// maliciosos). Al registrar una app se le crea automáticamente su clave de
+// email (EmailAppKey.oidcClientId). Sin FK a propósito: DDL plano.
+model OidcClient {
+  id               String    @id @default(cuid())
+  name             String    @unique @db.VarChar(64)
+  clientId         String    @unique @db.VarChar(48)
+  clientSecretHash String    @db.VarChar(64)
+  redirectUris     String    @db.Text
+  createdBy        String    @default("")
+  lastAuthAt       DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+}
+
+// Códigos de autorización OIDC: viven 5 MINUTOS y se gastan UNA sola vez
+// (usedAt). En la BD solo el hash SHA-256 (un robo de BD no entrega códigos
+// válidos). codeChallenge guarda el PKCE S256 si la app lo usó.
+model OidcCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique @db.VarChar(64)
+  clientId      String    @db.VarChar(48)
+  userId        String
+  redirectUri   String    @db.VarChar(300)
+  scope         String    @default("openid profile") @db.VarChar(64)
+  nonce         String    @default("") @db.VarChar(128)
+  codeChallenge String    @default("") @db.VarChar(64)
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([clientId])
+}
+
+// Access tokens OIDC (Bearer para /api/oidc/userinfo): hash SHA-256, 1 hora
+// de vida. El id_token en cambio no se guarda: es un JWT RS256 autoverificable.
+model OidcToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique @db.VarChar(64)
+  clientId  String    @db.VarChar(48)
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([clientId])
+}
+
+// Clave RSA de firma de id_tokens (RS256). Una activa; kid la identifica en
+// el JWKS para poder rotar. La privada vive como JWK JSON en la BD.
+model OidcSigningKey {
+  id         String   @id @default(cuid())
+  kid        String   @unique @db.VarChar(16)
+  privateJwk String   @db.Text
+  createdAt  DateTime @default(now())
 }

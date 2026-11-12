@@ -44,6 +44,13 @@ export function canManageConfig(role: string | null): boolean {
   return role === 'owner' || role === 'admin';
 }
 
+/** Escribir la configuración de infraestructura (guardar credenciales del
+ *  proveedor de email, registrar/revocar apps hermanas en Admin ·
+ *  Aplicaciones): SOLO el owner. Los admins ven y consultan, no tocan. */
+export function canManageApps(role: string | null): boolean {
+  return role === 'owner';
+}
+
 /** Staff: los roles que no son cuentas normales ("los que no son usuarios").
  *  Solo ellos ven la sección Admin de la barra lateral y sus páginas. */
 export function isAdminRole(value: string | null | undefined): boolean {

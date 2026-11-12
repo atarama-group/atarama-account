@@ -35,7 +35,13 @@ export async function createSession(userId: string): Promise<string> {
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,                            // el JS del navegador no puede leerla
     secure: process.env.NODE_ENV === 'production', // solo HTTPS en producción
-    sameSite: 'strict',                        // no se envía desde otros sitios (anti-CSRF)
+    // LAX, no strict: el inicio de sesión FEDERADO (OIDC) llega aquí por una
+    // redirección desde otra app del grupo — navegación cross-site de primer
+    // nivel en la que una cookie strict NO se enviaría y el usuario ya
+    // autenticado tendría que entrar de nuevo en cada app (adiós SSO). Lax
+    // envía la cookie en esa navegación pero SIGUE sin enviarla en POSTs
+    // cross-site, así que el CSRF sigue cortado por diseño.
+    sameSite: 'lax',
     path: '/',
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });

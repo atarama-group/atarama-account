@@ -33,9 +33,9 @@ READY=0
 for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; break; }; sleep 1; done
 [ "$READY" = 1 ] && ok "server listo" || { bad "server no arranca"; tail -20 server.log; exit 1; }
 
-# Suite idempotente: claves y proveedores empiezan limpios cada ejecución.
-CLEAN=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();Promise.all([p.emailConfig.deleteMany({}),p.emailAppKey.deleteMany({})]).then(()=>console.log("ok")).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
-[ "$CLEAN" = "ok" ] && ok "EmailConfig y EmailAppKey limpias" || bad "no se pudo limpiar"
+# Suite idempotente: apps, claves y proveedores empiezan limpios cada ejecución.
+CLEAN=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();Promise.all([p.emailConfig.deleteMany({}),p.emailAppKey.deleteMany({}),p.oidcClient.deleteMany({}),p.oidcCode.deleteMany({}),p.oidcToken.deleteMany({}),p.oidcSigningKey.deleteMany({})]).then(()=>console.log("ok")).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
+[ "$CLEAN" = "ok" ] && ok "EmailConfig, EmailAppKey y OIDC limpios" || bad "no se pudo limpiar"
 
 # cookie(username): registra y entra; devuelve la cookie de sesión.
 REG() {
@@ -63,35 +63,51 @@ CODE=$(HTTP "$BASE/api/admin/email" -X PUT -H "Cookie: $CK_O" -H 'Content-Type: 
 CODE=$(HTTP "$BASE/api/admin/email" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"provider":"resend"}')
 [ "$CODE" = 200 ] && ok "Resend activo" || bad "activar resend devolvió $CODE"
 
-echo "== 2. Claves: crear, listar, duplicar y permisos =="
+echo "== 2. Aplicaciones: registrar una app = client_id + clave email =="
 CODE=$(HTTP "$BASE/api/admin/email/keys")
 [ "$CODE" = 401 ] && ok "sin sesión: 401" || bad "GET keys sin sesión devolvió $CODE"
 CODE=$(HTTP "$BASE/api/admin/email/keys" -H "Cookie: $CK_P")
-[ "$CODE" = 403 ] && ok "el peón no gestiona claves: 403" || bad "GET keys peón devolvió $CODE"
-CODE=$(HTTP "$BASE/api/admin/email/keys" -H "Cookie: $CK_O")
-[ "$CODE" = 200 ] && ok "GET keys owner: 200" || bad "GET keys owner devolvió $CODE"
-CODE=$(HTTP "$BASE/api/admin/email/keys" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"Tienda Web"}')
-KEY1=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).key ?? "")' 2>/dev/null)
-[ "$CODE" = 200 ] && echo "$KEY1" | grep -qE '^atma_[A-Za-z0-9_-]{40,}$' && ok "clave cruda atma_ devuelta UNA vez" || { bad "POST clave devolvió $CODE ($KEY1)"; }
-CODE=$(HTTP "$BASE/api/admin/email/keys" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"Tienda Web"}')
+[ "$CODE" = 403 ] && ok "el peón no ve claves: 403" || bad "GET keys peón devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/email/keys" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"X"}')
+[ "$CODE" = 405 ] && ok "crear claves en Email ya NO existe: 405 (solo listado)" || bad "POST keys devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' \
+  -d '{"name":"Tienda Web","redirectUris":["http://localhost:9099/cb"]}')
+KEY1=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).emailKey ?? "")' 2>/dev/null)
+CID1=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).app?.clientId ?? "")' 2>/dev/null)
+AID1=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).app?.id ?? "")' 2>/dev/null)
+if [ "$CODE" = 200 ] && echo "$KEY1" | grep -qE '^atma_[A-Za-z0-9_-]{40,}$' && echo "$CID1" | grep -qE '^app_'; then
+  ok "app registrada: client_id app_ + client_secret + emailKey atma_, UNA vez"
+else
+  bad "registrar app devolvió $CODE ($KEY1/$CID1)"
+fi
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"Tienda Web","redirectUris":["http://localhost:9099/cb"]}')
 [ "$CODE" = 400 ] && ok "nombre duplicado: 400" || bad "duplicado devolvió $CODE"
-CODE=$(HTTP "$BASE/api/admin/email/keys" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"CRM"}')
-KEY2=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).key ?? "")' 2>/dev/null)
-[ "$CODE" = 200 ] && [ -n "$KEY2" ] && ok "segunda clave creada" || bad "segunda clave: $CODE"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"Mala URI","redirectUris":["http://evil.example.com/cb"]}')
+[ "$CODE" = 400 ] && ok "redirect_uri http FUERA de localhost: 400" || bad "mala URI devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"Gestión Web Ñandú","redirectUris":["http://localhost:9099/cb"]}')
+[ "$CODE" = 200 ] && ok "nombre con acentos y ñ aceptado" || bad "acentos devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"CRM","redirectUris":["http://localhost:9099/cb"]}')
+KEY2=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).emailKey ?? "")' 2>/dev/null)
+AID3=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).app?.id ?? "")' 2>/dev/null)
+[ "$CODE" = 200 ] && [ -n "$KEY2" ] && ok "tercera app creada (CRM)" || bad "CRM: $CODE"
 CODE=$(HTTP "$BASE/api/admin/email/keys" -H "Cookie: $CK_O")
-OUT=$(K1="$KEY1" node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8"));const leak=JSON.stringify(j).includes(process.env.K1);const row=j.keys.find(k=>k.name==="Tienda Web");console.log([j.keys.length===2,!leak,row.keyPrefix.startsWith("atma_")&&!row.keyPrefix.includes("••••")?true:row.keyPrefix.length>0,!!row.lastUsedAt===false].join("|"))')
-[ "$OUT" = "true|true|true|true" ] && ok "listado: 2 claves, SIN la cruda, prefijo visible, sin uso" || bad "listado: $OUT"
+OUT=$(K1="$KEY1" node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8"));const leak=JSON.stringify(j).includes(process.env.K1);const row=j.keys.find(k=>k.name==="Tienda Web");console.log([j.keys.length===3,!leak,row.keyPrefix.startsWith("atma_"),!!row.lastUsedAt===false].join("|"))')
+[ "$OUT" = "true|true|true|true" ] && ok "listado: 3 claves, SIN la cruda, prefijo visible, sin uso" || bad "listado: $OUT"
 HASH=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.emailAppKey.findFirst({where:{name:"Tienda Web"}}).then(r=>console.log(r.keyHash)).finally(()=>p.$disconnect())')
 K1HASH=$(K1="$KEY1" node -e 'console.log(require("crypto").createHash("sha256").update(process.env.K1).digest("hex"))')
 [ "$HASH" = "$K1HASH" ] && echo "$HASH" | grep -qE '^[0-9a-f]{64}$' && ok "en BD solo vive el SHA-256 de la clave" || bad "keyHash inesperado"
-CODE=$(HTTP "$BASE/api/admin/email/keys" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"Gestión Web Ñandú"}')
-[ "$CODE" = 200 ] && ok "nombre con acentos y ñ aceptado" || bad "acentos devolvió $CODE"
-CODE=$(HTTP "$BASE/api/admin/email/keys" -H "Cookie: $CK_O")
-OUT=$(node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8"));console.log(j.keys.length===3?"ok":"no")')
-[ "$OUT" = "ok" ] && ok "listado muestra las 3 claves" || bad "listado acentos: $OUT"
-ID2=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.emailAppKey.findFirst({where:{name:"CRM"}}).then(r=>console.log(r.id)).finally(()=>p.$disconnect())')
-CODE=$(HTTP "$BASE/api/admin/email/keys" -X DELETE -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d "{\"id\":\"$ID2\"}")
-[ "$CODE" = 200 ] && ok "clave CRM revocada" || bad "DELETE CRM devolvió $CODE"
+# Aplicaciones y credenciales del email: SOLO el owner (un admin también 403)
+ROLE "$PEON" admin >/dev/null && ok "peón promovido a admin" || bad "promoción admin"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -H "Cookie: $CK_P")
+[ "$CODE" = 403 ] && ok "admin no ve Aplicaciones: 403" || bad "GET apps admin devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_P" -H 'Content-Type: application/json' -d '{"name":"Colada","redirectUris":["http://localhost:9099/cb"]}')
+[ "$CODE" = 403 ] && ok "admin no registra apps: 403" || bad "POST apps admin devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/email" -X PUT -H "Cookie: $CK_P" -H 'Content-Type: application/json' \
+  -d "{\"provider\":\"resend\",\"values\":{\"apiKey\":\"colada-admin\",\"fromEmail\":\"$FROM_A\",\"fromName\":\"Atarama\"}}")
+[ "$CODE" = 403 ] && ok "admin NO escribe credenciales de email (owner-only)" || bad "PUT email admin devolvió $CODE"
+ROLE "$PEON" user >/dev/null && ok "peón devuelto a user" || bad "democión a user"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X DELETE -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d "{\"id\":\"$AID3\"}")
+[ "$CODE" = 200 ] && ok "app CRM revocada (y su clave email con ella)" || bad "DELETE CRM devolvió $CODE"
 
 echo "== 3. Endpoint de apps: autenticación =="
 CODE=$(HTTP "$BASE/api/email/send" -X POST -H 'Content-Type: application/json' -d '{}')
@@ -137,9 +153,9 @@ OUT=$(K="$KEY_RESEND" node -e 'const b=require("fs").readFileSync("/tmp/qa-send-
 [ "$CODE" = 502 ] && [ "$(echo "$OUT" | cut -d'|' -f2)" = "limpio" ] && ok "502 con error del proveedor, SIN filtrar la API key" || bad "envío real: $CODE / $OUT"
 
 echo "== 6. Límite por clave: 20/min =="
-CODE=$(HTTP "$BASE/api/admin/email/keys" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"RateTest"}')
-KEY3=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).key ?? "")' 2>/dev/null)
-[ "$CODE" = 200 ] && [ -n "$KEY3" ] && ok "clave RateTest creada" || bad "RateTest: $CODE"
+CODE=$(HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"RateTest","redirectUris":["http://localhost:9099/cb"]}')
+KEY3=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8")).emailKey ?? "")' 2>/dev/null)
+[ "$CODE" = 200 ] && [ -n "$KEY3" ] && ok "app RateTest creada (con su clave)" || bad "RateTest: $CODE"
 for i in $(seq 1 20); do
   curl -s -o /dev/null -w '' -H "X-Forwarded-For: 10.8.99.1" -H "Authorization: Bearer $KEY3" \
     -X POST -H 'Content-Type: application/json' -d '{"to":"mala","subject":"x","text":"x"}' "$BASE/api/email/send"
@@ -164,10 +180,10 @@ OUT=$(node -e 'const b=require("fs").readFileSync("/tmp/qa-send-body.json","utf8
 [ "$CODE" = 502 ] && [ "$OUT" = "proveedor" ] && ok "manual llega al proveedor (502 con key falsa)" || bad "manual real: $CODE / $OUT"
 
 echo "== 8. Auditoría en el historial =="
-AUD=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();Promise.all([p.activityLog.count({where:{type:"email_send",userId:{not:null}}}),p.activityLog.count({where:{type:"email_send",userId:null}}),p.activityLog.count({where:{type:"email_key"}})]).then(([a,b,c])=>console.log([a>0,b>0,c>0].join("|"))).finally(()=>p.$disconnect())')
-[ "$AUD" = "true|true|true" ] && ok "email_send (manual Y de apps, sin userId) y email_key registrados" || bad "auditoría: $AUD"
+AUD=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();Promise.all([p.activityLog.count({where:{type:"email_send",userId:{not:null}}}),p.activityLog.count({where:{type:"email_send",userId:null}}),p.activityLog.count({where:{type:"oidc_app"}})]).then(([a,b,c])=>console.log([a>0,b>0,c>0].join("|"))).finally(()=>p.$disconnect())')
+[ "$AUD" = "true|true|true" ] && ok "email_send (manual Y de apps, sin userId) y oidc_app registrados" || bad "auditoría: $AUD"
 
-echo "== 9. Navegador: sección Aplicaciones y modal de envío =="
+echo "== 9. Navegador: Email read-only + Aplicaciones con registro =="
 agent-browser open "$BASE" >/dev/null 2>&1
 agent-browser cookies clear >/dev/null 2>&1
 agent-browser open "$BASE" >/dev/null 2>&1
@@ -178,24 +194,36 @@ agent-browser find label "Username" fill "$OWNER" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
 agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del owner" || bad "no entró: $(agent-browser get url)"
+# Email: el listado de claves queda read-only (sin "Generar clave").
 agent-browser open "$BASE/panel/admin/email" >/dev/null 2>&1
-agent-browser wait --text "Aplicaciones del grupo" --timeout 10000 >/dev/null 2>&1 && ok "sección Aplicaciones visible" || bad "sin sección Aplicaciones"
-agent-browser find role button click --name "Generar clave" >/dev/null 2>&1
+agent-browser wait --text "Claves de envío de las apps" --timeout 10000 >/dev/null 2>&1 && ok "listado de claves visible" || bad "sin listado de claves"
+agent-browser wait --text "Tienda Web" --timeout 10000 >/dev/null 2>&1 && ok "la clave de la app registrada se lista (solo prefijo)" || bad "fila Tienda Web no aparece"
+N=$(agent-browser get text 'button:has-text("Generar clave")' 2>/dev/null | head -1)
+[ -z "$N" ] && ok "el botón 'Generar clave' ya no existe en Email" || bad "aún hay botón Generar clave"
+# Aplicaciones: registrar una app completa desde la UI.
+agent-browser open "$BASE/panel/admin/aplicaciones" >/dev/null 2>&1
+agent-browser wait --text "Registrar app" --timeout 10000 >/dev/null 2>&1 && ok "sección Aplicaciones del owner visible" || bad "sin sección Aplicaciones"
+agent-browser find role button click --name "Registrar app" >/dev/null 2>&1
 agent-browser wait --text "Nombre de la app" --timeout 10000 >/dev/null 2>&1
 agent-browser find label "Nombre de la app" fill "Web QA" >/dev/null 2>&1
-agent-browser find role button click --name "Crear clave" >/dev/null 2>&1
-agent-browser wait --text "cópiala ahora" --timeout 10000 >/dev/null 2>&1 && ok "la clave cruda se muestra una sola vez" || bad "sin pantalla de clave cruda"
-agent-browser screenshot qa-shots/email-04-clave.png >/dev/null 2>&1
+agent-browser find label "URLs de retorno" fill "http://localhost:9099/callback" >/dev/null 2>&1
+agent-browser screenshot qa-shots/email-04-registro.png >/dev/null 2>&1
+agent-browser find role button click --name "Registrar y generar claves" >/dev/null 2>&1
+agent-browser wait --text "UNA sola vez" --timeout 10000 >/dev/null 2>&1 && ok "los 3 secretos se muestran una sola vez" || bad "sin pantalla de secretos"
 N=$(agent-browser get count 'code' 2>/dev/null | tr -dc '0-9')
-[ "$N" -ge 1 ] && ok "el <code> con la clave cruda está en pantalla" || bad "sin clave visible"
-agent-browser find role button click --name "Ya la guardé" >/dev/null 2>&1
-agent-browser wait --text "Web QA" --timeout 10000 >/dev/null 2>&1 && ok "la clave queda listada (solo prefijo)" || bad "fila Web QA no aparece"
+[ "$N" -ge 3 ] && ok "client_id, secreto y clave email visibles con botón de copiar" || bad "sin los 3 secretos ($N)"
+agent-browser find role button click --name "Ya los guardé" >/dev/null 2>&1
+agent-browser wait --text "Web QA" --timeout 10000 >/dev/null 2>&1 && ok "la app queda listada" || bad "fila Web QA no aparece"
+agent-browser screenshot qa-shots/email-05-aplicaciones.png >/dev/null 2>&1
+# Envío manual: sin cambios (owner).
+agent-browser open "$BASE/panel/admin/email" >/dev/null 2>&1
+agent-browser wait --text "Claves de envío de las apps" --timeout 10000 >/dev/null 2>&1
 agent-browser find role button click --name "Enviar mensaje" >/dev/null 2>&1
 agent-browser wait --text "Destinatario" --timeout 10000 >/dev/null 2>&1
 agent-browser find label "Destinatario" fill "jefe@atarama.dev" >/dev/null 2>&1
 agent-browser find label "Asunto" fill "Prueba del navegador" >/dev/null 2>&1
 agent-browser find label "Mensaje" fill "Hola desde QA." >/dev/null 2>&1
-agent-browser screenshot qa-shots/email-05-envio.png >/dev/null 2>&1
+agent-browser screenshot qa-shots/email-06-envio.png >/dev/null 2>&1
 agent-browser find role button click --name "Enviar" >/dev/null 2>&1
 # El resultado real del proveedor aterriza como párrafo de error en el modal
 # ("Resend respondió 401…" o "Fallo de red o del proveedor:…"). El subtítulo
@@ -204,7 +232,7 @@ R1=$(agent-browser wait --text "respondió" --timeout 20000 >/dev/null 2>&1 && e
 R2=""
 [ -z "$R1" ] && R2=$(agent-browser wait --text "Fallo de red" --timeout 5000 >/dev/null 2>&1 && echo 1 || true)
 [ -n "$R1$R2" ] && ok "el envío manual muestra el resultado real del proveedor" || bad "sin resultado visible del proveedor"
-agent-browser screenshot qa-shots/email-06-resultado.png >/dev/null 2>&1
+agent-browser screenshot qa-shots/email-07-resultado.png >/dev/null 2>&1
 
 echo "== RESULTADO: $([ $FAILED = 0 ] && echo TODO-BIEN || echo HAY-FALLOS) =="
 exit $FAILED

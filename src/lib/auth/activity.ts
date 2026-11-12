@@ -34,7 +34,12 @@ export type ActivityType =
   | 'email_key'
   // Envío de correo: botón manual del staff o petición de otra app del grupo
   // (en ese caso userId es null: evento de sistema sin cuenta detrás)
-  | 'email_send';
+  | 'email_send'
+  // Inicio de sesión FEDERADO: el usuario autorizó a una app hermana a usar
+  // su identidad (OIDC, Admin · Aplicaciones registra esas apps)
+  | 'oidc_login'
+  // Registro/modificación/revocación de apps hermanas (solo owner)
+  | 'oidc_app';
 
 export interface ActivityInput {
   /** Cuenta del actor. undefined = evento de SISTEMA (p. ej. un envío pedido

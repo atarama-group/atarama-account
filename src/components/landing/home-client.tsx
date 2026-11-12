@@ -4,7 +4,7 @@
 // inyectarse si el HTML se genera por petición, nunca cacheado.
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/hooks/use-session';
 import { Navbar } from '@/components/landing/navbar';
@@ -19,6 +19,19 @@ export function HomeClient() {
   const { username, loading, refresh, logout } = useSession();
   const { toast } = useToast();
 
+  // ¿?next= de la federación OIDC? Si el usuario YA tiene sesión, sigue el
+  // camino sin tocar la contraseña; si no, tras el login el handleAuthed lo
+  // manda al mismo sitio.
+  useEffect(() => {
+    if (loading || !username) return;
+    const next = new URLSearchParams(window.location.search).get('next') ?? '';
+    if (next.startsWith('/') && !next.startsWith('//')) {
+      // Navegación COMPLETA: next apunta a una ruta de API (authorize) cuyo
+      // 302 debe ejecutarlo el navegador, no la navegación RSC.
+      window.location.assign(next);
+    }
+  }, [loading, username, router]);
+
   const openModal = (tab: AuthTab) => {
     setModalTab(tab);
     setModalOpen(true);
@@ -26,7 +39,15 @@ export function HomeClient() {
 
   const handleAuthed = (name: string) => {
     void refresh();
-    // Un usuario autenticado nunca se queda en "/": a su panel.
+    // Un usuario autenticado nunca se queda en "/": a su panel. EXCEPCIÓN: el
+    // inicio de sesión federado (OIDC) llega aquí con ?next= a la petición de
+    // autorización de otra app del grupo — al entrar, vuelve ahí con una
+    // navegación completa (la API responde 302 → /autorizar).
+    const next = new URLSearchParams(window.location.search).get('next') ?? '';
+    if (next.startsWith('/') && !next.startsWith('//')) {
+      window.location.assign(next);
+      return;
+    }
     router.replace('/panel');
   };
 

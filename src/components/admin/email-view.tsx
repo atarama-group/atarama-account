@@ -3,9 +3,10 @@
 //   1. Proveedores: tarjetas al estilo de Seguridad (Resend, Brevo, SMTP) —
 //      el click abre el modal de variables de cada uno; badge de estado
 //      (Activo / Configurado / Sin configurar) y resumen enmascarado. Los
-//      secretos jamás llegan a esta pantalla.
-//   2. Aplicaciones del grupo: claves de API con las que las apps hermanas
-//      llaman a POST /api/email/send (EmailKeysCard).
+//      secretos jamás llegan a esta pantalla. ESCRIBIR es SOLO DEL OWNER:
+//      los admins consultan (canEditConfig=false → tarjetas de solo lectura).
+//   2. Claves de envío: listado read-only de las claves de las apps (se crean
+//      y revocan desde Admin · Aplicaciones).
 //   3. Envío manual: botón + modal para mandar un mensaje de prueba real
 //      (EmailSendModal).
 // Solo owner/admin llegan: la barra lateral oculta la pestaña al soporte y
@@ -51,7 +52,7 @@ function EstadoBadge({ status }: { status: EmailProviderStatus }) {
   return <Badge variant="secondary">Sin configurar</Badge>;
 }
 
-export function AdminEmailView() {
+export function AdminEmailView({ canEditConfig }: { canEditConfig: boolean }) {
   const [status, setStatus] = useState<EmailProviderStatus[] | null>(null);
   const [error, setError] = useState(false);
   const [openFor, setOpenFor] = useState<EmailProviderSpec | null>(null);
@@ -118,7 +119,9 @@ export function AdminEmailView() {
             return (
               <ActionTile
                 key={spec.id}
-                onClick={() => setOpenFor(spec)}
+                onClick={() => {
+                  if (canEditConfig) setOpenFor(spec);
+                }}
                 icon={ic.icon}
                 iconClass={ic.iconClass}
                 title={
@@ -138,6 +141,12 @@ export function AdminEmailView() {
             );
           })}
       </div>
+
+      {!canEditConfig && (
+        <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+          Consulta de solo lectura: guardar credenciales y activar proveedores es cosa del owner.
+        </p>
+      )}
 
       {/* Las apps hermanas envían por aquí: sus claves de API. */}
       <EmailKeysCard />

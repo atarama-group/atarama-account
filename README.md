@@ -99,7 +99,8 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
   admin; las cuentas owner nunca se suspenden).
 - **Admin · Email** (`/panel/admin/email`): owner/admin; el correo de TODO el
   grupo sale desde aquí — Atarama Account es el mailer central y las demás
-  apps NO configuran el suyo. Tres bloques:
+  apps NO configuran el suyo. VER es de owner/admin; ESCRIBIR credenciales
+  (guardar/activar/borrar proveedor) es SOLO DEL OWNER. Bloques:
   - **Proveedores** (Resend, Brevo o SMTP genérico): cada uno guarda sus
     variables en una fila cifrada (`EmailConfig.dataEnc`, AES-256-GCM derivado
     de `AUTH_SECRET`, prefijo `v1:`); la API jamás devuelve el secreto, solo un
@@ -107,18 +108,53 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
     con la API key vacía conserva la guardada (fusión); la activación es
     explícita y EXCLUSIVA: activar un servicio apaga los demás.
     Borrar (`DELETE {provider}`) elimina la fila y desactiva el envío.
-  - **Aplicaciones del grupo**: claves de API por app (`EmailAppKey`) con las
-    que las apps hermanas llaman al endpoint (ver abajo). La clave cruda
-    (`atma_…`) se muestra UNA vez al crearla; en la BD solo vive su hash
-    SHA-256 y un prefijo. Se revocan al instante y `lastUsedAt` delata las
-    que ya nadie usa. Todo queda en el historial (`email_key`).
+  - **Claves de envío**: listado read-only de las claves de las apps
+    (`EmailAppKey`) con prefijo y último uso. NO se crean ni revocan aquí:
+    cada app registrada en **Aplicaciones** recibe SU clave automáticamente y
+    revocar la app revoca la clave.
   - **Enviar mensaje**: botón y modal de envío MANUAL (un destinatario) que
     prueba la configuración de verdad contra el proveedor activo.
+- **Admin · Aplicaciones** (`/panel/admin/aplicaciones`): SOLO EL OWNER. El
+  registro de apps hermanas (`OidcClient`): registrar una app (nombre + URLs
+  de retorno exactas) crea en UNA transacción el cliente OIDC y SU clave de
+  email, y devuelve UNA sola vez el `client_secret` y la clave (`acs_…` /
+  `atma_…`; en la BD solo viven sus hashes SHA-256). Permite editar las URLs
+  de retorno, rotar el secreto (el anterior muere al instante) y REVOCAR la
+  app: sin login federado, sin envío y con sus tokens vivos invalidados.
+  Cada cambio queda en el historial (`oidc_app`). Los admins no ven esta
+  sección ni pueden tocar las credenciales del email (403).
+
+### Inicio de sesión federado (OIDC) — las apps autentican con Atarama Account
+
+Las apps del grupo delegan el login en Atarama Account (flujo
+`authorization_code`, OIDC estándar). Configuración con UNA URL:
+
+```
+GET /.well-known/openid-configuration
+→ issuer, authorization_endpoint, token_endpoint, userinfo_endpoint,
+  jwks_uri, RS256, scopes openid profile, PKCE S256
+```
+
+Flujo: `GET /api/oidc/authorize?response_type=code&client_id=…&redirect_uri=…&state=…&nonce=…`
+→ pantalla de consentimiento (`/autorizar`: «La app X recibirá tu id, nombre,
+imagen y rol») → código de **5 minutos y un solo uso** → `POST /api/oidc/token`
+(`application/x-www-form-urlencoded`, Basic o `client_secret_post`, PKCE S256
+opcional) → `{access_token (1 h), id_token (RS256, 10 min), scope}`.
+`GET /api/oidc/userinfo` con el Bearer devuelve `sub` (id), `name`, `picture`
+(URL firmada con HMAC expirable de 10 min: `/api/oidc/photo/<id>?exp&sig`) y
+`role`. La firma de los id_tokens se verifica contra `/api/oidc/jwks` — sin
+secretos compartidos. Garantías: `redirect_uri` EXACTO contra las URIs
+registradas (https; http solo en localhost), código consumido de forma
+atómica tras validar cliente/redirect/expiración/PKCE, cuenta suspendida no
+autoriza, y revocar la app mata cliente + clave email + access tokens al
+instante. La cookie de sesión del panel es `SameSite=Lax` (necesaria para el
+SSO cross-site; los POSTs cross-site siguen bloqueados). Cada autorización
+queda en el historial del usuario (`oidc_login`).
 
 ### Endpoint para las apps hermanas — `POST /api/email/send`
 
 ```
-Authorization: Bearer atma_…        (clave creada en Admin · Email)
+Authorization: Bearer atma_…        (clave entregada al registrar la app)
 Content-Type: application/json
 
 { "to": "user@app.com" | ["a@x.com", "b@x.com"],   // máx. 25
@@ -135,8 +171,7 @@ configuración: no se acepta `from` (nadie suplanta al grupo). Límites por
 clave: 20 envíos/min y 300/hora (más 120/min por IP como paraguas).
 Cada envío real queda en la actividad como evento de sistema `email_send`
 (sin cuenta detrás, con la clave que lo pidió), sujeto a la retención de
-7 días. OIDC para delegar identidades entre apps: pendiente para más
-adelante — este endpoint es solo de envío, no de autenticación de usuarios.
+7 días.
 
 Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
 (`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus
@@ -191,7 +226,7 @@ El código NO cambia entre entornos: solo las 2 variables de entorno deciden dó
 | Rate-limit por IP (anti fuerza bruta) | `src/lib/auth/rate-limit.ts` + `guard.ts` |
 | Validación estricta de entrada (zod) | `src/lib/auth/validation.ts` |
 | Contraseñas hasheadas con bcrypt (cost 12) | `src/lib/auth/password.ts` |
-| Sesión JWT en cookie httpOnly + SameSite=Strict | `src/lib/auth/session.ts` |
+| Sesión JWT en cookie httpOnly + SameSite=Lax | `src/lib/auth/session.ts` |
 | Anti-enumeración de usuarios (hash ficticio) | `src/app/api/auth/login/route.ts` |
 | Errores genéricos (nunca filtran internos) | `src/lib/auth/guard.ts` |
 | Contraseña generada en el servidor (crypto) | `src/app/api/auth/suggest/route.ts` |
