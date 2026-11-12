@@ -55,7 +55,7 @@ export function SummaryView({ username, role, memberSince }: SummaryViewProps) {
       {/* Atajos rápidos */}
       <div className="grid gap-3 sm:grid-cols-2">
         <Link
-          href="/my-account/seguridad"
+          href="/panel/user/seguridad"
           className="group rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
         >
           <div className="flex items-center gap-3">

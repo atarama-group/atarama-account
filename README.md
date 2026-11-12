@@ -67,17 +67,21 @@ cliente y servidor en `src/lib/auth/password-strength.ts`:
 - Al menos una mayúscula, una minúscula, un número y un carácter especial.
 - No puede contener el username.
 
-## Panel de cuenta (/my-account)
+## Panel (/panel)
 
-El panel tiene barra lateral con pestañas (shell en `layout.tsx`):
+El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
+(cuenta) y `/panel/admin/:opcion` (staff). Barra lateral con pestañas
+(shell en `src/app/panel/layout.tsx`):
 
-- **Resumen** (`/my-account`): datos de la cuenta y atajos.
-- **Seguridad** (`/my-account/seguridad`): cambiar contraseña (contraseña actual + nueva con las
+- **Resumen** (`/panel`): datos de la cuenta y atajos.
+- **Seguridad** (`/panel/user/seguridad`): cambiar contraseña (contraseña actual + nueva con las
   mismas reglas y medidor; endpoint `POST /api/auth/change-password`, rate-limited).
-- **Sesiones**, **Notificaciones** y **Zona de peligro**: propuestas, visibles como "pronto".
+- **Historial** (`/panel/user/historial`): tabla completa de actividad.
+- **Admin · Usuarios** (`/panel/admin/usuarios`): solo staff; listado y edición de cuentas.
 
-El middleware (`src/proxy.ts`) protege `/my-account` y todas sus subrutas; cada página además
-recomprueba la sesión en el servidor.
+Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
+(`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus
+subrutas; cada página además recomprueba la sesión (y el rol) en el servidor.
 
 ## Solución de problemas
 

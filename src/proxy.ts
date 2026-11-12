@@ -2,8 +2,8 @@
 // (proxy de Next 16: SIEMPRE runtime Node.js).
 //
 // Reglas de sesión:
-//   1. Usuario con sesión válida en "/"        → redirige a /my-account
-//   2. Usuario sin sesión en "/my-account"     → redirige a /
+//   1. Usuario con sesión válida en "/"        → redirige a /panel
+//   2. Usuario sin sesión en "/panel"          → redirige a /
 //
 // "Válida" significa dos cosas:
 //   a) JWT firmado y sin expirar (verificación barata, sin red);
@@ -66,16 +66,16 @@ async function hasValidSession(request: NextRequest): Promise<boolean> {
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Solo / y /my-account deciden redirección por sesión — y solo ahí toca la
+  // Solo / y /panel deciden redirección por sesión — y solo ahí toca la
   // BD. Para el resto de páginas (404 incluido) el proxy solo estampa la CSP:
   // así el matcher catch-all no convierte cada asset en una consulta.
-  const needsAuth = pathname === '/' || pathname.startsWith('/my-account');
+  const needsAuth = pathname === '/' || pathname === '/panel' || pathname.startsWith('/panel/');
   const logged = needsAuth ? await hasValidSession(request) : false;
 
   if (pathname === '/' && logged) {
-    return NextResponse.redirect(new URL('/my-account', request.url));
+    return NextResponse.redirect(new URL('/panel', request.url));
   }
-  if (pathname.startsWith('/my-account') && !logged) {
+  if ((pathname === '/panel' || pathname.startsWith('/panel/')) && !logged) {
     return NextResponse.redirect(new URL('/', request.url));
   }
 

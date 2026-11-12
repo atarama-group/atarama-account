@@ -5,7 +5,7 @@
 // scripts cuando el HTML se genera dinámicamente; en una página prerenderizada
 // el HTML cacheado no lleva nonce y 'strict-dynamic' bloquearía todos los
 // scripts: la página pintaría el esqueleto y jamás hidrataría (el botón
-// "Entrar" no aparecería nunca). Es el mismo motivo por el que /my-account es
+// "Entrar" no aparecería nunca). Es el mismo motivo por el que /panel es
 // force-dynamic (su layout lo declara).
 // La parte interactiva vive en HomeClient (componente cliente).
 import { HomeClient } from '@/components/landing/home-client';

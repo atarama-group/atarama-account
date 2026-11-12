@@ -1,4 +1,5 @@
-// Atarama Account — pestaña "Resumen" de /my-account (el shell va en layout.tsx)
+// Atarama Account — /panel: página principal del panel (pestaña "Resumen").
+// El shell (cabecera + barra lateral + protección de sesión) vive en layout.tsx.
 import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
@@ -6,7 +7,7 @@ import { SummaryView } from '@/components/account/summary-view';
 
 export const dynamic = 'force-dynamic'; // siempre evalúa la sesión en el servidor
 
-export default async function MyAccountPage() {
+export default async function PanelPage() {
   const userId = await getSessionUserId();
   if (!userId) redirect('/'); // doble comprobación junto al middleware
 

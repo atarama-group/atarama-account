@@ -77,8 +77,8 @@ agent-browser find role button click --name "Entrar" >/dev/null 2>&1
 agent-browser find label "Username" fill "$A" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "my-account" --timeout 15000 >/dev/null 2>&1 && ok "login en el navegador" || bad "no entró: $(agent-browser get url)"
-agent-browser open "$BASE/my-account/seguridad" >/dev/null 2>&1
+agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login en el navegador" || bad "no entró: $(agent-browser get url)"
+agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Verificación en dos pasos" --timeout 10000 >/dev/null 2>&1 && ok "Seguridad carga" || bad "Seguridad no carga"
 # El login del navegador acaba de añadir un evento: total dinámico, no fijo.
 T_A=$(curl -s -H "Cookie: $CK_A" "$BASE/api/auth/activity?pageSize=1" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).total))')

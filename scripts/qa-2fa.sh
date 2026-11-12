@@ -264,14 +264,14 @@ T=$(totp "$SEC")
 ab find label "Código de verificación" fill "$T" >/dev/null 2>&1
 ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Verificar y entrar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
 ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Verificar y entrar'))?.click()" >/dev/null 2>&1
-ab wait --url "my-account" --timeout 30000 >/dev/null 2>&1 \
+ab wait --url "panel" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: verify con TOTP entra al panel" || bad "UI: no entró tras verify"
 
-ab open "$BASE/my-account/seguridad" >/dev/null 2>&1
+ab open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 # Misma resistencia: si la pestaña se quedó en blanco, reabrir.
 for i in 1 2 3; do
   ab wait --text "Verificación en dos pasos" --timeout 20000 >/dev/null 2>&1 && break
-  ab open "$BASE/my-account/seguridad" >/dev/null 2>&1
+  ab open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 done
 # El botón "Regenerar" solo se renderiza con 2FA activa (el historial también
 # contiene la palabra "activada": no vale ese texto como test).

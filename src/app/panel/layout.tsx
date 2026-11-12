@@ -1,4 +1,6 @@
-// Atarama Account — layout del panel /my-account: guarda la sesión y monta el shell
+// Atarama Account — layout del panel /panel: guarda la sesión y monta el shell.
+// Es el único lugar que decide "hay carcasa de panel": todas las secciones
+// (/panel/user/*, /panel/admin/*) cuelgan de aquí y heredan la protección.
 import { redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
@@ -6,7 +8,7 @@ import { AccountShell } from '@/components/account/account-shell';
 
 export const dynamic = 'force-dynamic'; // siempre evalúa la sesión en el servidor
 
-export default async function MyAccountLayout({ children }: { children: React.ReactNode }) {
+export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const userId = await getSessionUserId();
   if (!userId) redirect('/'); // doble comprobación junto al middleware
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QA E2E — modal "Cambiar contraseña" de /my-account/seguridad (Atarama Account)
+# QA E2E — modal "Cambiar contraseña" de /panel/user/seguridad (Atarama Account)
 # Fase A: flujo real en navegador (login → tarjeta → modal → cambio → relogin)
 # Fase B: API directa (validaciones, distinta-de-actual, rate limit tras reinicio)
 set -u
@@ -53,11 +53,11 @@ sleep 1
 agent-browser find label "Username" fill "qa_modal" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$OLD_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "my-account" --timeout 10000 >/dev/null 2>&1
-agent-browser get url | rg -q 'my-account' && ok "login y redirección al panel" || bad "no llegó al panel: $(agent-browser get url)"
+agent-browser wait --url "panel" --timeout 10000 >/dev/null 2>&1
+agent-browser get url | rg -q 'panel' && ok "login y redirección al panel" || bad "no llegó al panel: $(agent-browser get url)"
 
 # Ir a Seguridad y verificar la tarjeta compacta (sin formulario inline)
-agent-browser open "$BASE/my-account/seguridad" >/dev/null 2>&1
+agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Protege el acceso" --timeout 10000 >/dev/null 2>&1 \
   && ok "página Seguridad cargada (logueado)" || bad "Seguridad no cargó (¿nos redirigió?): $(agent-browser get url)"
 agent-browser get count "form" | rg -q '^0$' && ok "Seguridad sin formulario inline (solo tarjeta)" \
@@ -140,8 +140,8 @@ agent-browser wait --text "No pudimos entrar" --timeout 6000 >/dev/null 2>&1 && 
   ok "A7a: la contraseña VIEJA ya no entra" || bad "A7a: la vieja todavía funcionó"
 agent-browser find label "Contraseña" fill "$NEW_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "my-account" --timeout 10000 >/dev/null 2>&1
-agent-browser get url | rg -q 'my-account' && ok "A7b: la contraseña NUEVA entra" || bad "A7b: la nueva no entró"
+agent-browser wait --url "panel" --timeout 10000 >/dev/null 2>&1
+agent-browser get url | rg -q 'panel' && ok "A7b: la contraseña NUEVA entra" || bad "A7b: la nueva no entró"
 
 # ─────────────────── FASE B: API directa (reinicio del server) ─────────────
 pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; sleep 2

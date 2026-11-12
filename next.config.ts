@@ -28,6 +28,21 @@ const nextConfig: NextConfig = {
   },
   // Un error de tipos NO llega a producción: el build falla como debe.
   reactStrictMode: true,
+  // El panel vive en /panel desde el día uno del nuevo árbol de rutas
+  // (/panel, /panel/user/:opcion y /panel/admin/:opcion). Las rutas antiguas
+  // /my-account/* redirigen para que ningún enlace guardado se rompa.
+  async redirects() {
+    return [
+      { source: "/my-account", destination: "/panel", permanent: false },
+      { source: "/my-account/seguridad", destination: "/panel/user/seguridad", permanent: false },
+      { source: "/my-account/historial", destination: "/panel/user/historial", permanent: false },
+      {
+        source: "/my-account/admin/usuarios",
+        destination: "/panel/admin/usuarios",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

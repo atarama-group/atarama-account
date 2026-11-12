@@ -131,10 +131,10 @@ agent-browser wait --text "Username" --timeout 8000 >/dev/null 2>&1
 agent-browser find label "Username" fill "qa_ses" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$PWD2" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "my-account" --timeout 30000 >/dev/null 2>&1
-agent-browser get url | rg -q my-account && ok "UI: login con la contraseña final" || bad "UI: no entró"
+agent-browser wait --url "panel" --timeout 30000 >/dev/null 2>&1
+agent-browser get url | rg -q panel && ok "UI: login con la contraseña final" || bad "UI: no entró"
 
-agent-browser open "$BASE/my-account/seguridad" >/dev/null 2>&1
+agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Sesiones activas" --timeout 30000 >/dev/null 2>&1
 agent-browser get count "[title='Próximamente']" | rg -q '^2$' \
   && ok "UI: menú sin 'Sesiones' (solo 2 pendientes)" || bad "UI: el menú aún lista Sesiones"

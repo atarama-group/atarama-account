@@ -92,7 +92,7 @@ export function ActivityModal({ open, onOpenChange }: ActivityModalProps) {
 
   const goFullHistory = () => {
     onOpenChange(false);
-    router.push('/my-account/historial');
+    router.push('/panel/user/historial');
   };
 
   return (

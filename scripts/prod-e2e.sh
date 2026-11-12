@@ -56,12 +56,12 @@ else
 fi
 agent-browser screenshot qa-shots/prod-01-landing.png >/dev/null 2>&1
 
-echo "== 6. Login completo hasta /my-account =="
+echo "== 6. Login completo hasta /panel =="
 agent-browser find role button click --name "Entrar" >/dev/null 2>&1
 agent-browser find label "Username" fill "$QA_USER" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-if agent-browser wait --url "my-account" --timeout 15000 >/dev/null 2>&1; then
+if agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1; then
   ok "login OK → $(agent-browser get url)"
 else
   bad "no llegó al panel: $(agent-browser get url 2>/dev/null)"

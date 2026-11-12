@@ -25,17 +25,18 @@ interface AccountShellProps {
   children: React.ReactNode;
 }
 
-// Pestañas activas: rutas reales del panel.
+// Pestañas activas: rutas reales del panel. El grupo de usuario vive bajo
+// /panel/user/:opcion y la principal es /panel.
 const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: '/my-account', label: 'Resumen', icon: LayoutDashboard },
-  { href: '/my-account/seguridad', label: 'Seguridad', icon: ShieldCheck },
-  { href: '/my-account/historial', label: 'Historial', icon: History },
+  { href: '/panel', label: 'Resumen', icon: LayoutDashboard },
+  { href: '/panel/user/seguridad', label: 'Seguridad', icon: ShieldCheck },
+  { href: '/panel/user/historial', label: 'Historial', icon: History },
 ];
 
 // Sección Admin, separada en la barra lateral: solo la ve el staff (los que
 // no son cuentas "user"). Las páginas validan el rol de nuevo en el servidor.
 const NAV_ADMIN: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: '/my-account/admin/usuarios', label: 'Usuarios', icon: Users },
+  { href: '/panel/admin/usuarios', label: 'Usuarios', icon: Users },
 ];
 
 // Pestañas propuestas, aún sin implementar.
@@ -104,7 +105,7 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
     <div className="flex min-h-screen flex-col">
       <header className="border-b bg-background/95 backdrop-blur">
         <div className="flex h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/my-account" className="flex items-center gap-2">
+          <Link href="/panel" className="flex items-center gap-2">
             <ShieldCheck className="size-6 text-emerald-600" aria-hidden />
             <span className="text-lg font-bold tracking-tight">
               Atarama <span className="text-muted-foreground font-medium">Account</span>

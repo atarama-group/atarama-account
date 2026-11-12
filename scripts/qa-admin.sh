@@ -88,10 +88,10 @@ agent-browser find role button click --name "Entrar" >/dev/null 2>&1
 agent-browser find label "Username" fill "$ADMIN" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "my-account" --timeout 15000 >/dev/null 2>&1 && ok "login del admin en el navegador" || bad "no entró: $(agent-browser get url)"
-N=$(agent-browser get count 'a[href="/my-account/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
+agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del admin en el navegador" || bad "no entró: $(agent-browser get url)"
+N=$(agent-browser get count 'a[href="/panel/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "1" ] && ok "la barra lateral muestra Admin → Usuarios" || bad "enlaces Admin en la barra: $N"
-agent-browser open "$BASE/my-account/admin/usuarios" >/dev/null 2>&1
+agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1
 agent-browser wait --text "Última conexión" --timeout 10000 >/dev/null 2>&1 && ok "la tabla de usuarios carga" || bad "la tabla no carga"
 sleep 1
 N=$(agent-browser get count 'tbody tr' 2>/dev/null | tr -dc '0-9')
@@ -114,16 +114,16 @@ agent-browser find role button click --name "Entrar" >/dev/null 2>&1
 agent-browser find label "Username" fill "$PEON" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "my-account" --timeout 15000 >/dev/null 2>&1 && ok "login del peón" || bad "el peón no entró"
-N=$(agent-browser get count 'a[href="/my-account/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
+agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del peón" || bad "el peón no entró"
+N=$(agent-browser get count 'a[href="/panel/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "0" ] && ok "el peón NO ve la sección Admin" || bad "el peón ve $N enlaces Admin"
-agent-browser open "$BASE/my-account/admin/usuarios" >/dev/null 2>&1
+agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1
 sleep 2
 URL=$(agent-browser get url)
 echo "$URL" | grep -q 'admin' && bad "el peón entró por URL: $URL" || ok "por URL lo devuelve al panel ($URL)"
 
 echo "== 8. Navegador: cerrar la sesión propia desde el modal de sesiones =="
-agent-browser open "$BASE/my-account/seguridad" >/dev/null 2>&1
+agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Verificación en dos pasos" --timeout 10000 >/dev/null 2>&1
 agent-browser find role button click --name "Sesiones activas" >/dev/null 2>&1
 agent-browser wait --text "Dónde está tu cuenta abierta ahora mismo" --timeout 10000 >/dev/null 2>&1 && ok "el modal de sesiones abre" || bad "el modal no abrió"
@@ -134,7 +134,7 @@ agent-browser screenshot qa-shots/adm-03-sesiones.png >/dev/null 2>&1
 agent-browser find role button click --name "Cerrar y salir" >/dev/null 2>&1
 sleep 3
 URL=$(agent-browser get url)
-echo "$URL" | grep -q 'my-account' && bad "no nos llevó a la portada: $URL" || ok "cerrarse a sí mismo devuelve a la portada"
+echo "$URL" | grep -q 'panel' && bad "no nos llevó a la portada: $URL" || ok "cerrarse a sí mismo devuelve a la portada"
 
 echo "== RESULTADO: $([ $FAILED = 0 ] && echo TODO-BIEN || echo HAY-FALLOS) =="
 exit $FAILED

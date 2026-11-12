@@ -26,8 +26,8 @@ export function HomeClient() {
 
   const handleAuthed = (name: string) => {
     void refresh();
-    // Un usuario autenticado nunca se queda en "/": a su cuenta.
-    router.replace('/my-account');
+    // Un usuario autenticado nunca se queda en "/": a su panel.
+    router.replace('/panel');
   };
 
   const handleLogout = async () => {
