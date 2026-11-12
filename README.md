@@ -127,51 +127,39 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
 ### Inicio de sesión federado (OIDC) — las apps autentican con Atarama Account
 
 Las apps del grupo delegan el login en Atarama Account (flujo
-`authorization_code`, OIDC estándar). Configuración con UNA URL:
+`authorization_code`, OIDC estándar). Configuración con UNA URL
+(`/.well-known/openid-configuration`): `GET /api/oidc/authorize` → pantalla de
+consentimiento (`/autorizar`: «La app X recibirá tu id, nombre, imagen y
+rol») → código de **5 minutos y un solo uso** → `POST /api/oidc/token` →
+`{access_token (1 h), id_token (RS256, 10 min), scope}` → `GET
+/api/oidc/userinfo` con el Bearer devuelve `sub` (id estable), `name`,
+`picture` (URL firmada con HMAC expirable de 10 min) y `role`. La firma de los
+id_tokens se verifica contra `/api/oidc/jwks` — sin secretos compartidos.
+Garantías: `redirect_uri` EXACTO contra las URIs registradas (https; http solo
+en localhost), código consumido de forma atómica tras validar
+cliente/redirect/expiración/PKCE S256, cuenta suspendida no autoriza, y
+revocar la app mata cliente + clave email + access tokens al instante. Cada
+autorización queda en el historial del usuario (`oidc_login`).
 
-```
-GET /.well-known/openid-configuration
-→ issuer, authorization_endpoint, token_endpoint, userinfo_endpoint,
-  jwks_uri, RS256, scopes openid profile, PKCE S256
-```
-
-Flujo: `GET /api/oidc/authorize?response_type=code&client_id=…&redirect_uri=…&state=…&nonce=…`
-→ pantalla de consentimiento (`/autorizar`: «La app X recibirá tu id, nombre,
-imagen y rol») → código de **5 minutos y un solo uso** → `POST /api/oidc/token`
-(`application/x-www-form-urlencoded`, Basic o `client_secret_post`, PKCE S256
-opcional) → `{access_token (1 h), id_token (RS256, 10 min), scope}`.
-`GET /api/oidc/userinfo` con el Bearer devuelve `sub` (id), `name`, `picture`
-(URL firmada con HMAC expirable de 10 min: `/api/oidc/photo/<id>?exp&sig`) y
-`role`. La firma de los id_tokens se verifica contra `/api/oidc/jwks` — sin
-secretos compartidos. Garantías: `redirect_uri` EXACTO contra las URIs
-registradas (https; http solo en localhost), código consumido de forma
-atómica tras validar cliente/redirect/expiración/PKCE, cuenta suspendida no
-autoriza, y revocar la app mata cliente + clave email + access tokens al
-instante. La cookie de sesión del panel es `SameSite=Lax` (necesaria para el
-SSO cross-site; los POSTs cross-site siguen bloqueados). Cada autorización
-queda en el historial del usuario (`oidc_login`).
+**→ Guía completa de integración para las apps: [`docs/oidc-para-apps.md`](docs/oidc-para-apps.md)**
+(incluye ejemplos listos para pegar: PKCE, canje del código, verificación del
+id_token con jose, userinfo y foto).
 
 ### Endpoint para las apps hermanas — `POST /api/email/send`
 
-```
-Authorization: Bearer atma_…        (clave entregada al registrar la app)
-Content-Type: application/json
+El correo de TODO el grupo sale desde Atarama Account: las demás apps no
+configuran proveedor ni guardan API keys de terceros. Envían con SU clave
+(`atma_…`, entregada al registrar la app) y Account envía con el proveedor
+activo de Admin · Email. Límites por clave: 20 envíos/min y 300/hora (más
+120/min por IP como paraguas); cuerpo ≤ 128 KB; ≤ 25 destinatarios; el
+REMITENTE siempre es el de la configuración (no se acepta `from`). Cada envío
+real queda en la actividad como evento de sistema `email_send`, sujeto a la
+retención de 7 días. Códigos: `200` enviado · `400` datos inválidos · `401`
+clave inválida/revocada (mismo mensaje) · `413` cuerpo grande · `429` con
+`Retry-After` · `503` sin proveedor · `502` el proveedor rechazó.
 
-{ "to": "user@app.com" | ["a@x.com", "b@x.com"],   // máx. 25
-  "subject": "Hola",                                // ≤ 200 chars
-  "text": "…",  "html": "…",                        // al menos uno
-  "replyTo": "opcional@app.com" }
-```
-
-Respuesta: `200 {ok:true, provider, id}` · `400` datos inválidos · `401`
-clave inválida/revocada (mismo mensaje) · `413` cuerpo > 128 KB · `429`
-límite superado (con `Retry-After`) · `503` sin proveedor activo · `502`
-el proveedor rechazó el envío. El REMITENTE siempre es el de la
-configuración: no se acepta `from` (nadie suplanta al grupo). Límites por
-clave: 20 envíos/min y 300/hora (más 120/min por IP como paraguas).
-Cada envío real queda en la actividad como evento de sistema `email_send`
-(sin cuenta detrás, con la clave que lo pidió), sujeto a la retención de
-7 días.
+**→ Guía completa de integración para las apps: [`docs/email-para-apps.md`](docs/email-para-apps.md)**
+(incluye tabla de errores, límites y ejemplos curl/fetch con reintento).
 
 Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
 (`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus
@@ -234,6 +222,9 @@ El código NO cambia entre entornos: solo las 2 variables de entorno deciden dó
 ## Estructura
 
 ```
+docs/
+├── oidc-para-apps.md         # guía de login federado para las apps hermanas
+└── email-para-apps.md        # guía del envío centralizado para las apps hermanas
 src/
 ├── app/
 │   ├── page.tsx              # landing + modal (única página)
