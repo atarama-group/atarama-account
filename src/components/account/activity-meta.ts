@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShieldOff,
   Trash2,
+  UserRoundCog,
   UserRoundPlus,
   type LucideIcon,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ export const EVENT_META: Record<string, { label: string; icon: LucideIcon; dange
   logout: { label: 'Cierre de sesión', icon: LogOut },
   password_changed: { label: 'Contraseña cambiada', icon: KeyRound },
   session_revoked: { label: 'Sesión cerrada', icon: MonitorX },
+  profile_updated: { label: 'Datos de la cuenta actualizados', icon: UserRoundCog },
   '2fa_enabled': { label: 'Verificación en dos pasos activada', icon: ShieldCheck },
   '2fa_disabled': { label: 'Verificación en dos pasos desactivada', icon: ShieldOff, danger: true },
   '2fa_recovery_regenerated': { label: 'Códigos de recuperación regenerados', icon: RefreshCw },

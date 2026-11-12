@@ -92,6 +92,30 @@ export const changePasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
+// Correo de una cuenta: normalizado (trim + minúsculas). El índice único de la
+// BD impide que dos cuentas lo compartan; el servidor comprueba también arriba
+// para dar un error claro por campo.
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254, 'Máximo 254 caracteres')
+  .email('Escribe un correo válido');
+
+// Edición de una cuenta desde Admin · Usuarios (PATCH): todo opcional, se
+// envía solo lo que cambia. El correo '' significa "quitar el correo".
+// La regla "no contener el username" se aplica en la ruta contra el username
+// real de la cuenta objetivo.
+export const adminEditSchema = z
+  .object({
+    username: usernameSchema.optional(),
+    email: z.union([emailSchema, z.literal('')]).optional(),
+    password: passwordSchema.optional(),
+  })
+  .refine((v) => v.username !== undefined || v.email !== undefined || v.password !== undefined, {
+    message: 'Nada que cambiar.',
+  });
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

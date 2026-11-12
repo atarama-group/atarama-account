@@ -1,11 +1,13 @@
 // Atarama Account — Admin · Usuarios: tabla profesional con todas las cuentas,
-// la más nueva primero (createdAt desc) y paginación de 20 en 20. El rol, el
-// estado del 2FA, las sesiones vivas y la última conexión vienen del API.
+// la más nueva primero (createdAt desc) y paginación de 20 en 20. La tabla
+// muestra lo esencial: usuario, última conexión y creación. Todo lo demás
+// (username, correo, contraseña y sesiones) se edita en el modal que abre el
+// botón "Editar" de cada fila; solo aparece si canEdit (owner/admin: un admin
+// jamás edita a un owner, y el soporte ve la tabla sin botones).
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ChevronLeft, ChevronRight, Pencil, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -16,16 +18,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { RoleBadge } from '@/components/account/role-badge';
+import { EditUserModal } from './edit-user-modal';
 
-interface AdminUser {
+export interface AdminUser {
   id: string;
   username: string;
   role: string;
-  twoFactorEnabled: boolean;
+  email: string | null;
+  lastLoginAt: string | null;
   createdAt: string;
-  sessions: number;
-  lastSeenAt: string | null;
+  canEdit: boolean;
 }
 
 interface UsersPayload {
@@ -56,6 +58,7 @@ export function AdminUsersView() {
   const [data, setData] = useState<UsersPayload | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState(false);
+  const [editing, setEditing] = useState<AdminUser | null>(null);
 
   const load = useCallback(async (target: number) => {
     setError(false);
@@ -89,7 +92,8 @@ export function AdminUsersView() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Usuarios</h1>
         <p className="text-sm text-muted-foreground">
-          Todas las cuentas de Atarama, la más nueva primero, de 20 en 20.
+          Todas las cuentas de Atarama, la más nueva primero, de 20 en 20. Pulsa Editar para
+          cambiar usuario, correo, contraseña o sesiones.
         </p>
       </div>
 
@@ -98,11 +102,11 @@ export function AdminUsersView() {
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50">
               <TableHead>Usuario</TableHead>
-              <TableHead>Rol</TableHead>
-              <TableHead>2FA</TableHead>
-              <TableHead className="text-right">Sesiones</TableHead>
               <TableHead>Última conexión</TableHead>
-              <TableHead>Creada el</TableHead>
+              <TableHead>Creación</TableHead>
+              <TableHead className="text-right">
+                <span className="sr-only">Acciones</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -110,7 +114,7 @@ export function AdminUsersView() {
               !error &&
               [0, 1, 2, 3, 4].map((i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={6}>
+                  <TableCell colSpan={4}>
                     <Skeleton className="h-8 w-full" />
                   </TableCell>
                 </TableRow>
@@ -118,7 +122,7 @@ export function AdminUsersView() {
 
             {error && users === null && (
               <TableRow>
-                <TableCell colSpan={6}>
+                <TableCell colSpan={4}>
                   <div className="flex items-center justify-between p-4 text-sm text-muted-foreground">
                     No se pudo cargar el listado.
                     <Button variant="outline" size="sm" onClick={() => void load(page)}>
@@ -133,7 +137,7 @@ export function AdminUsersView() {
             {users !== null && users.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={6}
+                  colSpan={4}
                   className="p-6 text-center text-sm text-muted-foreground"
                 >
                   Todavía no hay cuentas registradas.
@@ -144,21 +148,18 @@ export function AdminUsersView() {
             {users?.map((user) => (
               <TableRow key={user.id}>
                 <TableCell className="font-medium">{user.username}</TableCell>
-                <TableCell>
-                  <RoleBadge role={user.role} />
-                </TableCell>
-                <TableCell>
-                  {user.twoFactorEnabled ? (
-                    <Badge className="bg-emerald-600">Activada</Badge>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{user.sessions}</TableCell>
                 <TableCell className="text-muted-foreground">
-                  {user.lastSeenAt ? fecha(user.lastSeenAt) : '—'}
+                  {user.lastLoginAt ? fecha(user.lastLoginAt) : '—'}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{dia(user.createdAt)}</TableCell>
+                <TableCell className="text-right">
+                  {user.canEdit && (
+                    <Button variant="outline" size="sm" onClick={() => setEditing(user)}>
+                      <Pencil className="size-4" aria-hidden />
+                      Editar
+                    </Button>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -191,6 +192,15 @@ export function AdminUsersView() {
           </div>
         </div>
       </div>
+
+      <EditUserModal
+        user={editing}
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        onSaved={() => void load(page)}
+      />
     </div>
   );
 }

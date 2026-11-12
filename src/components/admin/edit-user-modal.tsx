@@ -1,0 +1,271 @@
+// Atarama Account — modal "Editar usuario" (Admin · Usuarios): cambia el
+// username, el correo y (opcionalmente) la contraseña de una cuenta. Las
+// comprobaciones de unicidad las hace el SERVIDOR (consulta + índice único);
+// aquí solo se validan las reglas de forma compartidas. La contraseña es
+// opcional: la casilla apagada = no se toca.
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Loader2, Save, UserRoundCog } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { GeneratedPassword } from '@/components/auth/generated-password';
+import { ManualPassword } from '@/components/auth/manual-password';
+import { RoleBadge } from '@/components/account/role-badge';
+import { failedRules } from '@/lib/auth/password-strength';
+import { useToast } from '@/hooks/use-toast';
+import type { AdminUser } from './users-view';
+
+interface EditUserModalProps {
+  /** Cuenta en edición; null = modal cerrado. */
+  user: AdminUser | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Recarga la tabla tras guardar. */
+  onSaved: () => void;
+}
+
+type PasswordMode = 'auto' | 'manual';
+
+const MODE_ACTIVE = 'bg-background text-foreground shadow-sm';
+const MODE_IDLE = 'text-muted-foreground hover:text-foreground';
+
+export function EditUserModal({ user, open, onOpenChange, onSaved }: EditUserModalProps) {
+  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
+  const [changePassword, setChangePassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<PasswordMode>('manual');
+  const [submitting, setSubmitting] = useState(false);
+  const [fieldError, setFieldError] = useState<{
+    username?: string;
+    email?: string;
+    password?: string;
+  } | null>(null);
+  const { toast } = useToast();
+
+  // Al abrir, precarga los datos actuales; al cerrar, se olvida todo
+  // (igual que el modal de contraseña: nada queda en pantalla).
+  useEffect(() => {
+    if (open && user) {
+      setUsername(user.username);
+      setEmail(user.email ?? '');
+      setChangePassword(false);
+      setPassword('');
+      setMode('manual');
+      setFieldError(null);
+    }
+  }, [open, user]);
+
+  // Reglas de forma en vivo (las únicas en cliente: unicidad = servidor).
+  const usernameValid = /^[a-z0-9._-]{3,32}$/.test(username);
+  const emailTrim = email.trim();
+  const emailValid = emailTrim === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim);
+  const pwdFailed = password.length > 0 ? failedRules(password, username) : [];
+  const dirty =
+    user !== null &&
+    (username !== user.username ||
+      emailTrim !== (user.email ?? '') ||
+      (changePassword && password.length > 0));
+  const passwordReady = !changePassword || (password.length > 0 && pwdFailed.length === 0);
+  const canSubmit = dirty && usernameValid && emailValid && passwordReady && !submitting;
+
+  const switchMode = (nextMode: PasswordMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setPassword(''); // cada modo empieza limpio
+  };
+
+  const togglePassword = (checked: boolean) => {
+    setChangePassword(checked);
+    setPassword('');
+    setMode('manual');
+  };
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user) return;
+    setSubmitting(true);
+    setFieldError(null);
+    try {
+      // Solo lo que cambia de verdad: el servidor repite las comprobaciones.
+      const payload: Record<string, string> = {};
+      if (username !== user.username) payload.username = username;
+      if (emailTrim !== (user.email ?? '')) payload.email = emailTrim;
+      if (changePassword && password.length > 0) payload.password = password;
+
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const result = await res.json();
+
+      if (!res.ok) {
+        if (result.field === 'username') setFieldError({ username: result.error });
+        else if (result.field === 'email') setFieldError({ email: result.error });
+        else if (result.field === 'password') setFieldError({ password: result.error });
+        toast({
+          title: 'No se pudo guardar',
+          description: result.error,
+          variant: 'destructive',
+        });
+        return;
+      }
+
+      onOpenChange(false);
+      onSaved();
+      const closed = typeof result.closedSessions === 'number' ? result.closedSessions : 0;
+      toast({
+        title: 'Usuario actualizado',
+        description:
+          closed > 0
+            ? `Guardado. Se cerraron ${closed} ${closed === 1 ? 'sesión' : 'sesiones'} de la cuenta.`
+            : 'Los cambios ya están en la tabla.',
+      });
+    } catch {
+      toast({
+        title: 'Error de conexión',
+        description: 'Inténtalo de nuevo.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2.5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-100">
+              <UserRoundCog className="size-4.5 text-indigo-700" aria-hidden />
+            </span>
+            Editar usuario
+          </DialogTitle>
+          <DialogDescription className="flex flex-wrap items-center gap-1.5">
+            Cambios sobre la cuenta
+            {user && <strong className="text-foreground">{user.username}</strong>}
+            {user && <RoleBadge role={user.role} />}
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={submit} className="space-y-5">
+          {/* Username */}
+          <div className="space-y-2">
+            <Label htmlFor="edit-username">Usuario</Label>
+            <Input
+              id="edit-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value.toLowerCase())}
+              maxLength={32}
+              autoComplete="off"
+              required
+            />
+            <p className="text-xs text-muted-foreground">
+              3-32 caracteres: letras, números, punto, guion y guion bajo. Sin espacios.
+            </p>
+            {fieldError?.username && (
+              <p className="text-xs font-medium text-destructive">{fieldError.username}</p>
+            )}
+          </div>
+
+          {/* Correo (opcional; vacío = la cuenta se queda sin correo) */}
+          <div className="space-y-2">
+            <Label htmlFor="edit-email">Correo (opcional)</Label>
+            <Input
+              id="edit-email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              type="email"
+              maxLength={254}
+              placeholder="cuenta@ejemplo.com"
+              autoComplete="off"
+            />
+            <p className="text-xs text-muted-foreground">
+              No puede repetirse en otra cuenta. Déjalo vacío para quitarlo.
+            </p>
+            {fieldError?.email && (
+              <p className="text-xs font-medium text-destructive">{fieldError.email}</p>
+            )}
+          </div>
+
+          {/* Contraseña nueva: opcional, con casilla explícita */}
+          <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={changePassword}
+                onChange={(e) => togglePassword(e.target.checked)}
+                className="size-4 accent-indigo-600"
+              />
+              Cambiar también la contraseña
+            </label>
+
+            {changePassword && (
+              <div className="space-y-3">
+                <div
+                  className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+                  role="tablist"
+                  aria-label="Modo de la nueva contraseña"
+                >
+                  <button
+                    type="button"
+                    onClick={() => switchMode('manual')}
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                      mode === 'manual' ? MODE_ACTIVE : MODE_IDLE
+                    }`}
+                  >
+                    La escribo yo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('auto')}
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                      mode === 'auto' ? MODE_ACTIVE : MODE_IDLE
+                    }`}
+                  >
+                    La genera Atarama
+                  </button>
+                </div>
+
+                {mode === 'manual' ? (
+                  <ManualPassword
+                    value={password}
+                    onChange={setPassword}
+                    username={username}
+                    id="edit-new-password"
+                    label="Contraseña nueva"
+                  />
+                ) : (
+                  <GeneratedPassword onChange={setPassword} />
+                )}
+                {fieldError?.password && (
+                  <p className="text-xs font-medium text-destructive">{fieldError.password}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <Button type="submit" className="w-full" disabled={!canSubmit}>
+            {submitting ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Save className="size-4" aria-hidden />
+            )}
+            {submitting ? 'Guardando…' : 'Guardar cambios'}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

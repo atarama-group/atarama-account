@@ -14,6 +14,7 @@ export type ActivityType =
   | 'logout'
   | 'password_changed'
   | 'session_revoked'
+  | 'profile_updated'
   // Verificación en dos pasos (2FA)
   | '2fa_enabled'
   | '2fa_disabled'
