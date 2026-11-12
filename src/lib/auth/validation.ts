@@ -116,6 +116,25 @@ export const adminEditSchema = z
     message: 'Nada que cambiar.',
   });
 
+// Cargo visible del perfil ("Soporte técnico", "Gerencia"...). Se recorta al
+// guardar; '' = quitarlo.
+export const cargoSchema = z
+  .string()
+  .trim()
+  .min(1, 'Escribe tu cargo')
+  .max(80, 'Máximo 80 caracteres');
+
+// Edición de los datos visibles por su DUEÑO (PATCH /api/profile): correo y
+// cargo. El '' en cualquiera significa "quitarlo" (igual que en adminEdit).
+export const profileUpdateSchema = z
+  .object({
+    email: z.union([emailSchema, z.literal('')]).optional(),
+    cargo: z.union([cargoSchema, z.literal('')]).optional(),
+  })
+  .refine((v) => v.email !== undefined || v.cargo !== undefined, {
+    message: 'Nada que cambiar.',
+  });
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
