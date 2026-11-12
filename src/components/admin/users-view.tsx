@@ -19,6 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { EditUserModal } from './edit-user-modal';
+import { UserSessionsModal } from './user-sessions-modal';
 
 export interface AdminUser {
   id: string;
@@ -59,6 +60,7 @@ export function AdminUsersView() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState(false);
   const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [sessionsFor, setSessionsFor] = useState<AdminUser | null>(null);
 
   const load = useCallback(async (target: number) => {
     setError(false);
@@ -200,6 +202,14 @@ export function AdminUsersView() {
           if (!open) setEditing(null);
         }}
         onSaved={() => void load(page)}
+        onOpenSessions={(user) => setSessionsFor(user)}
+      />
+      <UserSessionsModal
+        user={sessionsFor}
+        open={sessionsFor !== null}
+        onOpenChange={(open) => {
+          if (!open) setSessionsFor(null);
+        }}
       />
     </div>
   );

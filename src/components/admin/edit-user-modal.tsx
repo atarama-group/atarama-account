@@ -6,7 +6,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, Save, UserRoundCog } from 'lucide-react';
+import { ChevronRight, Loader2, MonitorSmartphone, Save, UserRoundCog } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +31,8 @@ interface EditUserModalProps {
   onOpenChange: (open: boolean) => void;
   /** Recarga la tabla tras guardar. */
   onSaved: () => void;
+  /** Abre el modal de sesiones de esta cuenta (se pasa solo si el actor puede). */
+  onOpenSessions?: (user: AdminUser) => void;
 }
 
 type PasswordMode = 'auto' | 'manual';
@@ -38,7 +40,13 @@ type PasswordMode = 'auto' | 'manual';
 const MODE_ACTIVE = 'bg-background text-foreground shadow-sm';
 const MODE_IDLE = 'text-muted-foreground hover:text-foreground';
 
-export function EditUserModal({ user, open, onOpenChange, onSaved }: EditUserModalProps) {
+export function EditUserModal({
+  user,
+  open,
+  onOpenChange,
+  onSaved,
+  onOpenSessions,
+}: EditUserModalProps) {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [changePassword, setChangePassword] = useState(false);
@@ -265,6 +273,31 @@ export function EditUserModal({ user, open, onOpenChange, onSaved }: EditUserMod
             {submitting ? 'Guardando…' : 'Guardar cambios'}
           </Button>
         </form>
+
+        {/* Sesiones de la cuenta objetivo: modal apilado, sin salir de aquí */}
+        {onOpenSessions && (
+          <div className="border-t pt-4">
+            <button
+              type="button"
+              onClick={() => user && onOpenSessions(user)}
+              className="group flex w-full items-center gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent/40"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sky-100">
+                <MonitorSmartphone className="size-4.5 text-sky-700" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Sesiones activas</span>
+                <span className="block text-xs text-muted-foreground">
+                  Ver los dispositivos de esta cuenta y cerrarlos
+                </span>
+              </span>
+              <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                aria-hidden
+              />
+            </button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
