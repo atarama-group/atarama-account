@@ -39,6 +39,16 @@ model User {
   // (registro, login sin 2FA o segundo paso de la 2FA). La tabla de
   // Admin · Usuarios la muestra como "última conexión".
   lastLoginAt  DateTime?
+  // Cargo visible del perfil: lo que la persona hace en Atarama ("Soporte
+  // técnico", "Gerencia"...). Se guarda recortado; null = sin cargo.
+  cargo        String?  @db.VarChar(80)
+  // Foto de perfil guardada EN la base (columna bytea, sin discos ni servicios
+  // externos): los bytes, el MIME REAL detectado por sniffing al subir (nunca
+  // confiamos en el mime que declara el cliente) y cuándo cambió (invalida la
+  // caché del <img> con ?v=).
+  photo           Bytes?
+  photoType       String?   @db.VarChar(32)
+  photoUpdatedAt  DateTime?
   createdAt    DateTime @default(now())
 }
 

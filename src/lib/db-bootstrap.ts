@@ -63,6 +63,12 @@ const DDL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "User_email_key"
     ON "public"."User"("email")`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "lastLoginAt" TIMESTAMP(3)`,
+  // Perfil: cargo visible y foto guardada en bytea (bytes + MIME real por
+  // sniffing + marca de tiempo para invalidar la caché del <img>).
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "cargo" VARCHAR(80)`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photo" BYTEA`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photoType" VARCHAR(32)`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photoUpdatedAt" TIMESTAMP(3)`,
   `CREATE TABLE IF NOT EXISTS "public"."RecoveryCode" (
     "id"        TEXT NOT NULL,
     "userId"    TEXT NOT NULL,
