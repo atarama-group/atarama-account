@@ -1,9 +1,13 @@
-// Atarama Account — Admin · Email: tres tarjetas al estilo de Seguridad
-// (icono + nombre + descripción y la flecha al borde; el click abre el modal
-// de variables de cada proveedor). Resend, Brevo y SMTP genérico, en ese
-// orden. Cada tile muestra el estado del proveedor como badge (Activo /
-// Configurado / Sin configurar) y, si hay configuración, el resumen
-// enmascarado que devuelve el servidor — los secretos jamás llegan aquí.
+// Atarama Account — Admin · Email: el correo de TODO el grupo sale desde aquí.
+// Tres bloques:
+//   1. Proveedores: tarjetas al estilo de Seguridad (Resend, Brevo, SMTP) —
+//      el click abre el modal de variables de cada uno; badge de estado
+//      (Activo / Configurado / Sin configurar) y resumen enmascarado. Los
+//      secretos jamás llegan a esta pantalla.
+//   2. Aplicaciones del grupo: claves de API con las que las apps hermanas
+//      llaman a POST /api/email/send (EmailKeysCard).
+//   3. Envío manual: botón + modal para mandar un mensaje de prueba real
+//      (EmailSendModal).
 // Solo owner/admin llegan: la barra lateral oculta la pestaña al soporte y
 // la página y la API lo vuelven a comprobar.
 'use client';
@@ -16,6 +20,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EMAIL_PROVIDERS, type EmailProviderSpec } from '@/lib/email/providers';
 import { EmailConfigModal } from './email-config-modal';
+import { EmailKeysCard } from './email-keys';
+import { EmailSendModal } from './email-send-modal';
 
 export interface EmailProviderStatus {
   id: string;
@@ -49,6 +55,7 @@ export function AdminEmailView() {
   const [status, setStatus] = useState<EmailProviderStatus[] | null>(null);
   const [error, setError] = useState(false);
   const [openFor, setOpenFor] = useState<EmailProviderSpec | null>(null);
+  const [sendOpen, setSendOpen] = useState(false);
 
   const load = useCallback(async () => {
     setError(false);
@@ -78,10 +85,16 @@ export function AdminEmailView() {
             sus variables: las claves quedan cifradas en la base de datos.
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => void load()}>
-          <RefreshCw className="size-4" aria-hidden />
-          Actualizar
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" onClick={() => setSendOpen(true)}>
+            <Send className="size-4" aria-hidden />
+            Enviar mensaje
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void load()}>
+            <RefreshCw className="size-4" aria-hidden />
+            Actualizar
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -126,6 +139,9 @@ export function AdminEmailView() {
           })}
       </div>
 
+      {/* Las apps hermanas envían por aquí: sus claves de API. */}
+      <EmailKeysCard />
+
       <EmailConfigModal
         spec={openFor}
         status={openFor ? st(openFor.id) : null}
@@ -134,6 +150,16 @@ export function AdminEmailView() {
           if (!o) setOpenFor(null);
         }}
         onSaved={load}
+      />
+
+      <EmailSendModal
+        open={sendOpen}
+        onOpenChange={setSendOpen}
+        activeProvider={
+          status?.find((s) => s.active)
+            ? EMAIL_PROVIDERS.find((p) => p.id === status.find((s) => s.active)!.id)?.name ?? null
+            : null
+        }
       />
     </div>
   );

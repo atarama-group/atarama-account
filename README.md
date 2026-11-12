@@ -97,17 +97,46 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
   (username, correo, contraseña, rol, suspensión y sesiones; owner/admin — un
   admin jamás edita a un owner, no asigna admin u owner ni suspende a otro
   admin; las cuentas owner nunca se suspenden).
-- **Admin · Email** (`/panel/admin/email`): owner/admin; configuración del
-  servicio de envío de correo — Resend, Brevo o SMTP genérico. Cada proveedor
-  guarda sus variables en una fila cifrada (`EmailConfig.dataEnc`, AES-256-GCM
-  derivado de `AUTH_SECRET`, prefijo `v1:`); la API jamás devuelve el secreto,
-  solo un resumen enmascarado (`re_…••••1234`) y las variables no secretas.
-  Guardar con la API key vacía conserva la guardada (fusión); al guardar una
-  key nueva se reactiva nada — la activación es explícita y EXCLUSIVA: activar
-  un servicio apaga los demás (`POST {provider}`), enviar correo es siempre
-  `lib/email/send.ts` → único punto que consulta al proveedor activo.
-  Borrar (`DELETE {provider}`) elimina la fila y desactiva el envío.
-  Cada cambio queda en el historial (`email_config`).
+- **Admin · Email** (`/panel/admin/email`): owner/admin; el correo de TODO el
+  grupo sale desde aquí — Atarama Account es el mailer central y las demás
+  apps NO configuran el suyo. Tres bloques:
+  - **Proveedores** (Resend, Brevo o SMTP genérico): cada uno guarda sus
+    variables en una fila cifrada (`EmailConfig.dataEnc`, AES-256-GCM derivado
+    de `AUTH_SECRET`, prefijo `v1:`); la API jamás devuelve el secreto, solo un
+    resumen enmascarado (`re_…••••1234`) y las variables no secretas. Guardar
+    con la API key vacía conserva la guardada (fusión); la activación es
+    explícita y EXCLUSIVA: activar un servicio apaga los demás.
+    Borrar (`DELETE {provider}`) elimina la fila y desactiva el envío.
+  - **Aplicaciones del grupo**: claves de API por app (`EmailAppKey`) con las
+    que las apps hermanas llaman al endpoint (ver abajo). La clave cruda
+    (`atma_…`) se muestra UNA vez al crearla; en la BD solo vive su hash
+    SHA-256 y un prefijo. Se revocan al instante y `lastUsedAt` delata las
+    que ya nadie usa. Todo queda en el historial (`email_key`).
+  - **Enviar mensaje**: botón y modal de envío MANUAL (un destinatario) que
+    prueba la configuración de verdad contra el proveedor activo.
+
+### Endpoint para las apps hermanas — `POST /api/email/send`
+
+```
+Authorization: Bearer atma_…        (clave creada en Admin · Email)
+Content-Type: application/json
+
+{ "to": "user@app.com" | ["a@x.com", "b@x.com"],   // máx. 25
+  "subject": "Hola",                                // ≤ 200 chars
+  "text": "…",  "html": "…",                        // al menos uno
+  "replyTo": "opcional@app.com" }
+```
+
+Respuesta: `200 {ok:true, provider, id}` · `400` datos inválidos · `401`
+clave inválida/revocada (mismo mensaje) · `413` cuerpo > 128 KB · `429`
+límite superado (con `Retry-After`) · `503` sin proveedor activo · `502`
+el proveedor rechazó el envío. El REMITENTE siempre es el de la
+configuración: no se acepta `from` (nadie suplanta al grupo). Límites por
+clave: 20 envíos/min y 300/hora (más 120/min por IP como paraguas).
+Cada envío real queda en la actividad como evento de sistema `email_send`
+(sin cuenta detrás, con la clave que lo pidió), sujeto a la retención de
+7 días. OIDC para delegar identidades entre apps: pendiente para más
+adelante — este endpoint es solo de envío, no de autenticación de usuarios.
 
 Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
 (`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus

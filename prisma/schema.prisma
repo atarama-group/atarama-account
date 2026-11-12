@@ -76,10 +76,14 @@ model Session {
 // aquí a través del helper único logActivity() (src/lib/auth/activity.ts):
 // login, login fallido, registro, logout, cambio de contraseña, sesión
 // revocada... Se muestra en Seguridad → Historial de actividad.
+// userId null = evento de SISTEMA sin cuenta detrás (p. ej. el envío de correo
+// que pide otra app del grupo con su clave de API): no aparece en el historial
+// de ninguna cuenta (las consultas filtran por userId) y la retención de 7
+// días lo purga igual que los demás.
 model ActivityLog {
   id        String   @id @default(cuid())
-  userId    String
-  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged
+  userId    String?
+  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send
   detail    String   @default("")
   ip        String   @default("")
   userAgent String   @default("")
@@ -117,4 +121,23 @@ model EmailConfig {
   active    Boolean  @default(false)
   updatedBy String   @default("")
   updatedAt DateTime @updatedAt
+}
+
+// Claves de envío para las DEMÁS apps del grupo: Atarama Account es el mailer
+// central, y cada app hermana llama a POST /api/email/send con su clave en el
+// header Authorization: Bearer. La clave CRUDA se genera aquí y se muestra UNA
+// sola vez al crearla; en la BD solo vive su hash SHA-256 (keyHash) y un
+// prefijo legible (keyPrefix) para saber cuál es cuál — como RecoveryCode, un
+// robo de la BD no entrega claves válidas. Sin FK a User a propósito:
+// el bootstrap idempotente la crea con DDL plana. La revocación (revokedAt)
+// es la forma de retirar el acceso a una app (rotar = crear otra y revocar).
+model EmailAppKey {
+  id         String    @id @default(cuid())
+  name       String    @unique @db.VarChar(64)
+  keyHash    String    @unique @db.VarChar(64)
+  keyPrefix  String    @db.VarChar(16)
+  createdBy  String    @default("")
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
 }

@@ -10,6 +10,7 @@ import {
   Mail,
   MonitorX,
   RefreshCw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
@@ -43,6 +44,10 @@ export const EVENT_META: Record<string, { label: string; icon: LucideIcon; dange
   activity_purged: { label: 'Historial de actividad borrado', icon: Trash2, danger: true },
   // Staff: configuración del envío de email (Admin · Email)
   email_config: { label: 'Configuración de email', icon: Mail },
+  // Staff: claves de envío para las apps hermanas (Admin · Email)
+  email_key: { label: 'Clave de envío (apps)', icon: KeyRound },
+  // Envío de correo: manual del staff o petición de otra app del grupo
+  email_send: { label: 'Envío de email', icon: Send },
 };
 
 /** Evento desconocido (futuro): se muestra tal cual, sin romper la tabla. */

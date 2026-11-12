@@ -29,10 +29,18 @@ export type ActivityType =
   | 'activity_deleted'
   | 'activity_purged'
   // Staff configura el envío de email (Admin · Email)
-  | 'email_config';
+  | 'email_config'
+  // Claves de envío para las apps hermanas (crear / revocar, Admin · Email)
+  | 'email_key'
+  // Envío de correo: botón manual del staff o petición de otra app del grupo
+  // (en ese caso userId es null: evento de sistema sin cuenta detrás)
+  | 'email_send';
 
 export interface ActivityInput {
-  userId: string;
+  /** Cuenta del actor. undefined = evento de SISTEMA (p. ej. un envío pedido
+   *  por otra app con su clave de API): no aparece en el historial de ninguna
+   *  cuenta (las consultas filtran por userId) y la retención lo purga igual. */
+  userId?: string;
   type: ActivityType;
   /** Texto legible para el historial, p. ej. "Chrome en Windows · 1.2.3.4". */
   detail?: string;

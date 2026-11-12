@@ -1,0 +1,173 @@
+// Atarama Account — envío REAL de correo: el ÚNICO punto que habla con el
+// proveedor activo (Resend → Brevo → SMTP genérico, según cuál esté activo).
+//
+// Lo usan DOS entradas: /api/email/send (las apps hermanas, con su clave de
+// API) y /api/admin/email/send (el botón manual del staff). Quien llama ya
+// habrá autenticado, limitado y validado; aquí solo queda hablar con ese
+// proveedor y devolver el resultado.
+//
+//   · Nunca lanza: devuelve ok/false con un error TRUNCADO y sin secretos (los
+//     cuerpos de error de Resend/Brevo no repiten la API key, y por si acaso
+//     jamás interpolamos las variables de configuración en los mensajes).
+//   · Timeout de 15 s en todo (fetch con AbortSignal, SMTP con sus timeouts):
+//     una app hermana nunca se queda colgada esperando.
+//   · El asunto se limpia de CR/LF (defensa en profundidad contra inyección de
+//     cabeceras; las APIs y nodemailer ya toman los campos por separado).
+//   · El remitente SIEMPRE es el de la configuración: las apps no pueden
+//     suplantarlo (no aceptamos `from`).
+import { db } from '@/lib/db';
+import { openSecret } from '@/lib/auth/secret-box';
+import type { EmailProviderId } from './providers';
+import type { EmailValues } from './config';
+
+export interface SendEmailInput {
+  to: string[];
+  subject: string;
+  text?: string;
+  html?: string;
+  replyTo?: string;
+}
+
+export type SendEmailResult =
+  | { ok: true; provider: EmailProviderId; id: string }
+  | { ok: false; provider: EmailProviderId | ''; error: string };
+
+const TIMEOUT_MS = 15_000;
+
+export const NO_PROVIDER_ERROR = 'El servicio de envío no está configurado todavía.';
+
+/** Proveedor activo con sus variables descifradas (null = nada configurado o
+ *  blob ilegible: AUTH_SECRET rotado). */
+async function activeProvider(): Promise<{
+  id: EmailProviderId;
+  values: EmailValues;
+} | null> {
+  const row = await db.emailConfig.findFirst({ where: { active: true } });
+  if (!row) return null;
+  try {
+    const parsed: unknown = JSON.parse(openSecret(row.dataEnc));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { id: row.provider as EmailProviderId, values: parsed as EmailValues };
+    }
+  } catch {
+    // blob corrupto o AUTH_SECRET rotado: se comporta como sin configurar
+  }
+  return null;
+}
+
+/** Asunto sin saltos de línea y con tope duro. */
+function cleanSubject(s: string): string {
+  return s.replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
+}
+
+type WireResult = { id: string } | { error: string };
+
+async function sendResend(v: EmailValues, input: SendEmailInput): Promise<WireResult> {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${String(v.apiKey)}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: v.fromName ? `${String(v.fromName)} <${String(v.fromEmail)}>` : String(v.fromEmail),
+      to: input.to,
+      subject: input.subject,
+      ...(input.text ? { text: input.text } : {}),
+      ...(input.html ? { html: input.html } : {}),
+      ...(input.replyTo ? { reply_to: input.replyTo } : {}),
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    return { error: `Resend respondió ${res.status}${body ? `: ${body.slice(0, 200)}` : ''}` };
+  }
+  const data = (await res.json().catch(() => ({}))) as { id?: string };
+  return { id: String(data.id ?? '') };
+}
+
+async function sendBrevo(v: EmailValues, input: SendEmailInput): Promise<WireResult> {
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': String(v.apiKey),
+      'Content-Type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: {
+        email: String(v.fromEmail),
+        ...(v.fromName ? { name: String(v.fromName) } : {}),
+      },
+      to: input.to.map((email) => ({ email })),
+      subject: input.subject,
+      ...(input.text ? { textContent: input.text } : {}),
+      ...(input.html ? { htmlContent: input.html } : {}),
+      ...(input.replyTo ? { replyTo: { email: input.replyTo } } : {}),
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    return { error: `Brevo respondió ${res.status}${body ? `: ${body.slice(0, 200)}` : ''}` };
+  }
+  const data = (await res.json().catch(() => ({}))) as { messageId?: string };
+  return { id: String(data.messageId ?? '') };
+}
+
+async function sendSmtp(v: EmailValues, input: SendEmailInput): Promise<WireResult> {
+  // Import dinámico: nodemailer (CJS con requires dinámicos) solo se carga si
+  // de verdad se envía por SMTP — y queda fuera del bundle del resto.
+  const nodemailer = await import('nodemailer');
+  const transport = nodemailer.createTransport({
+    host: String(v.host),
+    port: Number(v.port) || 587,
+    secure: v.secure === true,
+    auth: { user: String(v.username), pass: String(v.password) },
+    connectionTimeout: TIMEOUT_MS,
+    greetingTimeout: TIMEOUT_MS,
+    socketTimeout: TIMEOUT_MS * 2,
+  });
+  const info = await transport.sendMail({
+    from: v.fromName ? `"${String(v.fromName)}" <${String(v.fromEmail)}>` : String(v.fromEmail),
+    to: input.to.join(', '),
+    subject: input.subject,
+    ...(input.text ? { text: input.text } : {}),
+    ...(input.html ? { html: input.html } : {}),
+    ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+  });
+  return { id: String(info.messageId ?? '') };
+}
+
+/** Envía con el proveedor activo. Jamás lanza; el error ya viene truncado y
+ *  sin secretos para poder devolverse tal cual a quien pidió el envío. */
+export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  const active = await activeProvider();
+  if (!active) return { ok: false, provider: '', error: NO_PROVIDER_ERROR };
+
+  const subject = cleanSubject(input.subject);
+  if (!subject) return { ok: false, provider: active.id, error: 'El asunto quedó vacío.' };
+  if (input.to.length === 0) {
+    return { ok: false, provider: active.id, error: 'Falta el destinatario.' };
+  }
+
+  const payload = { ...input, subject };
+  try {
+    const wire =
+      active.id === 'resend'
+        ? await sendResend(active.values, payload)
+        : active.id === 'brevo'
+          ? await sendBrevo(active.values, payload)
+          : await sendSmtp(active.values, payload);
+    if ('error' in wire) return { ok: false, provider: active.id, error: wire.error };
+    return { ok: true, provider: active.id, id: wire.id };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      provider: active.id,
+      error: `Fallo de red o del proveedor: ${msg.slice(0, 200)}`,
+    };
+  }
+}

@@ -16,6 +16,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Nodemailer (SMTP genérico en lib/email/send.ts) es CJS con requires
+  // dinámicos: dejarlo fuera del bundle evita que el empaquetado lo rompa.
+  serverExternalPackages: ["nodemailer"],
   // Garantiza que el motor de Prisma (binario nativo) acompañe a las funciones
   // serverless al empaquetar (Vercel / standalone). Sin esto, en frío podría
   // faltar `libquery_engine-*.so.node` aunque el build compile.

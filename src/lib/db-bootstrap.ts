@@ -10,9 +10,11 @@
 //   - una sola vez por proceso (memoizado) y con reintento si falló antes;
 //   - tolera la carrera de dos instancias arrancando a la vez.
 //
-// Cambios de ESTRUCTURA (columnas nuevas) siguen necesitando `db:push`; la
-// única excepción son las columnas retiradas de la app, que se eliminan aquí
-// con DROP COLUMN IF EXISTS para dejar limpias las BDs de versiones viejas.
+// Cambios de ESTRUCTURA (columnas nuevas) siguen necesitando `db:push`; aquí
+// solo se reproducen los que la app ya gestiona (2FA, email, foto, claves de
+// apps); la única excepción son las columnas retiradas de la app, que se
+// eliminan aquí con DROP COLUMN IF EXISTS para dejar limpias las BDs de
+// versiones viejas.
 import type { PrismaClient } from '@prisma/client';
 
 // Igual que la DDL de Prisma: mismos nombres de constraint e índices.
@@ -93,6 +95,28 @@ const DDL = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "EmailConfig_provider_key"
     ON "public"."EmailConfig"("provider")`,
+  // Claves de envío de las apps hermanas (POST /api/email/send con
+  // Authorization: Bearer). La clave cruda jamás se guarda: keyHash es su
+  // SHA-256 y keyPrefix un fragmento legible para reconocerla en la UI.
+  `CREATE TABLE IF NOT EXISTS "public"."EmailAppKey" (
+    "id"         TEXT NOT NULL,
+    "name"       VARCHAR(64) NOT NULL,
+    "keyHash"    VARCHAR(64) NOT NULL,
+    "keyPrefix"  VARCHAR(16) NOT NULL,
+    "createdBy"  TEXT NOT NULL DEFAULT '',
+    "lastUsedAt" TIMESTAMP(3),
+    "revokedAt"  TIMESTAMP(3),
+    "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "EmailAppKey_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "EmailAppKey_name_key"
+    ON "public"."EmailAppKey"("name")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "EmailAppKey_keyHash_key"
+    ON "public"."EmailAppKey"("keyHash")`,
+  // Los eventos de SISTEMA (envíos que piden las apps con su clave) no tienen
+  // cuenta detrás: userId pasa a nullable. Idempotente: DROP NOT NULL sobre una
+  // columna ya nullable es un no-op.
+  `ALTER TABLE "public"."ActivityLog" ALTER COLUMN "userId" DROP NOT NULL`,
   `CREATE TABLE IF NOT EXISTS "public"."RecoveryCode" (
     "id"        TEXT NOT NULL,
     "userId"    TEXT NOT NULL,
