@@ -9,12 +9,16 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Solo guardamos lo imprescindible: username, hash de contraseña y rol.
-// Nunca guardamos la contraseña en texto plano.
+// Guardamos lo imprescindible: username, correo opcional, hash de contraseña y
+// rol. Nunca guardamos la contraseña en texto plano.
 model User {
   id           String   @id @default(cuid())
   username     String   @unique @db.VarChar(32)
   passwordHash String
+  // Correo opcional de la cuenta: lo gestiona el staff desde Admin · Usuarios.
+  // Normalizado (trim + minúsculas) y ÚNICO: dos cuentas no pueden compartirlo.
+  // null = todavía sin correo (Postgres admite varios NULL en un índice único).
+  email        String?  @unique @db.VarChar(254)
   // Roles vivos: owner (dueño), admin, support y user. Quien registra el
   // username "owner" nace owner (roles.ts); el resto se asigna desde el panel
   // futuro. String validado en src/lib/auth/roles.ts: añadir un rol no exige
@@ -31,6 +35,10 @@ model User {
   // Un mismo código (o uno de un paso anterior) no puede volver a usarse,
   // ni siquiera dentro de su ventana de validez. null = ninguno aún.
   twoFactorLastPeriod Int?
+  // Última conexión COMPLETADA: se sella cuando la sesión se crea de verdad
+  // (registro, login sin 2FA o segundo paso de la 2FA). La tabla de
+  // Admin · Usuarios la muestra como "última conexión".
+  lastLoginAt  DateTime?
   createdAt    DateTime @default(now())
 }
 

@@ -38,6 +38,7 @@ export async function POST(request: NextRequest) {
         username,
         passwordHash: await hashPassword(body.password),
         role: roleForUsername(username),
+        lastLoginAt: new Date(), // crear la cuenta ya es entrar en ella
       },
     });
   } catch (error) {

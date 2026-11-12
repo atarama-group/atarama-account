@@ -57,6 +57,12 @@ const DDL = [
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorEnabled" BOOLEAN NOT NULL DEFAULT false`,
   // Anti-replay del TOTP: último paso de 30 s consumido.
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "twoFactorLastPeriod" INTEGER`,
+  // Correo opcional y único de la cuenta (null = sin correo; Postgres admite
+  // varios NULL en un índice único) + última conexión completada.
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "email" VARCHAR(254)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "User_email_key"
+    ON "public"."User"("email")`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "lastLoginAt" TIMESTAMP(3)`,
   `CREATE TABLE IF NOT EXISTS "public"."RecoveryCode" (
     "id"        TEXT NOT NULL,
     "userId"    TEXT NOT NULL,

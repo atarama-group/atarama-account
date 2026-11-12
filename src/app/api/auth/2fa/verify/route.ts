@@ -133,6 +133,8 @@ export async function POST(request: NextRequest) {
 
   const jti = await createSession(user.id);
   await startDbSession(jti, user.id, ip, userAgent);
+  // Última conexión completada (segundo paso superado): la muestra Admin · Usuarios.
+  await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await logActivity({
     userId: user.id,
     type: 'login',
