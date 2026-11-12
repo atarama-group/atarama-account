@@ -79,6 +79,20 @@ const DDL = [
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photo" BYTEA`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photoType" VARCHAR(32)`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "photoUpdatedAt" TIMESTAMP(3)`,
+  // Email (Admin · Email): una fila por proveedor (resend | brevo | smtp).
+  // dataEnc es el JSON de variables CIFRADO con secret-box (AES-256-GCM):
+  // ni API keys ni contraseñas SMTP en claro en la BD.
+  `CREATE TABLE IF NOT EXISTS "public"."EmailConfig" (
+    "id"        TEXT NOT NULL,
+    "provider"  TEXT NOT NULL,
+    "dataEnc"   VARCHAR(2048) NOT NULL,
+    "active"    BOOLEAN NOT NULL DEFAULT false,
+    "updatedBy" TEXT NOT NULL DEFAULT '',
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "EmailConfig_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "EmailConfig_provider_key"
+    ON "public"."EmailConfig"("provider")`,
   `CREATE TABLE IF NOT EXISTS "public"."RecoveryCode" (
     "id"        TEXT NOT NULL,
     "userId"    TEXT NOT NULL,

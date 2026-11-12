@@ -38,6 +38,12 @@ export function isRole(value: string): value is Role {
   return (ROLES as readonly string[]).includes(value);
 }
 
+/** La configuración de infraestructura (Admin · Email) es cosa del owner y los
+ *  admins: el soporte no la ve en la barra lateral y la API le devuelve 403. */
+export function canManageConfig(role: string | null): boolean {
+  return role === 'owner' || role === 'admin';
+}
+
 /** Staff: los roles que no son cuentas normales ("los que no son usuarios").
  *  Solo ellos ven la sección Admin de la barra lateral y sus páginas. */
 export function isAdminRole(value: string | null | undefined): boolean {

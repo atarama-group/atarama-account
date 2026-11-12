@@ -7,6 +7,7 @@ import {
   KeyRound,
   LogIn,
   LogOut,
+  Mail,
   MonitorX,
   RefreshCw,
   ShieldAlert,
@@ -40,6 +41,8 @@ export const EVENT_META: Record<string, { label: string; icon: LucideIcon; dange
   // Borrar historia nunca es invisible: la limpieza se registra a sí misma.
   activity_deleted: { label: 'Evento del historial eliminado', icon: Trash2 },
   activity_purged: { label: 'Historial de actividad borrado', icon: Trash2, danger: true },
+  // Staff: configuración del envío de email (Admin · Email)
+  email_config: { label: 'Configuración de email', icon: Mail },
 };
 
 /** Evento desconocido (futuro): se muestra tal cual, sin romper la tabla. */

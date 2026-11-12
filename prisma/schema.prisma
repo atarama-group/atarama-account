@@ -101,3 +101,20 @@ model RecoveryCode {
 
   @@index([userId])
 }
+
+// Configuración del servicio de envío de email (Admin · Email): UNA fila por
+// proveedor (resend | brevo | smtp). Las variables (API key, host, usuario,
+// contraseña, remitente...) viven JUNTAS en dataEnc: un JSON cifrado con
+// secret-box.ts (AES-256-GCM, clave derivada de AUTH_SECRET) — un dump de la
+// BD no entrega claves. `active` marca EL proveedor que envía (exclusivo:
+// activar uno apaga a los demás). Sin FK a User a propósito, igual que las
+// demás tablas de infraestructura: el bootstrap idempotente la crea con DDL
+// plana; updatedBy es el username del staff que guardó por última vez.
+model EmailConfig {
+  id        String   @id @default(cuid())
+  provider  String   @unique
+  dataEnc   String   @db.VarChar(2048)
+  active    Boolean  @default(false)
+  updatedBy String   @default("")
+  updatedAt DateTime @updatedAt
+}

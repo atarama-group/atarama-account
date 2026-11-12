@@ -9,6 +9,7 @@ import {
   Bell,
   History,
   LogOut,
+  Mail,
   ShieldCheck,
   TriangleAlert,
   UserRound,
@@ -17,7 +18,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RoleBadge } from './role-badge';
-import { isAdminRole } from '@/lib/auth/roles';
+import { canManageConfig, isAdminRole } from '@/lib/auth/roles';
 
 interface AccountShellProps {
   username: string | null;
@@ -35,8 +36,11 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
 
 // Sección Admin, separada en la barra lateral: solo la ve el staff (los que
 // no son cuentas "user"). Las páginas validan el rol de nuevo en el servidor.
-const NAV_ADMIN: { href: string; label: string; icon: LucideIcon }[] = [
+// `config: true` marca la configuración de infraestructura (Email): solo la
+// ven owner/admin — el soporte no la tiene en la barra (roles.ts decide).
+const NAV_ADMIN: { href: string; label: string; icon: LucideIcon; config?: boolean }[] = [
   { href: '/panel/admin/usuarios', label: 'Usuarios', icon: Users },
+  { href: '/panel/admin/email', label: 'Email', icon: Mail, config: true },
 ];
 
 // Pestañas propuestas, aún sin implementar.
@@ -134,8 +138,8 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
               <div className="hidden px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground/60 md:block">
                 Admin
               </div>
-              {NAV_ADMIN.map(({ href, label, icon }) =>
-                navItem(href, label, icon, pathname === href),
+              {NAV_ADMIN.filter((item) => !item.config || canManageConfig(role)).map(
+                ({ href, label, icon }) => navItem(href, label, icon, pathname === href),
               )}
             </>
           )}

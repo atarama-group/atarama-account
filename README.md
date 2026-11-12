@@ -97,6 +97,17 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
   (username, correo, contraseña, rol, suspensión y sesiones; owner/admin — un
   admin jamás edita a un owner, no asigna admin u owner ni suspende a otro
   admin; las cuentas owner nunca se suspenden).
+- **Admin · Email** (`/panel/admin/email`): owner/admin; configuración del
+  servicio de envío de correo — Resend, Brevo o SMTP genérico. Cada proveedor
+  guarda sus variables en una fila cifrada (`EmailConfig.dataEnc`, AES-256-GCM
+  derivado de `AUTH_SECRET`, prefijo `v1:`); la API jamás devuelve el secreto,
+  solo un resumen enmascarado (`re_…••••1234`) y las variables no secretas.
+  Guardar con la API key vacía conserva la guardada (fusión); al guardar una
+  key nueva se reactiva nada — la activación es explícita y EXCLUSIVA: activar
+  un servicio apaga los demás (`POST {provider}`), enviar correo es siempre
+  `lib/email/send.ts` → único punto que consulta al proveedor activo.
+  Borrar (`DELETE {provider}`) elimina la fila y desactiva el envío.
+  Cada cambio queda en el historial (`email_config`).
 
 Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
 (`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus

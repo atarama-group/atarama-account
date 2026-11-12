@@ -27,7 +27,9 @@ export type ActivityType =
   | '2fa_recovery_regenerated'
   // El usuario limpia su propio historial (la limpieza se registra a sí misma)
   | 'activity_deleted'
-  | 'activity_purged';
+  | 'activity_purged'
+  // Staff configura el envío de email (Admin · Email)
+  | 'email_config';
 
 export interface ActivityInput {
   userId: string;
