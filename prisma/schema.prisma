@@ -184,6 +184,7 @@ model OidcCode {
   createdAt     DateTime  @default(now())
 
   @@index([clientId])
+  @@index([expiresAt]) // purga de vencidos (cada authorize)
 }
 
 // Access tokens OIDC (Bearer para /api/oidc/userinfo): hash SHA-256, 1 hora
@@ -198,6 +199,7 @@ model OidcToken {
   createdAt DateTime  @default(now())
 
   @@index([clientId])
+  @@index([expiresAt]) // purga de vencidos (cada authorize)
 }
 
 // Clave RSA de firma de id_tokens (RS256). Una activa; kid la identifica en

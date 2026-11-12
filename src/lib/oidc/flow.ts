@@ -134,6 +134,22 @@ export async function consumeCode(
   return { ok: true, userId: row.userId, scope: row.scope, nonce: row.nonce };
 }
 
+// ── Retención: códigos y tokens vencidos no viven para siempre ─────────────
+// Cada autorización deja una fila; sin purga, la tabla crecería sin control.
+// Los índices por expiresAt (DDL) hacen la purga barata; se llama best-effort
+// en cada authorize, igual que purgeOldActivity se llama en cada login.
+const CODE_RETAIN_MS = 24 * 60 * 60 * 1000; // caducó hace más de 1 día
+const TOKEN_RETAIN_MS = 7 * 24 * 60 * 60 * 1000; // caducó hace más de 7 días
+
+export async function purgeExpiredOidc(): Promise<{ codes: number; tokens: number }> {
+  const now = Date.now();
+  const [codes, tokens] = await Promise.all([
+    db.oidcCode.deleteMany({ where: { expiresAt: { lt: new Date(now - CODE_RETAIN_MS) } } }),
+    db.oidcToken.deleteMany({ where: { expiresAt: { lt: new Date(now - TOKEN_RETAIN_MS) } } }),
+  ]);
+  return { codes: codes.count, tokens: tokens.count };
+}
+
 // ── Access token ────────────────────────────────────────────────────────────
 
 export async function issueAccessToken(clientId: string, userId: string): Promise<{ token: string; expiresIn: number }> {

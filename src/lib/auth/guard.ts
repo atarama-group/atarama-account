@@ -63,14 +63,26 @@ export async function guardAccount(
 /**
  * Lee y valida el cuerpo JSON con un esquema zod.
  * Devuelve los datos validados, o una Response 400 lista para devolver.
+ * TOPE DURO de 64 KB: ningún JSON de la app necesita más (email/send tiene su
+ * propio límite de 128 KB por aparte) y sin tope un POST gigantesco reservaría
+ * memoria sin control — auto-DoS barato contra cualquier endpoint.
  */
+const MAX_BODY_BYTES = 64 * 1024;
+
 export async function parseBody<T>(
   request: NextRequest,
   schema: ZodType<T>,
 ): Promise<T | NextResponse> {
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
+
+  const rawText = await request.text().catch(() => null);
+  if (rawText === null) return jsonError(400, 'Cuerpo JSON inválido.');
+  if (rawText.length > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
+
   let raw: unknown;
   try {
-    raw = await request.json();
+    raw = JSON.parse(rawText);
   } catch {
     return jsonError(400, 'Cuerpo JSON inválido.');
   }

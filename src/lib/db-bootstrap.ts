@@ -171,6 +171,9 @@ const DDL = [
     ON "public"."OidcCode"("codeHash")`,
   `CREATE INDEX IF NOT EXISTS "OidcCode_clientId_idx"
     ON "public"."OidcCode"("clientId")`,
+  // Retención: la purga de vencidos (cada authorize) filtra por expiresAt.
+  `CREATE INDEX IF NOT EXISTS "OidcCode_expiresAt_idx"
+    ON "public"."OidcCode"("expiresAt")`,
   // Access tokens OIDC (Bearer del userinfo): hash, 1 hora, revocables.
   `CREATE TABLE IF NOT EXISTS "public"."OidcToken" (
     "id"        TEXT NOT NULL,
@@ -186,6 +189,8 @@ const DDL = [
     ON "public"."OidcToken"("tokenHash")`,
   `CREATE INDEX IF NOT EXISTS "OidcToken_clientId_idx"
     ON "public"."OidcToken"("clientId")`,
+  `CREATE INDEX IF NOT EXISTS "OidcToken_expiresAt_idx"
+    ON "public"."OidcToken"("expiresAt")`,
   // Clave RSA de firma de id_tokens (RS256): kid para el JWKS, privada como
   // JWK JSON. Se crea al primer uso; rotación futura añade otra y el JWKS
   // sirve ambas mientras haya tokens vivos.

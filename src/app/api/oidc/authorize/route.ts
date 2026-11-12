@@ -22,7 +22,7 @@ import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { activeClientByClientId, touchClientAuth } from '@/lib/oidc/clients';
-import { issueCode, baseUrlOf } from '@/lib/oidc/flow';
+import { issueCode, baseUrlOf, purgeExpiredOidc } from '@/lib/oidc/flow';
 import { parseAuthorizeRequest } from '@/lib/oidc/authorize';
 
 const LIMIT_GET = 60; // navegaciones normales + apps reintentando
@@ -32,6 +32,10 @@ const WINDOW_MS = 60 * 1000;
 export async function GET(request: NextRequest) {
   const blocked = await guardApi(request, 'oidc-authorize', LIMIT_GET, WINDOW_MS);
   if (blocked) return blocked;
+
+  // Retención (best-effort, jamás bloquea el flujo): cada authorize limpia los
+  // códigos y access tokens VENCIDOS de hace días — índices por expiresAt.
+  await purgeExpiredOidc().catch(() => undefined);
 
   const url = new URL(request.url);
   const clientId = url.searchParams.get('client_id') ?? '';
