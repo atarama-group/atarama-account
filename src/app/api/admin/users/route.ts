@@ -5,10 +5,10 @@
 // (20 por defecto, 50 máximo).
 //
 // Cada fila trae SOLO lo que la tabla muestra (usuario, última conexión,
-// creación) más lo mínimo para decidir la UI: email y canEdit (si el que
-// mira puede editar esa fila: owner/admin sí, admin jamás a un owner).
-// Las sesiones activas no vienen aquí: se cargan vivas al abrir el modal
-// de sesiones de cada cuenta.
+// creación) más lo mínimo para decidir la UI: email, suspendedAt (badge
+// "Suspendida") y canEdit (si el que mira puede editar esa fila: owner/admin
+// sí, admin jamás a un owner). Las sesiones activas no vienen aquí: se cargan
+// vivas al abrir el modal de sesiones de cada cuenta.
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
       email: true,
       lastLoginAt: true,
       createdAt: true,
+      suspendedAt: true,
     },
   });
 
@@ -75,6 +76,7 @@ export async function GET(request: NextRequest) {
       email: u.email,
       lastLoginAt: u.lastLoginAt,
       createdAt: u.createdAt,
+      suspendedAt: u.suspendedAt,
       canEdit: canEditTarget(me.role, u.role),
     })),
   });

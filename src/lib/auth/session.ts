@@ -65,6 +65,15 @@ export async function getSession(): Promise<ActiveSession | null> {
   });
   if (!row || row.revokedAt || row.userId !== sub) return null; // revocada o ajena
 
+  // Cuenta suspendida (Admin · Usuarios): aunque la fila de sesión no esté
+  // revocada, la sesión no vale. Es el cinturón y tirantes que garantiza que
+  // una suspensión corta el acceso AL INSTANTE en toda la app.
+  const account = await db.user.findUnique({
+    where: { id: sub },
+    select: { suspendedAt: true },
+  });
+  if (!account || account.suspendedAt) return null;
+
   // Última actividad de la sesión (best-effort: no bloquea si falla).
   await db.session
     .update({ where: { id: jti }, data: { lastSeenAt: new Date() } })

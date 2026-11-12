@@ -1,4 +1,4 @@
-// Atarama Account — /panel: página principal del panel (pestaña "Resumen").
+// Atarama Account — /panel: página principal del panel (pestaña "Perfil").
 // El shell (cabecera + barra lateral + protección de sesión) vive en layout.tsx.
 // Carga los datos visibles del perfil (correo, foto) SIN traer los bytes: el
 // <img> los pide a /api/profile/photo por su cuenta.

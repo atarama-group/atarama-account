@@ -2,7 +2,7 @@
 // perfil (multipart → /api/profile/photo, bytea en la BD). Valida en cliente
 // tipo y tamaño para fallar rápido; el servidor repite TODO de verdad
 // (sniffing de los bytes incluido). Al guardar, router.refresh() re-renders
-// el Resumen con la versión nueva de la foto.
+// el Perfil con la versión nueva de la foto.
 'use client';
 
 import { useEffect, useState } from 'react';

@@ -65,6 +65,8 @@ const DDL = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "User_email_key"
     ON "public"."User"("email")`,
   `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "lastLoginAt" TIMESTAMP(3)`,
+  // Suspensión de cuentas desde Admin · Usuarios (null = cuenta activa).
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "suspendedAt" TIMESTAMP(3)`,
   // Perfil: foto guardada en bytea (bytes + MIME real por sniffing + marca de
   // tiempo para invalidar la caché del <img>). El "cargo" del perfil se retiró
   // (los roles los asigna el staff desde Admin · Usuarios): esta línea limpia

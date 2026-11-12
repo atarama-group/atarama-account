@@ -16,6 +16,9 @@ export type ActivityType =
   // Cambio de rol desde Admin · Usuarios (owner asigna cualquiera;
   // admin solo soporte y usuario)
   | 'role_changed'
+  // Suspensión/reactivación de cuentas desde Admin · Usuarios
+  | 'account_suspended'
+  | 'account_unsuspended'
   | 'session_revoked'
   | 'profile_updated'
   // Verificación en dos pasos (2FA)

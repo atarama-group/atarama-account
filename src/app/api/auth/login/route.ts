@@ -59,6 +59,19 @@ export async function POST(request: NextRequest) {
   // La contraseña ya es correcta: el contador de fallos de esta cuenta, a cero.
   await clearAccountAttempts(acctKey);
 
+  // Cuenta suspendida desde Admin · Usuarios: ni sesiones ni retos de 2FA.
+  // El mensaje es claro (llegó aquí con la contraseña correcta: es su cuenta).
+  if (user.suspendedAt) {
+    await logActivity({
+      userId: user.id,
+      type: 'login_failed',
+      detail: `Cuenta suspendida · ${activityDetail(device, ip)}`,
+      ip,
+      userAgent,
+    });
+    return jsonError(403, 'Tu cuenta está suspendida. Contacta al equipo de Atarama.');
+  }
+
   // 2FA activada: la contraseña no basta. Sin sesión todavía — solo un reto
   // efímero (5 min) que el segundo paso (/api/auth/2fa/verify) canjea por una
   // sesión real tras comprobar el código TOTP o un código de recuperación.

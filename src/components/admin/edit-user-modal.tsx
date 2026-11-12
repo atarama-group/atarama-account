@@ -1,10 +1,13 @@
 // Atarama Account — modal "Editar usuario" (Admin · Usuarios): cambia el
-// username, el correo, el ROL y (opcionalmente) la contraseña de una cuenta.
-// Las comprobaciones de unicidad las hace el SERVIDOR (consulta + índice
-// único); aquí solo se validan las reglas de forma compartidas. La contraseña
-// es opcional: la casilla apagada = no se toca. El selector de rol solo
-// muestra lo que el actor puede asignar (owner: todos; admin: soporte y
-// usuario) y desaparece al editar la propia cuenta: nadie cambia su rol.
+// username, el correo, el ROL, la SUSPENSIÓN y (opcionalmente) la contraseña
+// de una cuenta. Las comprobaciones de unicidad las hace el SERVIDOR
+// (consulta + índice único); aquí solo se validan las reglas de forma
+// compartidas. La contraseña es opcional: la casilla apagada = no se toca.
+// El selector de rol solo muestra lo que el actor puede asignar (owner: todos;
+// admin: soporte y usuario) y la casilla de suspensión solo aparece si el
+// actor puede suspender esa cuenta (los admins no se suspenden entre ellos ni
+// a un owner, y nadie toca su propia cuenta): roles.ts decide en cliente Y
+// servidor.
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -22,7 +25,7 @@ import { Label } from '@/components/ui/label';
 import { GeneratedPassword } from '@/components/auth/generated-password';
 import { ManualPassword } from '@/components/auth/manual-password';
 import { RoleBadge } from '@/components/account/role-badge';
-import { canAssignRole, ROLES, ROLE_LABELS } from '@/lib/auth/roles';
+import { canAssignRole, canSuspendTarget, ROLES, ROLE_LABELS } from '@/lib/auth/roles';
 import { failedRules } from '@/lib/auth/password-strength';
 import { useToast } from '@/hooks/use-toast';
 import type { AdminUser } from './users-view';
@@ -59,6 +62,7 @@ export function EditUserModal({
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('');
+  const [suspended, setSuspended] = useState(false);
   const [changePassword, setChangePassword] = useState(false);
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<PasswordMode>('manual');
@@ -68,6 +72,7 @@ export function EditUserModal({
     email?: string;
     password?: string;
     role?: string;
+    suspended?: string;
   } | null>(null);
   const { toast } = useToast();
 
@@ -81,6 +86,7 @@ export function EditUserModal({
       setUsername(user.username);
       setEmail(user.email ?? '');
       setRole(user.role);
+      setSuspended(user.suspendedAt !== null);
       setChangePassword(false);
       setPassword('');
       setMode('manual');
@@ -93,11 +99,13 @@ export function EditUserModal({
   const emailTrim = email.trim();
   const emailValid = emailTrim === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim);
   const pwdFailed = password.length > 0 ? failedRules(password, username) : [];
+  const currentlySuspended = user?.suspendedAt != null;
   const dirty =
     user !== null &&
     (username !== user.username ||
       emailTrim !== (user.email ?? '') ||
       role !== user.role ||
+      suspended !== currentlySuspended ||
       (changePassword && password.length > 0));
   const passwordReady = !changePassword || (password.length > 0 && pwdFailed.length === 0);
   const canSubmit = dirty && usernameValid && emailValid && passwordReady && !submitting;
@@ -121,10 +129,11 @@ export function EditUserModal({
     setFieldError(null);
     try {
       // Solo lo que cambia de verdad: el servidor repite las comprobaciones.
-      const payload: Record<string, string> = {};
+      const payload: Record<string, string | boolean> = {};
       if (username !== user.username) payload.username = username;
       if (emailTrim !== (user.email ?? '')) payload.email = emailTrim;
       if (role !== user.role) payload.role = role;
+      if (suspended !== currentlySuspended) payload.suspended = suspended;
       if (changePassword && password.length > 0) payload.password = password;
 
       const res = await fetch(`/api/admin/users/${user.id}`, {
@@ -139,6 +148,7 @@ export function EditUserModal({
         else if (result.field === 'email') setFieldError({ email: result.error });
         else if (result.field === 'password') setFieldError({ password: result.error });
         else if (result.field === 'role') setFieldError({ role: result.error });
+        else if (result.field === 'suspended') setFieldError({ suspended: result.error });
         toast({
           title: 'No se pudo guardar',
           description: result.error,
@@ -258,6 +268,43 @@ export function EditUserModal({
               </p>
               {fieldError?.role && (
                 <p className="text-xs font-medium text-destructive">{fieldError.role}</p>
+              )}
+            </div>
+          )}
+
+          {/* Suspensión: solo si el actor puede suspender ESTA cuenta y no es
+              la suya (owner: admins/soporte/usuarios; admin: soporte y
+              usuario — los admins no se suspenden entre ellos) */}
+          {user && user.id !== actorId && canSuspendTarget(actorRole, user.role) && (
+            <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={suspended}
+                  onChange={(e) => setSuspended(e.target.checked)}
+                  className="size-4 accent-amber-600"
+                />
+                Suspender esta cuenta
+              </label>
+              <p className="text-xs text-muted-foreground">
+                {currentlySuspended
+                  ? 'Ya está suspendida: desmarca la casilla y guarda para reactivarla.'
+                  : 'No podrá iniciar sesión y sus sesiones activas se cierran al instante. Se reactiva desde este mismo modal.'}
+              </p>
+              {user.suspendedAt && (
+                <p className="text-xs font-medium text-destructive">
+                  Suspendida desde{' '}
+                  {new Date(user.suspendedAt).toLocaleString('es-ES', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </p>
+              )}
+              {fieldError?.suspended && (
+                <p className="text-xs font-medium text-destructive">{fieldError.suspended}</p>
               )}
             </div>
           )}

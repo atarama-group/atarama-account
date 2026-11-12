@@ -37,11 +37,12 @@ export async function POST(request: NextRequest) {
       username: true,
       twoFactorSecret: true,
       twoFactorEnabled: true,
+      suspendedAt: true,
     },
   });
-  // Si mientras tanto la 2FA se desactivó o el usuario ya no existe, el reto
-  // ya no vale: nada de entrar "por inercia".
-  if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
+  // Si mientras tanto la 2FA se desactivó, la cuenta se suspendió o el usuario
+  // ya no existe, el reto ya no vale: nada de entrar "por inercia".
+  if (!user || user.suspendedAt || !user.twoFactorEnabled || !user.twoFactorSecret) {
     return jsonError(401, 'El intento ha caducado. Vuelve a iniciar sesión.');
   }
 

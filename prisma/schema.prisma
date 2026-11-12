@@ -40,6 +40,11 @@ model User {
   // (registro, login sin 2FA o segundo paso de la 2FA). La tabla de
   // Admin · Usuarios la muestra como "última conexión".
   lastLoginAt  DateTime?
+  // Cuenta suspendida por el staff desde Admin · Usuarios: marca de tiempo de
+  // CUÁNDO se suspendió, null = cuenta activa. Una suspendida no puede iniciar
+  // sesión (ni por contraseña ni por el segundo paso de la 2FA), sus sesiones
+  // se revocan al suspenderla y se reactiva desde el mismo modal del panel.
+  suspendedAt DateTime?
   // Foto de perfil guardada EN la base (columna bytea, sin discos ni servicios
   // externos): los bytes, el MIME REAL detectado por sniffing al subir (nunca
   // confiamos en el mime que declara el cliente) y cuándo cambió (invalida la

@@ -75,3 +75,17 @@ export function canAssignRole(
   if (actorRole === 'owner') return true;
   return newRole === 'support' || newRole === 'user';
 }
+
+/** ¿Puede `actorRole` SUSPENDER (o reactivar) la cuenta cuyo rol es
+ *  `targetRole`? owner: admins, soporte y usuarios — JAMÁS a un owner (ni a
+ *  sí mismo: la suya es owner). admin: solo soporte y usuario — los admins
+ *  NO se suspenden entre ellos. El propio actor tampoco (lo bloquea la ruta). */
+export function canSuspendTarget(
+  actorRole: string | null | undefined,
+  targetRole: string,
+): boolean {
+  if (!canManageUsers(actorRole)) return false;
+  if (targetRole === 'owner') return false;
+  if (actorRole === 'owner') return true;
+  return targetRole === 'support' || targetRole === 'user';
+}

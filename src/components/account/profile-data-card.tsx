@@ -1,4 +1,4 @@
-// Atarama Account — tarjeta "Datos de la cuenta" del Resumen: el usuario
+// Atarama Account — tarjeta "Datos de la cuenta" del Perfil: el usuario
 // edita su correo visible. Las reglas de forma se comparten con el servidor
 // (validation.ts); la unicidad del correo la decide el servidor (consulta +
 // índice único) y sus errores llegan por campo. El rol NO se toca aquí: lo

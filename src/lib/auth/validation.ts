@@ -105,8 +105,10 @@ export const emailSchema = z
 
 // Edición de una cuenta desde Admin · Usuarios (PATCH): todo opcional, se
 // envía solo lo que cambia. El correo '' significa "quitar el correo". El rol
-// es un string del escalafón (ROLES); QUIÉN puede asignarlo lo decide la ruta
-// con roles.ts (un admin jamás asigna admin ni owner).
+// es un string del escalafón (ROLES) y `suspended` un booleano (true =
+// suspender, false = reactivar); QUIÉN puede asignar o suspender lo decide la
+// ruta con roles.ts (un admin jamás asigna admin ni owner, y los admins no se
+// suspenden entre ellos).
 // La regla "no contener el username" se aplica en la ruta contra el username
 // real de la cuenta objetivo.
 export const adminEditSchema = z
@@ -115,13 +117,15 @@ export const adminEditSchema = z
     email: z.union([emailSchema, z.literal('')]).optional(),
     password: passwordSchema.optional(),
     role: z.enum(ROLES).optional(),
+    suspended: z.boolean().optional(),
   })
   .refine(
     (v) =>
       v.username !== undefined ||
       v.email !== undefined ||
       v.password !== undefined ||
-      v.role !== undefined,
+      v.role !== undefined ||
+      v.suspended !== undefined,
     { message: 'Nada que cambiar.' },
   );
 

@@ -1,15 +1,16 @@
 // Atarama Account — Admin · Usuarios: tabla profesional con todas las cuentas,
 // la más nueva primero (createdAt desc) y paginación de 20 en 20. La tabla
-// muestra lo esencial: usuario (con su rol), última conexión y creación. Todo
-// lo demás (username, correo, contraseña, rol y sesiones) se edita en el modal
-// que abre el botón "Editar" de cada fila; solo aparece si canEdit
-// (owner/admin: un admin jamás edita a un owner, y el soporte ve la tabla sin
-// botones). El rol lo asigna el staff con los límites de roles.ts: owner
-// cualquiera; admin solo soporte y usuario, nunca admin ni owner.
+// muestra lo esencial: usuario (con su rol y el badge "Suspendida" si lo está),
+// última conexión y creación. Todo lo demás (username, correo, contraseña,
+// rol, suspensión y sesiones) se edita en el modal que abre el botón "Editar"
+// de cada fila; solo aparece si canEdit (owner/admin: un admin jamás edita a
+// un owner, y el soporte ve la tabla sin botones). Los límites de quién puede
+// asignar roles o suspender los decide roles.ts en cliente Y servidor.
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, RefreshCw } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -31,6 +32,7 @@ export interface AdminUser {
   email: string | null;
   lastLoginAt: string | null;
   createdAt: string;
+  suspendedAt: string | null;
   canEdit: boolean;
 }
 
@@ -104,7 +106,7 @@ export function AdminUsersView({ actorId, actorRole }: AdminUsersViewProps) {
         <h1 className="text-2xl font-bold tracking-tight">Usuarios</h1>
         <p className="text-sm text-muted-foreground">
           Todas las cuentas de Atarama, la más nueva primero, de 20 en 20. Pulsa Editar para
-          cambiar usuario, correo, contraseña, rol o sesiones.
+          cambiar usuario, correo, contraseña, rol, suspensión o sesiones.
         </p>
       </div>
 
@@ -159,9 +161,14 @@ export function AdminUsersView({ actorId, actorRole }: AdminUsersViewProps) {
             {users?.map((user) => (
               <TableRow key={user.id}>
                 <TableCell>
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-1.5">
                     <span className="font-medium">{user.username}</span>
                     <RoleBadge role={user.role} />
+                    {user.suspendedAt && (
+                      <Badge variant="outline" className="border-red-300 bg-red-100 text-red-800">
+                        Suspendida
+                      </Badge>
+                    )}
                   </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">

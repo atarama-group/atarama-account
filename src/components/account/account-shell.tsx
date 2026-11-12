@@ -8,10 +8,10 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   History,
-  LayoutDashboard,
   LogOut,
   ShieldCheck,
   TriangleAlert,
+  UserRound,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -28,7 +28,7 @@ interface AccountShellProps {
 // Pestañas activas: rutas reales del panel. El grupo de usuario vive bajo
 // /panel/user/:opcion y la principal es /panel.
 const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: '/panel', label: 'Resumen', icon: LayoutDashboard },
+  { href: '/panel', label: 'Perfil', icon: UserRound },
   { href: '/panel/user/seguridad', label: 'Seguridad', icon: ShieldCheck },
   { href: '/panel/user/historial', label: 'Historial', icon: History },
 ];

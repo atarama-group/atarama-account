@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # QA E2E — perfil propio: datos visibles (correo) y foto en bytea
-# (subir, servir, quitar) + Resumen en el navegador. TODO en UNA llamada:
+# (subir, servir, quitar) + Perfil en el navegador. TODO en UNA llamada:
 # el sandbox mata procesos entre llamadas.
 set -u
 cd /home/z/my-project
@@ -102,7 +102,7 @@ echo "== 4. Historial: los cambios quedan registrados =="
 OUT=$(curl -s -H "Cookie: $CK" "$BASE/api/auth/activity" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);const t=j.events.map(e=>e.type);console.log(t.includes("profile_updated")?"registrado":"falta")})')
 [ "$OUT" = "registrado" ] && ok "profile_updated en el historial de la cuenta" || bad "historial sin profile_updated"
 
-echo "== 5. Navegador: Resumen en grid, correo visible y guardado =="
+echo "== 5. Navegador: Perfil en grid, correo visible y guardado =="
 agent-browser open "$BASE" >/dev/null 2>&1
 agent-browser cookies clear >/dev/null 2>&1
 agent-browser open "$BASE" >/dev/null 2>&1
@@ -113,7 +113,7 @@ agent-browser find label "Username" fill "$USR" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
 agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login en el navegador" || bad "no entró: $(agent-browser get url)"
-agent-browser wait --text "Datos de la cuenta" --timeout 10000 >/dev/null 2>&1 && ok "la tarjeta de datos carga en el Resumen" || bad "sin tarjeta de datos"
+agent-browser wait --text "Datos de la cuenta" --timeout 10000 >/dev/null 2>&1 && ok "la tarjeta de datos carga en el Perfil" || bad "sin tarjeta de datos"
 N=$(agent-browser get count 'input#profile-cargo' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "0" ] && ok "el campo Cargo ya no existe en el perfil" || bad "quedan $N inputs de cargo"
 agent-browser find label "Correo" fill "panel$STAMP@qa.dev" >/dev/null 2>&1

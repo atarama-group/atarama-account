@@ -52,8 +52,12 @@ REG() {
 ROLE() { U="$1" R="$2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.U},data:{role:process.env.R}}).then(()=>console.log("ok")).catch(e=>{console.log(e.message);process.exit(1)}).finally(()=>p.$disconnect())'; }
 UIDOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{id:true}}).then(u=>console.log(u?u.id:"")).catch(()=>console.log("")).finally(()=>p.$disconnect())'; }
 ROLEOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{role:true}}).then(u=>console.log(u?u.role:"?")).catch(()=>console.log("?")).finally(()=>p.$disconnect())'; }
+SUSOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{suspendedAt:true}}).then(u=>console.log(u&&u.suspendedAt?"marca":"null")).catch(()=>console.log("?")).finally(()=>p.$disconnect())'; }
 LOGIN() { local XFF="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"; curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$2\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1; }
-HTTP() { curl -s -o /tmp/qa-body.json -w '%{http_code}' "${@:2}" "$1"; }
+# HTTP: cada curl viaja con una X-Forwarded-For propia. Sin ella, los ~35 PATCH
+# de la suite agotarían el límite de 30/min del bucket 127.0.0.1 (y el PATCH
+# del navegador recibiría 429). Las pruebas de límite explícitas no viven aquí.
+HTTP() { local XFF="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"; curl -s -o /tmp/qa-body.json -w '%{http_code}' -H "X-Forwarded-For: $XFF" "${@:2}" "$1"; }
 
 echo "== 1. Cuentas de prueba (admin, owner, peón, soporte y objetivo) =="
 CK_A=$(REG "$ADMIN") && [ -n "$CK_A" ] && ok "admin registrado y con sesión" || { bad "sin cookie admin"; exit 1; }
@@ -170,6 +174,47 @@ CK_T4=$(LOGIN "${TARGET}2" "$QA_PWD")
 OUT=$(curl -s -H "Cookie: $CK_T4" "$BASE/api/auth/activity" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);const t=j.events.map(e=>e.type);console.log(t.includes("role_changed")?"registrado":"falta")})')
 [ "$OUT" = "registrado" ] && ok "role_changed en el historial de la cuenta editada" || bad "historial sin role_changed"
 
+echo "== 5c. PATCH: suspensión de cuentas (los admins no se suspenden entre ellos) =="
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":true}')
+CLOSED=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.closedSessions??0)')
+[ "$CODE" = 200 ] && [ "$CLOSED" -ge 1 ] && ok "el owner suspende una cuenta user: 200 con $CLOSED sesión(es) cerradas" || { bad "suspend devolvió $CODE cerradas=$CLOSED"; cat /tmp/qa-body.json; }
+R=$(SUSOF "${TARGET}2")
+[ "$R" = "marca" ] && ok "la BD marca suspendedAt" || bad "suspendedAt en BD: $R"
+CODE=$(HTTP "$BASE/api/auth/me" -H "Cookie: $CK_T4")
+[ "$CODE" = 401 ] && ok "las sesiones de la suspendida murieron (401)" || bad "me de suspendida devolvió $CODE"
+XFF="10.7.77.7"
+CODE=$(curl -s -o /tmp/qa-body.json -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFF" -d "{\"username\":\"${TARGET}2\",\"password\":\"$QA_PWD\"}")
+MSG=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.error||"")')
+[ "$CODE" = 403 ] && echo "$MSG" | grep -q "suspendida" && ok "la cuenta suspendida no entra: 403 con mensaje claro" || bad "login suspendida devolvió $CODE msg=$MSG"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":false}')
+R=$(SUSOF "${TARGET}2")
+[ "$CODE" = 200 ] && [ "$R" = "null" ] && ok "el owner reactiva la cuenta: 200 y BD limpia" || bad "reactivar devolvió $CODE bd=$R"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"role":"admin"}')
+[ "$CODE" = 200 ] && ok "el objetivo promovido a admin (para probar admin→admin)" || bad "promoción devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"suspended":true}')
+FIELD=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.field||"")')
+[ "$CODE" = 403 ] && [ "$FIELD" = "suspended" ] && ok "un admin NO suspende a otro admin: 403 con campo" || bad "admin→admin suspendió $CODE campo=$FIELD"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":true}')
+R=$(SUSOF "${TARGET}2")
+[ "$CODE" = 200 ] && [ "$R" = "marca" ] && ok "el owner SÍ suspende a un admin: 200" || bad "owner→admin devolvió $CODE bd=$R"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_S" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"role":"owner"}')
+[ "$CODE" = 200 ] && ok "soporte promovido a owner (para probar owner→owner)" || bad "promoción soporte devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_S" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":true}')
+FIELD=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.field||"")')
+[ "$CODE" = 403 ] && [ "$FIELD" = "suspended" ] && ok "las cuentas owner NO se suspenden (ni por el owner): 403" || bad "owner→owner suspendió $CODE campo=$FIELD"
+ROLE "$SUPPORT" support >/dev/null && ok "el soporte vuelve a su sitio (directo en BD)" || bad "rollback soporte"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_O" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":true}')
+[ "$CODE" = 403 ] && ok "nadie suspende su PROPIA cuenta (owner): 403" || bad "self owner devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_A" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"suspended":true}')
+[ "$CODE" = 403 ] && ok "nadie suspende su PROPIA cuenta (admin): 403" || bad "self admin devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":false}')
+[ "$CODE" = 200 ] && ok "el admin-suspendido reactivado: 200" || bad "reactivar admin devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"role":"user"}')
+[ "$CODE" = 200 ] && ok "el objetivo vuelve a user (limpieza)" || bad "rollback rol devolvió $CODE"
+CK_T5=$(LOGIN "${TARGET}2" "$QA_PWD")
+OUT=$(curl -s -H "Cookie: $CK_T5" "$BASE/api/auth/activity" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);const t=j.events.map(e=>e.type);console.log([t.includes("account_suspended"),t.includes("account_unsuspended")].every(x=>x)?"ambos":"falta")})')
+[ "$OUT" = "ambos" ] && ok "account_suspended y account_unsuspended en el historial" || bad "historial de suspensión: $OUT"
+
 echo "== 6. Sesiones de un usuario (GET/DELETE) =="
 CODE=$(HTTP "$BASE/api/admin/users/$ID_P/sessions")
 [ "$CODE" = 401 ] && ok "GET sesiones sin sesión: 401" || bad "GET sesiones sin sesión devolvió $CODE"
@@ -243,15 +288,18 @@ done
 agent-browser screenshot qa-shots/panel-02-sesiones.png >/dev/null 2>&1
 agent-browser press Escape >/dev/null 2>&1
 agent-browser sleep 1 2>/dev/null || sleep 1
-# 2) Edición: rol + correo nuevo → guardar → toast de confirmación (el modal se cierra)
+# 2) Edición: rol + correo + SUSPENSIÓN → guardar → toast (el modal se cierra)
 agent-browser find role button click --name "Editar" >/dev/null 2>&1
 agent-browser wait --text "Editar usuario" --timeout 10000 >/dev/null 2>&1
 agent-browser find role button click --name "Soporte" >/dev/null 2>&1
 agent-browser find label "Correo" fill "nvo$STAMP@qa.dev" >/dev/null 2>&1
+agent-browser find role checkbox click --name "Suspender esta cuenta" >/dev/null 2>&1
 agent-browser find role button click --name "Guardar cambios" >/dev/null 2>&1
 agent-browser wait --text "Usuario actualizado" --timeout 10000 >/dev/null 2>&1 && ok "guardado con toast de confirmación" || { bad "el guardado falló"; { echo "--- debug save $(date +%T) ---"; agent-browser get url; agent-browser snapshot 2>/dev/null | rg -i 'textbox|alert|no se pudo|actualizado|error|demasiados|button' | head -30; echo "--- server.log ---"; tail -8 server.log; } > qa-shots/debug-save.txt 2>&1; agent-browser screenshot qa-shots/debug-save.png >/dev/null 2>&1; }
 sleep 1
 agent-browser get text body 2>/dev/null | rg -q "Soporte" && ok "el badge del rol nuevo se ve en la tabla" || bad "el rol nuevo no aparece en la tabla"
+agent-browser get text body 2>/dev/null | rg -q "Suspendida" && ok "el badge Suspendida se ve en la tabla" || bad "el badge Suspendida no aparece"
+agent-browser screenshot qa-shots/panel-05-suspendida.png >/dev/null 2>&1
 
 echo "== 8b. Navegador: el admin solo ve Soporte y Usuario en el selector de rol =="
 agent-browser cookies clear >/dev/null 2>&1
@@ -275,7 +323,14 @@ for _ in 1 2 3 4; do
   sleep 1
 done
 [ "$N" = "2" ] && ok "el admin ve SOLO 2 opciones de rol (Soporte y Usuario)" || bad "opciones de rol para el admin: $N"
+agent-browser get text body 2>/dev/null | rg -q "Suspendida desde" && ok "el admin ve el aviso de suspensión en el modal" || bad "sin aviso de suspensión"
 agent-browser screenshot qa-shots/panel-04-rol-admin.png >/dev/null 2>&1
+
+echo "== 8c. Reactivación desde el API (limpieza del primer toggle) =="
+ID_F1=$(UIDOF "${FILL}001")
+CODE=$(HTTP "$BASE/api/admin/users/$ID_F1" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":false}')
+R=$(SUSOF "${FILL}001")
+[ "$CODE" = 200 ] && [ "$R" = "null" ] && ok "la cuenta suspendida en el navegador queda reactivada" || bad "reactivar fill001 devolvió $CODE bd=$R"
 
 echo "== 9. Navegador: el peón no ve Admin ni entra por URL =="
 agent-browser cookies clear >/dev/null 2>&1

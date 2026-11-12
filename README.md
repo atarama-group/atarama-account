@@ -59,6 +59,14 @@ solo `support` y `user` (jamás `admin` ni `owner`, y jamás toca a un owner);
 nadie cambia su propio rol. Cambiar el rol cierra las sesiones de la cuenta
 editada y deja evento `role_changed` en su historial.
 
+**Suspensión**: desde el mismo modal, el staff puede suspender una cuenta
+(`suspendedAt` en la BD) — no podrá iniciar sesión (el login y el segundo paso
+de la 2FA lo rechazan), sus sesiones mueren al instante (`getSession` también
+comprueba el estado) y el badge "Suspendida" se ve en la tabla. Puede
+reactivarse desde el mismo modal. Límites: owner suspende admins/soporte/
+usuarios pero jamás a un owner; un admin solo suspende soporte y usuario —
+los admins no se suspenden entre ellos; nadie suspende su propia cuenta.
+
 ## Contraseñas
 
 Al registrarse, cada uno elige: **generada por el sistema** (por defecto, slider
@@ -76,16 +84,16 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
 (cuenta) y `/panel/admin/:opcion` (staff). Barra lateral con pestañas
 (shell en `src/app/panel/layout.tsx`):
 
-- **Resumen** (`/panel`): perfil en grid — avatar (foto guardada en bytea en la
-  BD, máx. 512 KB PNG/JPG/WEBP con sniffing del MIME real) y correo visible y
-  editable por su dueño (`PATCH /api/profile`, `/api/profile/photo`) y atajos a
-  las demás secciones.
+- **Perfil** (`/panel`): la portada del panel — avatar (foto guardada en bytea
+  en la BD, máx. 512 KB PNG/JPG/WEBP con sniffing del MIME real) y correo
+  visible y editable por su dueño (`PATCH /api/profile`, `/api/profile/photo`).
 - **Seguridad** (`/panel/user/seguridad`): cambiar contraseña (contraseña actual + nueva con las
   mismas reglas y medidor; endpoint `POST /api/auth/change-password`, rate-limited).
 - **Historial** (`/panel/user/historial`): tabla completa de actividad.
 - **Admin · Usuarios** (`/panel/admin/usuarios`): solo staff; listado y edición de cuentas
-  (username, correo, contraseña, rol y sesiones; owner/admin — un admin jamás
-  edita a un owner ni asigna admin u owner).
+  (username, correo, contraseña, rol, suspensión y sesiones; owner/admin — un
+  admin jamás edita a un owner, no asigna admin u owner ni suspende a otro
+  admin; las cuentas owner nunca se suspenden).
 
 Las rutas antiguas `/my-account/*` redirigen a su equivalente en `/panel/*`
 (`next.config.ts`). El middleware (`src/proxy.ts`) protege `/panel` y todas sus

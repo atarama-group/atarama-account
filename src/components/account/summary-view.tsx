@@ -1,14 +1,13 @@
-// Atarama Account — pestaña "Resumen" del panel, organizada en GRIDS:
+// Atarama Account — pestaña "Perfil" del panel, organizada en GRIDS:
 //   fila 1 (lg:grid-cols-2)  → tarjeta de identidad (avatar + datos visibles)
 //                              y tarjeta de datos editables (correo)
-//   fila 2 (sm:grid-cols-2)  → atajos a Seguridad e Historial
-// La foto de perfil se edita en el modal (photo-modal.tsx); nada de contenido
-// pesado vive en la página.
+// Seguridad e Historial tienen su propia sección en la barra lateral: aquí no
+// se duplican atajos. La foto de perfil se edita en el modal (photo-modal.tsx);
+// nada de contenido pesado vive en la página.
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import { Camera, ChevronRight, History, KeyRound } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from './avatar';
 import { RoleBadge } from './role-badge';
@@ -49,8 +48,8 @@ export function SummaryView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Resumen</h1>
-        <p className="text-sm text-muted-foreground">Tu perfil y tus atajos, de un vistazo.</p>
+        <h1 className="text-2xl font-bold tracking-tight">Perfil</h1>
+        <p className="text-sm text-muted-foreground">Cómo se ve tu cuenta en Atarama.</p>
       </div>
 
       {/* Fila 1: identidad + datos editables, misma altura por columna */}
@@ -87,47 +86,6 @@ export function SummaryView({
 
         {/* Tarjeta de datos editables (correo) */}
         <ProfileDataCard email={email} onSaved={refresh} />
-      </div>
-
-      {/* Fila 2: atajos rápidos, misma altura por columna */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Link
-          href="/panel/user/seguridad"
-          className="group flex h-full items-center gap-3 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-emerald-300 hover:bg-emerald-50/50"
-        >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100">
-            <KeyRound className="size-5 text-emerald-700" aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Seguridad</p>
-            <p className="text-xs text-muted-foreground">
-              Contraseña, sesiones, 2FA y actividad.
-            </p>
-          </div>
-          <ChevronRight
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-            aria-hidden
-          />
-        </Link>
-
-        <Link
-          href="/panel/user/historial"
-          className="group flex h-full items-center gap-3 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-violet-300 hover:bg-violet-50/50"
-        >
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-violet-100">
-            <History className="size-5 text-violet-700" aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Historial</p>
-            <p className="text-xs text-muted-foreground">
-              Cada acceso y cada cambio de tu cuenta.
-            </p>
-          </div>
-          <ChevronRight
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-            aria-hidden
-          />
-        </Link>
       </div>
 
       <PhotoModal
