@@ -31,6 +31,7 @@ const bodySchema = z
     html: z.string().max(MAX_HTML).optional(),
   })
   .refine((b) => EMAIL_RE.test(b.to.trim()))
+  .refine((b) => b.subject.trim().length > 0) // "   " no es un asunto
   .refine((b) => ((b.text ?? '') + (b.html ?? '')).trim().length > 0);
 
 export async function POST(request: NextRequest) {

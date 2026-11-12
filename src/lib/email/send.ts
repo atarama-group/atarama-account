@@ -60,9 +60,22 @@ function cleanSubject(s: string): string {
   return s.replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
 }
 
+/** Nombre del remitente saneado: sin saltos (inyección de cabeceras en SMTP)
+ *  ni comillas/contrabarras (romperían el sobre «"Name" <email>»). Aplica a
+ *  los TRES proveedores: lo que se guardó en la configuración se limpia aquí,
+ *  en el último sitio antes de salir. */
+function cleanName(v: unknown): string {
+  return String(v ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/["\\]/g, '')
+    .trim()
+    .slice(0, 100);
+}
+
 type WireResult = { id: string } | { error: string };
 
 async function sendResend(v: EmailValues, input: SendEmailInput): Promise<WireResult> {
+  const name = cleanName(v.fromName);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -70,7 +83,7 @@ async function sendResend(v: EmailValues, input: SendEmailInput): Promise<WireRe
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      from: v.fromName ? `${String(v.fromName)} <${String(v.fromEmail)}>` : String(v.fromEmail),
+      from: name ? `${name} <${String(v.fromEmail)}>` : String(v.fromEmail),
       to: input.to,
       subject: input.subject,
       ...(input.text ? { text: input.text } : {}),
@@ -88,6 +101,7 @@ async function sendResend(v: EmailValues, input: SendEmailInput): Promise<WireRe
 }
 
 async function sendBrevo(v: EmailValues, input: SendEmailInput): Promise<WireResult> {
+  const name = cleanName(v.fromName);
   const res = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: {
@@ -98,7 +112,7 @@ async function sendBrevo(v: EmailValues, input: SendEmailInput): Promise<WireRes
     body: JSON.stringify({
       sender: {
         email: String(v.fromEmail),
-        ...(v.fromName ? { name: String(v.fromName) } : {}),
+        ...(name ? { name } : {}),
       },
       to: input.to.map((email) => ({ email })),
       subject: input.subject,
@@ -129,8 +143,9 @@ async function sendSmtp(v: EmailValues, input: SendEmailInput): Promise<WireResu
     greetingTimeout: TIMEOUT_MS,
     socketTimeout: TIMEOUT_MS * 2,
   });
+  const name = cleanName(v.fromName);
   const info = await transport.sendMail({
-    from: v.fromName ? `"${String(v.fromName)}" <${String(v.fromEmail)}>` : String(v.fromEmail),
+    from: name ? `"${name}" <${String(v.fromEmail)}>` : String(v.fromEmail),
     to: input.to.join(', '),
     subject: input.subject,
     ...(input.text ? { text: input.text } : {}),

@@ -51,6 +51,7 @@ const bodySchema = z
     html: z.string().max(MAX_HTML).optional(),
     replyTo: z.string().max(254).optional(),
   })
+  .refine((b) => b.subject.trim().length > 0) // "   " no es un asunto
   .refine((b) => (Array.isArray(b.to) ? b.to : [b.to]).every((e) => EMAIL_RE.test(e.trim())))
   .refine((b) => !b.replyTo || EMAIL_RE.test(b.replyTo.trim()))
   .refine((b) => ((b.text ?? '') + (b.html ?? '')).trim().length > 0);
@@ -76,9 +77,10 @@ export async function POST(request: NextRequest) {
   if (rawText.length > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
 
   // 3. Clave de API por hash: falta, mal formada, desconocida o revocada →
-  //    el mismo 401 (no se filtra el motivo).
+  //    el mismo 401 (no se filtra el motivo). El ESQUEMA del header es
+  //    case-insensitive por RFC 7235: "bearer" vale igual que "Bearer".
   const auth = request.headers.get('authorization') ?? '';
-  const rawKey = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const rawKey = auth.match(/^bearer\s+(\S+)$/i)?.[1] ?? '';
   const appKey = await verifyAppKey(rawKey);
   if (!appKey) return jsonError(401, 'Clave de API inválida.');
 

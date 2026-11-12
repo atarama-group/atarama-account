@@ -19,7 +19,8 @@ export const KEY_PREFIX = 'atma_';
 const MIN_KEY_LENGTH = KEY_PREFIX.length + 20; // rechaza truncados/basura pronto
 const MAX_KEYS = 20; // techo duro: el panel no es un generador ilimitado
 
-const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 ._-]{1,63}$/;
+// Unicode (\p{L}\p{N}): nombres reales como "Gestión Web" o "CRM Año".
+const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,63}$/u;
 
 export interface EmailAppKeyView {
   id: string;

@@ -84,6 +84,11 @@ OUT=$(K1="$KEY1" node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa
 HASH=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.emailAppKey.findFirst({where:{name:"Tienda Web"}}).then(r=>console.log(r.keyHash)).finally(()=>p.$disconnect())')
 K1HASH=$(K1="$KEY1" node -e 'console.log(require("crypto").createHash("sha256").update(process.env.K1).digest("hex"))')
 [ "$HASH" = "$K1HASH" ] && echo "$HASH" | grep -qE '^[0-9a-f]{64}$' && ok "en BD solo vive el SHA-256 de la clave" || bad "keyHash inesperado"
+CODE=$(HTTP "$BASE/api/admin/email/keys" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"Gestión Web Ñandú"}')
+[ "$CODE" = 200 ] && ok "nombre con acentos y ñ aceptado" || bad "acentos devolvió $CODE"
+CODE=$(HTTP "$BASE/api/admin/email/keys" -H "Cookie: $CK_O")
+OUT=$(node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-send-body.json","utf8"));console.log(j.keys.length===3?"ok":"no")')
+[ "$OUT" = "ok" ] && ok "listado muestra las 3 claves" || bad "listado acentos: $OUT"
 ID2=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.emailAppKey.findFirst({where:{name:"CRM"}}).then(r=>console.log(r.id)).finally(()=>p.$disconnect())')
 CODE=$(HTTP "$BASE/api/admin/email/keys" -X DELETE -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d "{\"id\":\"$ID2\"}")
 [ "$CODE" = 200 ] && ok "clave CRM revocada" || bad "DELETE CRM devolvió $CODE"
@@ -96,6 +101,12 @@ CODE=$(APP "atma_basuradeprueba1234567890abcdefghijkl" -X POST -H 'Content-Type:
 [ "$CODE" = 401 ] && [ "$(cat /tmp/qa-send-body.json)" = "$MSG1" ] && ok "clave desconocida: mismo 401 (sin pistas)" || bad "clave basura: $CODE"
 CODE=$(APP "$KEY2" -X POST -H 'Content-Type: application/json' -d '{}')
 [ "$CODE" = 401 ] && [ "$(cat /tmp/qa-send-body.json)" = "$MSG1" ] && ok "clave REVOCADA: mismo 401" || bad "clave revocada: $CODE"
+# RFC 7235: el esquema es case-insensitive → autentica y llega al proveedor
+# (key falsa → 502); si fuese case-sensitive daría 401.
+CODE=$(curl -s -o /tmp/qa-send-body.json -w '%{http_code}' -H "X-Forwarded-For: 10.8.77.7" \
+  -H "authorization: bearer $KEY1" -X POST -H 'Content-Type: application/json' \
+  -d '{"to":"a@b.co","subject":"x","text":"hola"}' "$BASE/api/email/send")
+[ "$CODE" = 502 ] && ok "esquema 'bearer' en minúsculas autentica (RFC 7235)" || bad "bearer minúsculas: $CODE"
 
 echo "== 4. Endpoint de apps: cuerpo estricto (con clave válida) =="
 P() { APP "$KEY1" -X POST -H 'Content-Type: application/json' -d "$1" >/dev/null; }
@@ -107,6 +118,8 @@ CODE=$(APP "$KEY1" -X POST -H 'Content-Type: application/json' -d "{\"to\":[$(se
 [ "$CODE" = 400 ] && ok "26 destinos: 400 (máx. 25)" || bad "26 destinos devolvió $CODE"
 CODE=$(APP "$KEY1" -X POST -H 'Content-Type: application/json' -d '{"to":"a@b.co","subject":"","text":"hola"}')
 [ "$CODE" = 400 ] && ok "asunto vacío: 400" || bad "asunto vacío devolvió $CODE"
+CODE=$(APP "$KEY1" -X POST -H 'Content-Type: application/json' -d '{"to":"a@b.co","subject":"     ","text":"hola"}')
+[ "$CODE" = 400 ] && ok "asunto en blanco (solo espacios): 400" || bad "asunto blanco devolvió $CODE"
 CODE=$(APP "$KEY1" -X POST -H 'Content-Type: application/json' -d '{"to":"a@b.co","subject":"x"}')
 [ "$CODE" = 400 ] && ok "sin text ni html: 400" || bad "sin cuerpo devolvió $CODE"
 CODE=$(APP "$KEY1" -X POST -H 'Content-Type: application/json' -d '{"to":"a@b.co","subject":"x","text":"hola","from":"falso@grupo.dev"}')
