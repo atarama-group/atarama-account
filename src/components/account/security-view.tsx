@@ -1,11 +1,14 @@
-// Atarama Account — pestaña "Seguridad": dos acciones lado a lado (cambiar
-// contraseña y sesiones activas, cada una abre su modal), verificación en dos
-// pasos e historial de actividad como tarjetas. Formularios y listas pesadas
-// en modal; la página respira.
+// Atarama Account — pestaña "Seguridad": cuatro tarjetas idénticas en
+// cuadrícula (cambiar contraseña, sesiones activas, verificación en dos pasos
+// e historial de actividad). Ninguna muestra su contenido en la página: el
+// click —o la flecha al borde— abre su modal. Los formularios y listas pesadas
+// viven dentro del modal; la página respira y cada fila de tiles comparte
+// altura (h-full en ActionTile).
 'use client';
 
 import { useState } from 'react';
-import { ChevronRight, KeyRound, MonitorSmartphone } from 'lucide-react';
+import { KeyRound, MonitorSmartphone } from 'lucide-react';
+import { ActionTile } from './action-tile';
 import { ChangePasswordModal } from './change-password-modal';
 import { TwoFactorCard } from './two-factor-card';
 import { SessionsModal } from './sessions-modal';
@@ -13,37 +16,6 @@ import { ActivityCard } from './activity-card';
 
 interface SecurityViewProps {
   username: string;
-}
-
-/** Botón-tile de acción: icono + título + descripción, con flecha al borde. */
-function ActionTile(props: {
-  onClick: () => void;
-  icon: React.ReactNode;
-  iconClass: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={props.onClick}
-      className="group flex items-center gap-4 rounded-xl border bg-card p-5 text-left shadow-sm transition-colors hover:bg-accent/40"
-    >
-      <div
-        className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${props.iconClass}`}
-      >
-        {props.icon}
-      </div>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{props.title}</span>
-        <span className="block text-sm text-muted-foreground">{props.description}</span>
-      </span>
-      <ChevronRight
-        className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-        aria-hidden
-      />
-    </button>
-  );
 }
 
 export function SecurityView({ username }: SecurityViewProps) {
@@ -59,7 +31,7 @@ export function SecurityView({ username }: SecurityViewProps) {
         </p>
       </div>
 
-      {/* Acciones lado a lado: contraseña | sesiones, cada una en su modal */}
+      {/* Las 4 tarjetas en cuadrícula; cada tile estira a la altura de su vecino */}
       <div className="grid gap-3 sm:grid-cols-2">
         <ActionTile
           onClick={() => setPasswordOpen(true)}
@@ -75,10 +47,6 @@ export function SecurityView({ username }: SecurityViewProps) {
           title="Sesiones activas"
           description="Dónde está tu cuenta abierta. Cierra con un clic la que no reconozcas."
         />
-      </div>
-
-      {/* Verificación e historial, uno al costado del otro en pantallas anchas */}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
         <TwoFactorCard />
         <ActivityCard />
       </div>

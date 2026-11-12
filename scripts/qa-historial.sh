@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # QA del Historial de actividad: API (paginación, borrado uno/todos, export
-# JSON, propiedad de los datos) + navegador real (tarjetas lado a lado, botón
-# a la pestaña, paginación, borrado total con confirmación).
+# JSON, propiedad de los datos) + navegador real (tiles de Seguridad con
+# flecha, modal de actividad, paginación, salto a la pestaña y borrado total
+# con confirmación).
 # TODO en UNA llamada: el sandbox mata procesos entre llamadas.
 # Nota: en producción la cookie es __Host- con Secure; curl no la reenvía por
 # http://, así que se captura del Set-Cookie y se manda como cabecera.
@@ -68,7 +69,7 @@ HAS=$(curl -s -H "Cookie: $CK_A" "$BASE/api/auth/activity?pageSize=3" | grep -c 
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/auth/activity" -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d "{\"id\":\"$ID_A\"}")
 [ "$CODE" = 404 ] && ok "reborrar el mismo id: 404" || bad "reborrar devolvió $CODE"
 
-echo "== 5. Navegador: tarjeta compacta y modal de actividad =="
+echo "== 5. Navegador: tiles de Seguridad y modal de actividad =="
 agent-browser open "$BASE" >/dev/null 2>&1
 agent-browser cookies clear >/dev/null 2>&1   # el navegador puede traer sesión de otro QA
 agent-browser open "$BASE" >/dev/null 2>&1
@@ -82,12 +83,20 @@ agent-browser wait --text "Verificación en dos pasos" --timeout 10000 >/dev/nul
 # El login del navegador acaba de añadir un evento: total dinámico, no fijo.
 T_A=$(curl -s -H "Cookie: $CK_A" "$BASE/api/auth/activity?pageSize=1" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>console.log(JSON.parse(d).total))')
 [ "$T_A" -ge 11 ] && ok "total actual de A: $T_A eventos" || { bad "total de A insuficiente: $T_A"; exit 1; }
-# La tarjeta NO muestra contenido hasta que se pulsa el botón (queja del dueño)
+# La tarjeta NO muestra contenido hasta que se pulsa (queja del dueño)
 N=$(agent-browser get count 'button[aria-label^="Eliminar evento"]' 2>/dev/null | tr -dc '0-9')
-[ "$N" = "0" ] && ok "sin pulsar nada, la tarjeta no muestra ningún evento" || bad "contenido visible sin pulsar: $N filas"
+[ "$N" = "0" ] && ok "sin pulsar nada, ninguna tarjeta muestra eventos" || bad "contenido visible sin pulsar: $N filas"
+# Sin botones sueltos: el 2FA se abre desde el tile con la flecha (queja del dueño)
+N=$(agent-browser get count 'button:has-text("Activar")' 2>/dev/null | tr -dc '0-9')
+[ "$N" = "0" ] && ok "no hay botón suelto Activar (todo es tile)" || bad "quedan $N botones Activar"
 agent-browser screenshot qa-shots/hist-01-seguridad.png >/dev/null 2>&1
-agent-browser find role button click --name "Ver actividad" >/dev/null 2>&1
-agent-browser wait --text "Actividad reciente" --timeout 10000 >/dev/null 2>&1 && ok "el botón abre el MODAL de actividad" || bad "el modal no abrió"
+# El tile del 2FA abre el modal de alta con QR
+agent-browser find role button click --name "Verificación en dos pasos" >/dev/null 2>&1
+agent-browser wait --text "Paso 1 de 2" --timeout 10000 >/dev/null 2>&1 && ok "el tile del 2FA abre el modal de alta" || bad "el tile 2FA no abrió el modal"
+agent-browser press Escape >/dev/null 2>&1; sleep 1
+# El tile del Historial abre el MODAL de actividad
+agent-browser find role button click --name "Historial de actividad" >/dev/null 2>&1
+agent-browser wait --text "Actividad reciente" --timeout 10000 >/dev/null 2>&1 && ok "el tile del Historial abre el MODAL de actividad" || bad "el modal no abrió"
 sleep 1
 N=$(agent-browser get count 'button[aria-label^="Eliminar evento"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "10" ] && ok "modal página 1: 10 eventos con su papelera" || bad "filas en el modal: $N"
