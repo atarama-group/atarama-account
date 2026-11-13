@@ -59,7 +59,10 @@ try {
 cleanup_user
 
 # ── Arrancar servidor ────────────────────────────────────────────────────────
-pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; rm -rf .next; sleep 2
+# MATA TAMBIÉN el standalone de la suite anterior: si sobrevive, sigue en el
+# :3000 y el rm -rf .next de abajo borra los ficheros que está sirviendo
+# (500s a mitad de suite, exactamente lo que pasaba al encadenar suites).
+pkill -f "standalone/server.js" 2>/dev/null; pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; rm -rf .next; sleep 2
 setsid bash -c 'exec bun run dev > /dev/null 2>&1' &
 for i in $(seq 1 60); do
   curl -s --max-time 2 "$BASE/api" 2>/dev/null | rg -q '"ok":true' && break; sleep 1
@@ -255,14 +258,17 @@ ab find role button click --name "Entrar" >/dev/null 2>&1
 ab wait --text "Username" --timeout 30000 >/dev/null 2>&1
 ab find label "Username" fill "$U" >/dev/null 2>&1
 ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
-# Submit EXPLÍCITO (el botón "Entrar" del formulario, no la pestaña) + un
-# reintento: press Enter a veces dispara antes de que React monte el submit.
-ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
-ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 15000 >/dev/null 2>&1 || {
-  ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
-  ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 15000 >/dev/null 2>&1
-}
-ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 30000 >/dev/null 2>&1 \
+# Submit con TRES caminos alternos y reintentos (flake ocasional del modal):
+# Enter, click del submit del formulario y re-Enter. El input #login-2fa SOLO
+# existe en el paso 2FA (test por elemento, no por texto).
+LOGIN_STEP=0
+for i in 1 2 3; do
+  ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 12000 >/dev/null 2>&1 && { LOGIN_STEP=1; break; }
+  [ "$i" = "1" ] && ab press Enter >/dev/null 2>&1
+  [ "$i" = "2" ] && ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
+  [ "$i" = "3" ] && ab press Enter >/dev/null 2>&1
+done
+ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 20000 >/dev/null 2>&1 \
   && ok "UI: tras credenciales aparece el paso 2FA" || bad "UI: no aparece el paso 2FA"
 
 T=$(totp "$SEC")
