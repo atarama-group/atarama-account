@@ -269,14 +269,20 @@ echo "== 11. Navegador: flujo completo de inicio federado =="
 HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"name":"App Navegador","redirectUris":["'"$CALLBACK"'"]}'
 CID2=$(JGET app.clientId)
 AUTH_URL="$BASE/api/oidc/authorize?response_type=code&client_id=$CID2&redirect_uri=$CALLBACK&state=st11&nonce=n-11"
+# Pre-calienta el login por API antes del navegador (lección de qa-2fa): con el
+# standalone recién arrancado, la PRIMERA compilación del POST /api/auth/login
+# podía superar la espera del navegador y cascaba el SSO completo.
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 10.9.61.1' -d '{"username":"warmup-no-existe","password":"Warmup1a!"}' || true
+sleep 1
 agent-browser cookies clear >/dev/null 2>&1
 agent-browser open "$AUTH_URL" >/dev/null 2>&1
 agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser wait --text "Username" --timeout 10000 >/dev/null 2>&1
+agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1
 agent-browser find label "Username" fill "$USER1" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --text "Entrar en «App Navegador»" --timeout 15000 >/dev/null 2>&1 && ok "tras el login: consentimiento de la app (SSO real)" || bad "sin consentimiento: $(agent-browser get url)"
+agent-browser wait --text "Entrar en «App Navegador»" --timeout 30000 >/dev/null 2>&1 && ok "tras el login: consentimiento de la app (SSO real)" || bad "sin consentimiento: $(agent-browser get url)"
 agent-browser screenshot qa-shots/oidc-01-consentimiento.png >/dev/null 2>&1
 # El callback de la "app" (localhost:9099): un mini-servidor captura la URL
 # de retorno EXACTA que el navegador recibe — como haría la app real.

@@ -44,7 +44,7 @@ const MAX_REF = 200;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Importe en USD: 0.50–100 000 con como mucho 2 decimales (el número en JSON
-// no tiene formato; la regla es sobre su valor redondeado).
+// no tiene formato; la regla se aplica sobre céntimos, ver el refine).
 const AMOUNT_MIN = 0.5;
 const AMOUNT_MAX = 100_000;
 const urlHttps = z.string().max(300).refine((u) => /^https:\/\/[^\s]+$/.test(u));
@@ -66,8 +66,12 @@ const bodySchema = z
   .refine((b) => b.description.trim().length > 0)
   .refine((b) => {
     if (b.amount < AMOUNT_MIN || b.amount > AMOUNT_MAX) return false;
-    // máx. 2 decimales: 49.99 vale, 49.999 no
-    return Math.round(b.amount * 100) === b.amount * 100;
+    // Máx. 2 decimales SIN la trampa de coma flotante: 19.99×100 da
+    // 1998.9999999999998 y una comparación exacta rechazaría un importe
+    // PERFECTAMENTE válido (bug hallado en la auditoría v3). Se valida en
+    // céntimos redondeados con tolerancia de 1e-6.
+    const cents = Math.round(b.amount * 100);
+    return Math.abs(cents - b.amount * 100) <= 1e-6;
   })
   .refine((b) => !b.payerEmail || EMAIL_RE.test(b.payerEmail.trim()));
 

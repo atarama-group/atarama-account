@@ -38,6 +38,12 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.paymentAppKey.deleteMany({});await p.mercadoPagoConfig.deleteMany({});await p.emailAppKey.deleteMany({where:{name:{startsWith:'App Pagos'}}});await p.oidcClient.deleteMany({where:{name:{startsWith:'App Pagos'}}});})().finally(()=>p.\$disconnect())" \
   && ok "pre-limpieza" || bad "pre-limpieza falló"
 
+# Higiene del entorno (auditoría v3): si una ejecución anterior murió a media
+# sección de fallback, el standalone/.env queda contaminado con tokens de
+# prueba y los tests de 503/502 se vuelven no deterministas. Se limpian.
+node -e "const fs=require('fs');const p='.next/standalone/.env';let c='';try{c=fs.readFileSync(p,'utf8')}catch{};const out=c.split('\n').filter(l=>!/^(MERCADOPAGO_ACCESS_TOKEN|MP_ACCESS_TOKEN|MERCADO_PAGO_ACCESS_TOKEN|RESEND_API_KEY|BREVO_API_KEY)=/.test(l)).join('\n');if(out!==c)fs.writeFileSync(p,out)" \
+  && ok ".env del standalone sin restos de proveedores" || bad "higiene del .env falló"
+
 HTTP() {
   local XFF="10.12.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
   local OUT
@@ -100,6 +106,10 @@ PB '{"amount":0.1,"description":"x"}'
 assert_eq "importe < 0.50 → 400" "$R_CODE" "400"
 PB '{"amount":49.999,"description":"x"}'
 assert_eq "importe con 3 decimales → 400" "$R_CODE" "400"
+PB '{"amount":19.99,"description":"x"}'
+assert_eq "importe válido 19.99 NO rechazado (bug coma flotante v3) → 503" "$R_CODE" "503"
+PB '{"amount":2.99,"description":"x"}'
+assert_eq "importe válido 2.99 NO rechazado → 503" "$R_CODE" "503"
 PB '{"amount":"50","description":"x"}'
 assert_eq "importe como texto → 400" "$R_CODE" "400"
 PB '{"amount":50,"description":"   "}'
