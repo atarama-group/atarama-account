@@ -27,7 +27,8 @@ export async function signChallenge(userId: string): Promise<string> {
 /** Valida el reto y devuelve userId + jti, o null si expiró/manipulado/no es reto. */
 export async function verifyChallenge(token: string): Promise<{ userId: string; jti: string } | null> {
   try {
-    const { payload } = await jwtVerify(token, secret());
+    // Algoritmo CLAVADO (HS256): mismo criterio que la sesión.
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ['HS256'] });
     if (payload.purpose !== '2fa') return null;
     if (typeof payload.sub !== 'string' || typeof payload.jti !== 'string') return null;
     return { userId: payload.sub, jti: payload.jti };

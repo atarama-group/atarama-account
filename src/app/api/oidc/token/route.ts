@@ -31,21 +31,35 @@ const oauthError = (status: number, error: string, description: string) =>
     headers: { 'Cache-Control': 'no-store', ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="atarama-account"' } : {}) },
   });
 
-/** Lee el cuerpo en form-urlencoded (la spec) o JSON (comodidad). */
-async function readParams(request: NextRequest): Promise<Map<string, string>> {
+const MAX_TOKEN_BODY = 64 * 1024; // ningún canje real pasa de unos pocos KB
+
+/** Lee el cuerpo en form-urlencoded (la spec) o JSON (comodidad), CON TOPE:
+ *  se comprueba content-length ANTES de leer y se re-mide en bytes después —
+ *  sin tope, un POST gigantesco reservaría memoria sin control (auto-DoS).
+ *  multipart NO se acepta: RFC 6749 manda application/x-www-form-urlencoded. */
+async function readParams(request: NextRequest): Promise<Map<string, string> | null> {
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > MAX_TOKEN_BODY) return null;
+  const rawText = await request.text().catch(() => null);
+  if (rawText === null || Buffer.byteLength(rawText) > MAX_TOKEN_BODY) return null;
+
   const params = new Map<string, string>();
   const contentType = request.headers.get('content-type') ?? '';
   if (contentType.includes('application/json')) {
-    const json = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-    for (const [k, v] of Object.entries(json)) {
-      if (typeof v === 'string') params.set(k, v);
+    let json: unknown;
+    try {
+      json = JSON.parse(rawText);
+    } catch {
+      return params; // JSON inválido: los checks de abajo lo rechazan igual
     }
-  } else {
-    const form = await request.formData().catch(() => null);
-    if (form) {
-      for (const [k, v] of form.entries()) {
+    if (json && typeof json === 'object' && !Array.isArray(json)) {
+      for (const [k, v] of Object.entries(json as Record<string, unknown>)) {
         if (typeof v === 'string') params.set(k, v);
       }
+    }
+  } else {
+    for (const [k, v] of new URLSearchParams(rawText)) {
+      params.set(k, v);
     }
   }
   // La cabecera Basic manda sobre el body si llegan ambos.
@@ -70,6 +84,7 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
 
   const params = await readParams(request);
+  if (!params) return oauthError(400, 'invalid_request', 'Cuerpo demasiado grande o ilegible.');
   if (params.get('grant_type') !== 'authorization_code') {
     return oauthError(400, 'unsupported_grant_type', 'Solo grant_type=authorization_code.');
   }

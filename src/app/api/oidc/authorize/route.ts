@@ -107,7 +107,20 @@ export async function POST(request: NextRequest) {
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
 
-  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  // Cuerpo JSON CON TOPE (el consentimiento manda unos pocos KB): sin él, un
+  // POST gigantesco reservaría memoria sin control (auto-DoS barato).
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > 64 * 1024) return jsonError(413, 'Cuerpo demasiado grande.');
+  const rawBody = await request.text().catch(() => null);
+  if (rawBody === null || Buffer.byteLength(rawBody) > 64 * 1024) {
+    return jsonError(413, 'Cuerpo demasiado grande.');
+  }
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = JSON.parse(rawBody) as Record<string, unknown> | null;
+  } catch {
+    body = null;
+  }
   if (!body) return jsonError(400, 'Cuerpo inválido.');
 
   const client = await activeClientByClientId(body.clientId);

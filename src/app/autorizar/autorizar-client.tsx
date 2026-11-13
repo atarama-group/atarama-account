@@ -104,8 +104,8 @@ export function AutorizarClient({ data, error }: { data: AutorizarData | null; e
         </div>
 
         <p className="mt-4 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-          No se comparte tu contraseña ni tu correo. El acceso se retira revocando la app desde
-          Admin · Aplicaciones: sus claves y tokens mueren al instante.
+          No se comparte tu contraseña ni tu correo. Puedes retirar este acceso cuando quieras
+          desde tu panel: Aplicaciones conectadas.
         </p>
 
         {failed && (

@@ -48,7 +48,10 @@ async function hasValidSession(request: NextRequest): Promise<boolean> {
   let sub: string | undefined;
   let jti: string | undefined;
   try {
-    const { payload } = await jwtVerify(token, new TextEncoder().encode(requireEnv('AUTH_SECRET')));
+    // Algoritmo CLAVADO (HS256): mismo criterio que session.ts.
+    const { payload } = await jwtVerify(token, new TextEncoder().encode(requireEnv('AUTH_SECRET')), {
+      algorithms: ['HS256'],
+    });
     sub = typeof payload.sub === 'string' ? payload.sub : undefined;
     jti = typeof payload.jti === 'string' ? payload.jti : undefined;
   } catch {

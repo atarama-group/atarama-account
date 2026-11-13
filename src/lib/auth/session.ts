@@ -57,7 +57,10 @@ export async function getSession(): Promise<ActiveSession | null> {
   let sub: string | undefined;
   let jti: string | undefined;
   try {
-    const { payload } = await jwtVerify(token, secret());
+    // Algoritmo CLAVADO: el token solo puede ser HS256 (defensa en profundidad
+    // contra confusiones de algoritmo; jose con secreto simétrico ya limita,
+    // pero el pin explícito lo deja sin ambigüedad).
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ['HS256'] });
     sub = typeof payload.sub === 'string' ? payload.sub : undefined;
     jti = typeof payload.jti === 'string' ? payload.jti : undefined;
   } catch {

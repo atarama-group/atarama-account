@@ -255,8 +255,13 @@ ab find role button click --name "Entrar" >/dev/null 2>&1
 ab wait --text "Username" --timeout 30000 >/dev/null 2>&1
 ab find label "Username" fill "$U" >/dev/null 2>&1
 ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
-ab press Enter >/dev/null 2>&1
-# El input #login-2fa SOLO existe en el paso 2FA (test por elemento, no por texto)
+# Submit EXPLÍCITO (el botón "Entrar" del formulario, no la pestaña) + un
+# reintento: press Enter a veces dispara antes de que React monte el submit.
+ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
+ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 15000 >/dev/null 2>&1 || {
+  ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
+  ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 15000 >/dev/null 2>&1
+}
 ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: tras credenciales aparece el paso 2FA" || bad "UI: no aparece el paso 2FA"
 
@@ -273,27 +278,31 @@ for i in 1 2 3; do
   ab wait --text "Verificación en dos pasos" --timeout 20000 >/dev/null 2>&1 && break
   ab open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 done
-# El botón "Regenerar" solo se renderiza con 2FA activa (el historial también
-# contiene la palabra "activada": no vale ese texto como test).
-ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Regenerar'))" --timeout 30000 >/dev/null 2>&1 \
+# La tarjeta (ActionTile) muestra 2FA activa por su descripción «Te quedan…»;
+# el botón "Regenerar" NO está en la página: vive dentro del modal de opciones
+# que se abre al pulsar la tarjeta.
+ab wait --text "Te quedan" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: tarjeta muestra 2FA activada" || bad "UI: sin badge activada"
+ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Verificación en dos pasos'))?.click()" >/dev/null 2>&1
+ab wait --text "Regenerar códigos de recuperación" --timeout 30000 >/dev/null 2>&1 \
+  && ok "UI: modal de opciones de 2FA abierto" || bad "UI: sin modal de opciones"
 
-# Desactivar desde la UI: modal contraseña + código
-ab find role button click --name "Desactivar" >/dev/null 2>&1
+# Desactivar desde la UI: opciones → modal contraseña + código
+ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Desactivar'))?.click()" >/dev/null 2>&1
 ab wait --text "contraseña y un código" --timeout 30000 >/dev/null 2>&1
 ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
-T=$(totp "$SEC")
+# +40 s: el periodo ACTUAL ya fue consumido por las pruebas API de arriba
+# (anti-replay atómico: el mismo código de este paso sería rechazado).
+T=$(totp_at "$SEC" 40)
 ab find label "Código de la app o de recuperación" fill "$T" >/dev/null 2>&1
 ab wait --fn "[...document.querySelectorAll('form button')].some(b => b.textContent.includes('Desactivar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
 ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.includes('Desactivar'))?.click()" >/dev/null 2>&1
 ab wait --text "Añade un segundo candado" --timeout 30000 >/dev/null 2>&1 \
-  && ok "UI: desactivada desde el modal (vuelve el botón Activar)" || bad "UI: no se desactivó"
+  && ok "UI: desactivada desde el modal" || bad "UI: no se desactivó"
 
-# Activar desde la UI: modal QR → código → códigos de recuperación.
-# El botón se deshabilita mientras carga el estado: esperar a que esté ACTIVO
-# antes de pulsarlo (un click sobre un disabled no hace nada).
-ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Activar' && !b.disabled)" --timeout 30000 >/dev/null 2>&1
-ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Activar')?.click()" >/dev/null 2>&1
+# Activar desde la UI: pulsar la tarjeta (la deshabilitada abre el alta) →
+# modal QR → código → códigos de recuperación.
+ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Verificación en dos pasos'))?.click()" >/dev/null 2>&1
 ab wait --text "Paso 1 de 2" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: modal de alta con QR abierto" || bad "UI: modal de alta no abrió"
 ab screenshot "$QA/20-2fa-qr.png" >/dev/null 2>&1
@@ -310,9 +319,9 @@ NC=$(ab eval "[...document.querySelectorAll('code')].filter(c => c.textContent.i
 [ "$NC" = "10" ] && ok "UI: 10 códigos de recuperación en el grid" || bad "UI: códigos=$NC"
 ab screenshot "$QA/21-2fa-codigos.png" >/dev/null 2>&1
 ab find role button click --name "Ya los guardé" >/dev/null 2>&1
-# Solo con 2FA activa se renderiza "Regenerar códigos" (el historial también
-# contiene la palabra "activada": no vale ese texto como test).
-ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Regenerar'))" --timeout 30000 >/dev/null 2>&1 \
+# Tras cerrar el alta, la tarjeta recarga el estado: activada = «Te quedan…»
+# (el historial también contiene la palabra "activada": no vale ese texto).
+ab wait --text "Te quedan" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: tras el alta queda activada con contador" || bad "UI: alta no completada"
 
 # ══ FASE C: rate limit de /2fa/verify (por IP y por cuenta) ══════════════════

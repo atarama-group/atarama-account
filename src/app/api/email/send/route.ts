@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
   const declared = Number(request.headers.get('content-length') ?? 0);
   if (declared > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
   const rawText = await request.text().catch(() => '');
-  if (rawText.length > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
+  if (Buffer.byteLength(rawText) > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
 
   // 3. Clave de API por hash: falta, mal formada, desconocida o revocada →
   //    el mismo 401 (no se filtra el motivo). El ESQUEMA del header es

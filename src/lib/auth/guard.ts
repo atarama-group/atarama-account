@@ -78,7 +78,9 @@ export async function parseBody<T>(
 
   const rawText = await request.text().catch(() => null);
   if (rawText === null) return jsonError(400, 'Cuerpo JSON inválido.');
-  if (rawText.length > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
+  // POR BYTES, no por caracteres: con UTF-8 multibyte, un cuerpo de "64 KB de
+  // caracteres" puede pesar hasta 4× más en memoria. El tope real es este.
+  if (Buffer.byteLength(rawText) > MAX_BODY_BYTES) return jsonError(413, 'Cuerpo demasiado grande.');
 
   let raw: unknown;
   try {

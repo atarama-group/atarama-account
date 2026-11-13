@@ -68,6 +68,12 @@ export async function POST(request: NextRequest) {
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
 
+  // Tope ANTES de parsear: request.formData() buffera el cuerpo COMPLETO en
+  // memoria, y sin este check un POST multipart gigantesco lo haría por gusto
+  // (auto-DoS barato). 600 KB deja margen de sobra para los 512 KB + multipart.
+  const declared = Number(request.headers.get('content-length') ?? 0);
+  if (declared > 600 * 1024) return jsonError(413, 'La foto supera el máximo de 512 KB.');
+
   let form: FormData;
   try {
     form = await request.formData();

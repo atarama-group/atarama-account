@@ -12,6 +12,13 @@ import { Hero } from '@/components/landing/hero';
 import { AuthModal, AuthTab } from '@/components/auth/auth-modal';
 import { useToast } from '@/hooks/use-toast';
 
+/** ¿Es un destino interno seguro para ?next=? Empieza por "/" (ruta propia),
+ *  no es protocolo-relativo («//host») y SIN contrabarras: el parser de URLs
+ *  trata «/\evil.com» como «//evil.com» (open redirect clásico). */
+function isSafeNext(next: string): boolean {
+  return next.startsWith('/') && !next.startsWith('//') && !next.includes('\\');
+}
+
 export function HomeClient() {
   const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
@@ -25,7 +32,7 @@ export function HomeClient() {
   useEffect(() => {
     if (loading || !username) return;
     const next = new URLSearchParams(window.location.search).get('next') ?? '';
-    if (next.startsWith('/') && !next.startsWith('//')) {
+    if (isSafeNext(next)) {
       // Navegación COMPLETA: next apunta a una ruta de API (authorize) cuyo
       // 302 debe ejecutarlo el navegador, no la navegación RSC.
       window.location.assign(next);
@@ -44,7 +51,7 @@ export function HomeClient() {
     // autorización de otra app del grupo — al entrar, vuelve ahí con una
     // navegación completa (la API responde 302 → /autorizar).
     const next = new URLSearchParams(window.location.search).get('next') ?? '';
-    if (next.startsWith('/') && !next.startsWith('//')) {
+    if (isSafeNext(next)) {
       window.location.assign(next);
       return;
     }

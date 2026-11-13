@@ -30,9 +30,19 @@ async function handle(request: NextRequest) {
 
   const user = await db.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, username: true, role: true, photoUpdatedAt: true, createdAt: true },
+    select: {
+      id: true,
+      username: true,
+      role: true,
+      photoUpdatedAt: true,
+      createdAt: true,
+      suspendedAt: true, // suspensión fresca: el token (1 h) NO la sobrevive
+    },
   });
-  if (!user) return invalidToken();
+  // Cuenta suspendida o borrada → invalid_token: una suspensión corta también
+  // la identidad que las apps hermanas ven, al instante y sin esperar la hora
+  // de vida del access_token (mismo criterio que la sesión del panel).
+  if (!user || user.suspendedAt) return invalidToken();
 
   return NextResponse.json(
     userClaims(baseUrlOf(request), user),
