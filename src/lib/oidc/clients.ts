@@ -1,10 +1,11 @@
 // Atarama Account — registro de apps hermanas (Admin · Aplicaciones).
 //
 // Una app registrada = un cliente OIDC (para iniciar sesión con Atarama
-// Account) + SU clave de correo (POST /api/email/send), creada
+// Account) + SU clave de correo (POST /api/email/send) + SU clave de cobro
+// (POST /api/payments, enlaces de pago en dólares vía MercadoPago), creadas
 // automáticamente en la misma transacción: el owner registra una app y ya
-// puede autenticar usuarios y enviar correo. El client_secret y la clave
-// email son secretos de un solo vistazo: la BD guarda solo hashes SHA-256.
+// puede autenticar usuarios, enviar correo y cobrar. El client_secret y las
+// dos claves son secretos de un solo vistazo: la BD guarda solo hashes SHA-256.
 import { createHash, randomBytes } from 'crypto';
 import { timingSafeEqual } from 'crypto';
 import { db } from '@/lib/db';
@@ -48,17 +49,37 @@ export interface OidcAppView {
     lastUsedAt: string | null;
     revokedAt: string | null;
   } | null;
+  paymentKey: {
+    id: string;
+    keyPrefix: string;
+    lastUsedAt: string | null;
+    revokedAt: string | null;
+  } | null;
 }
 
-/** Lista las apps con su clave de email enlazada. NUNCA secretos ni hashes. */
+/** Lista las apps con SUS claves enlazadas (email y pagos). NUNCA secretos. */
 export async function listApps(): Promise<OidcAppView[]> {
   const rows = await db.oidcClient.findMany({ orderBy: { createdAt: 'desc' } });
   const keys = await db.emailAppKey.findMany({
     where: { oidcClientId: { not: null } },
   });
+  const payKeys = await db.paymentAppKey.findMany({
+    where: { oidcClientId: { not: null } },
+  });
   const byClient = new Map(keys.map((k) => [k.oidcClientId as string, k]));
+  const payByClient = new Map(payKeys.map((k) => [k.oidcClientId as string, k]));
+  const keyView = (k?: (typeof keys)[number]) =>
+    k
+      ? {
+          id: k.id,
+          keyPrefix: k.keyPrefix,
+          lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
+          revokedAt: k.revokedAt?.toISOString() ?? null,
+        }
+      : null;
   return rows.map((r) => {
     const key = byClient.get(r.clientId);
+    const payKey = payByClient.get(r.clientId);
     return {
       id: r.id,
       name: r.name,
@@ -68,14 +89,8 @@ export async function listApps(): Promise<OidcAppView[]> {
       lastAuthAt: r.lastAuthAt?.toISOString() ?? null,
       revokedAt: r.revokedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
-      emailKey: key
-        ? {
-            id: key.id,
-            keyPrefix: key.keyPrefix,
-            lastUsedAt: key.lastUsedAt?.toISOString() ?? null,
-            revokedAt: key.revokedAt?.toISOString() ?? null,
-          }
-        : null,
+      emailKey: keyView(key),
+      paymentKey: keyView(payKey),
     };
   });
 }
@@ -96,11 +111,15 @@ export type RegisterResult =
       clientSecret: string;
       /** Clave de email cruda: SOLO vive en esta respuesta. */
       emailKey: string;
+      /** Clave de cobro cruda (MercadoPago centralizado): UNA vez. */
+      paymentKey: string;
       app: OidcAppView;
     }
   | { ok: false; error: string };
 
-/** Registra una app: cliente OIDC + clave de email, en una sola transacción. */
+/** Registra una app: cliente OIDC + clave de email + clave de cobro, en una
+ *  sola transacción. El owner registra una app y ya puede autenticar
+ *  usuarios, enviar correo Y crear enlaces de pago en dólares. */
 export async function registerApp(
   name: unknown,
   redirectUris: unknown,
@@ -129,6 +148,7 @@ export async function registerApp(
   const clientId = CLIENT_ID_PREFIX + randomBytes(18).toString('base64url');
   const clientSecret = SECRET_PREFIX + randomBytes(32).toString('base64url');
   const emailKeyRaw = 'atma_' + randomBytes(32).toString('base64url');
+  const paymentKeyRaw = 'atpa_' + randomBytes(32).toString('base64url');
 
   try {
     const created = await db.$transaction(async (tx) => {
@@ -150,12 +170,22 @@ export async function registerApp(
           createdBy,
         },
       });
+      await tx.paymentAppKey.create({
+        data: {
+          name: clean,
+          keyHash: sha256(paymentKeyRaw),
+          keyPrefix: paymentKeyRaw.slice(0, 13),
+          oidcClientId: clientId,
+          createdBy,
+        },
+      });
       return client;
     });
     return {
       ok: true,
       clientSecret,
       emailKey: emailKeyRaw,
+      paymentKey: paymentKeyRaw,
       app: (await listApps()).find((a) => a.id === created.id)!,
     };
   } catch (error) {
@@ -232,7 +262,8 @@ export async function rotateSecret(
   return { ok: true, clientSecret };
 }
 
-/** Revoca la app: cliente, SU clave de email y sus tokens vivos, al instante. */
+/** Revoca la app: cliente, SUS claves (email y cobro) y sus tokens vivos,
+ *  al instante. */
 export async function revokeApp(
   id: unknown,
 ): Promise<{ ok: true; name: string } | { ok: false }> {
@@ -242,6 +273,10 @@ export async function revokeApp(
   await db.$transaction([
     db.oidcClient.update({ where: { id }, data: { revokedAt: new Date() } }),
     db.emailAppKey.updateMany({
+      where: { oidcClientId: row.clientId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+    db.paymentAppKey.updateMany({
       where: { oidcClientId: row.clientId, revokedAt: null },
       data: { revokedAt: new Date() },
     }),

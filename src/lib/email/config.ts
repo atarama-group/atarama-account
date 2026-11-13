@@ -10,6 +10,7 @@
 //   · `active` es EXCLUSIVO: activar un proveedor apaga a los demás.
 import { db } from '@/lib/db';
 import { sealSecret, openSecret } from '@/lib/auth/secret-box';
+import { envProvider } from './env-credentials';
 import { EMAIL_PROVIDERS, providerSpec, type EmailProviderId } from './providers';
 
 export type EmailValues = Record<string, string | number | boolean>;
@@ -125,12 +126,19 @@ export interface EmailProviderStatus {
   values: EmailValues;
   updatedAt: string | null;
   updatedBy: string;
+  /** true = hay credenciales de ESTE proveedor en el entorno (.env/variables
+   *  del sistema): el envío funciona aunque aquí no haya nada guardado. */
+  envConfigured: boolean;
+  /** Resumen enmascarado de lo detectado en el entorno ("re_8kQz••••x7Kf"). */
+  envSummary: string;
 }
 
 /** Estado de los tres proveedores, en el orden de las tarjetas. */
 export async function getEmailStatus(): Promise<EmailProviderStatus[]> {
   const rows = await db.emailConfig.findMany();
   const byProvider = new Map(rows.map((r) => [r.provider, r]));
+  const env = envProvider();
+  const envValues = env?.values ?? null;
 
   return EMAIL_PROVIDERS.map((spec) => {
     const row = byProvider.get(spec.id);
@@ -154,6 +162,15 @@ export async function getEmailStatus(): Promise<EmailProviderStatus[]> {
       }
     }
 
+    // Credenciales de este proveedor detectadas en el entorno (.env). Se
+    // resumen con el mismo enmascarado que la BD (la cruda nunca sale).
+    const envForProvider = env && env.id === spec.id ? envValues : null;
+    const envSummary = envForProvider
+      ? spec.id === 'smtp'
+        ? `${String(envForProvider.host ?? '?')}:${String(envForProvider.port ?? '?')} · ${String(envForProvider.fromEmail ?? '')}`
+        : `${maskSecret(String(envForProvider.apiKey ?? ''))} · ${String(envForProvider.fromEmail ?? '')}`
+      : '';
+
     return {
       id: spec.id,
       configured: values !== null,
@@ -162,6 +179,8 @@ export async function getEmailStatus(): Promise<EmailProviderStatus[]> {
       values: publicValues,
       updatedAt: row?.updatedAt?.toISOString() ?? null,
       updatedBy: row?.updatedBy ?? '',
+      envConfigured: envForProvider !== null,
+      envSummary,
     };
   });
 }

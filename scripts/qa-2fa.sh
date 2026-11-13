@@ -256,6 +256,13 @@ for i in 1 2 3; do
 done
 ab find role button click --name "Entrar" >/dev/null 2>&1
 ab wait --text "Username" --timeout 30000 >/dev/null 2>&1
+# Pre-calienta el login por API antes del navegador: en dev frío la PRIMERA
+# compilación del POST /api/auth/login puede superar los reintentos del
+# navegador. Con este curl, el POST llega ya compilado (falla a propósito:
+# la cuenta no existe, pero la ruta queda montada).
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 10.9.60.1' -d '{"username":"warmup-no-existe","password":"Warmup1a!"}' || true
+sleep 1
 ab find label "Username" fill "$U" >/dev/null 2>&1
 ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
 # Submit con TRES caminos alternos y reintentos (flake ocasional del modal):
@@ -268,7 +275,7 @@ for i in 1 2 3; do
   [ "$i" = "2" ] && ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
   [ "$i" = "3" ] && ab press Enter >/dev/null 2>&1
 done
-ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 20000 >/dev/null 2>&1 \
+ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 35000 >/dev/null 2>ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 20000 >/dev/null 2>&1 \1 \
   && ok "UI: tras credenciales aparece el paso 2FA" || bad "UI: no aparece el paso 2FA"
 
 T=$(totp "$SEC")

@@ -35,12 +35,19 @@ interface AppRow {
     lastUsedAt: string | null;
     revokedAt: string | null;
   } | null;
+  paymentKey: {
+    id: string;
+    keyPrefix: string;
+    lastUsedAt: string | null;
+    revokedAt: string | null;
+  } | null;
 }
 
 interface Secrets {
   clientId?: string;
   clientSecret?: string;
   emailKey?: string;
+  paymentKey?: string;
 }
 
 const fecha = (iso: string | null) =>
@@ -120,7 +127,12 @@ export function AdminAppsView() {
         return;
       }
       setApps(data.apps);
-      setFresh({ clientId: data.app.clientId, clientSecret: data.clientSecret, emailKey: data.emailKey });
+      setFresh({
+        clientId: data.app.clientId,
+        clientSecret: data.clientSecret,
+        emailKey: data.emailKey,
+        paymentKey: data.paymentKey,
+      });
       setCreating(false);
       setName('');
       setUris('');
@@ -228,7 +240,7 @@ export function AdminAppsView() {
       {apps !== null && apps.length === 0 && (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
           Todavía no hay apps: registra la primera y recibirás su client_id, su secreto y su
-          clave de email en el mismo paso.
+          clave de email y su clave de cobro (pagos en USD) en el mismo paso.
         </p>
       )}
 
@@ -300,6 +312,11 @@ export function AdminAppsView() {
                   <span className="font-medium text-foreground">Clave email:</span>{' '}
                   <code className="font-mono">{a.emailKey?.keyPrefix ?? '—'}••••••••</code>
                   {a.emailKey?.revokedAt ? ' (revocada)' : ` · último uso ${fecha(a.emailKey?.lastUsedAt ?? null)}`}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">Clave cobro (USD):</span>{' '}
+                  <code className="font-mono">{a.paymentKey?.keyPrefix ?? '—'}••••••••</code>
+                  {a.paymentKey?.revokedAt ? ' (revocada)' : ` · último uso ${fecha(a.paymentKey?.lastUsedAt ?? null)}`}
                 </p>
               </div>
             </li>
@@ -402,6 +419,7 @@ export function AdminAppsView() {
             {fresh?.clientId && <SecretField label="client_id (público)" value={fresh.clientId} />}
             {fresh?.clientSecret && <SecretField label="client_secret (del backend de la app)" value={fresh.clientSecret} />}
             {fresh?.emailKey && <SecretField label="Clave de email (Authorization: Bearer)" value={fresh.emailKey} />}
+            {fresh?.paymentKey && <SecretField label="Clave de cobro · pagos en USD (Authorization: Bearer)" value={fresh.paymentKey} />}
           </div>
           <DialogFooter>
             <Button onClick={() => setFresh(null)}>Ya los guardé</Button>

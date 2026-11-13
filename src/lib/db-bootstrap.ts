@@ -134,6 +134,39 @@ const DDL = [
   `ALTER TABLE "public"."EmailAppKey" ADD COLUMN IF NOT EXISTS "oidcClientId" VARCHAR(48)`,
   `CREATE INDEX IF NOT EXISTS "EmailAppKey_oidcClientId_idx"
     ON "public"."EmailAppKey"("oidcClientId")`,
+  // Pagos (Admin · Pagos): MISMA arquitectura que el correo. Una fila por
+  // proveedor (mercadopago) con sus variables CIFRADAS en dataEnc, y las
+  // claves de cobro de las apps hermanas (POST /api/payments, Bearer atpa_…):
+  // la cruda jamás se guarda — keyHash es su SHA-256, keyPrefix es legible.
+  `CREATE TABLE IF NOT EXISTS "public"."MercadoPagoConfig" (
+    "id"        TEXT NOT NULL,
+    "provider"  TEXT NOT NULL,
+    "dataEnc"   VARCHAR(2048) NOT NULL,
+    "active"    BOOLEAN NOT NULL DEFAULT false,
+    "updatedBy" TEXT NOT NULL DEFAULT '',
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "MercadoPagoConfig_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "MercadoPagoConfig_provider_key"
+    ON "public"."MercadoPagoConfig"("provider")`,
+  `CREATE TABLE IF NOT EXISTS "public"."PaymentAppKey" (
+    "id"         TEXT NOT NULL,
+    "name"       VARCHAR(64) NOT NULL,
+    "keyHash"    VARCHAR(64) NOT NULL,
+    "keyPrefix"  VARCHAR(16) NOT NULL,
+    "oidcClientId" VARCHAR(48),
+    "createdBy"  TEXT NOT NULL DEFAULT '',
+    "lastUsedAt" TIMESTAMP(3),
+    "revokedAt"  TIMESTAMP(3),
+    "createdAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "PaymentAppKey_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "PaymentAppKey_name_key"
+    ON "public"."PaymentAppKey"("name")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "PaymentAppKey_keyHash_key"
+    ON "public"."PaymentAppKey"("keyHash")`,
+  `CREATE INDEX IF NOT EXISTS "PaymentAppKey_oidcClientId_idx"
+    ON "public"."PaymentAppKey"("oidcClientId")`,
   // Apps hermanas registradas para INICIAR SESIÓN con Atarama Account (OIDC):
   // el "registro de clientes" del proveedor. El secreto solo como hash.
   `CREATE TABLE IF NOT EXISTS "public"."OidcClient" (

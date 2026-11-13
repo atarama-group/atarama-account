@@ -41,7 +41,12 @@ export type ActivityType =
   // El usuario desconecta una app en «Aplicaciones conectadas» (panel)
   | 'oidc_disconnect'
   // Registro/modificación/revocación de apps hermanas (solo owner)
-  | 'oidc_app';
+  | 'oidc_app'
+  // Staff configura el servicio de cobros (Admin · Pagos, solo owner)
+  | 'payment_config'
+  // Enlace de pago: botón manual del owner o petición de otra app del grupo
+  // (en ese caso userId es null: evento de sistema sin cuenta detrás)
+  | 'payment_create';
 
 export interface ActivityInput {
   /** Cuenta del actor. undefined = evento de SISTEMA (p. ej. un envío pedido

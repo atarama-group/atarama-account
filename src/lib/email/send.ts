@@ -17,6 +17,7 @@
 //     suplantarlo (no aceptamos `from`).
 import { db } from '@/lib/db';
 import { openSecret } from '@/lib/auth/secret-box';
+import { envProvider } from './env-credentials';
 import type { EmailProviderId } from './providers';
 import type { EmailValues } from './config';
 
@@ -36,23 +37,25 @@ const TIMEOUT_MS = 15_000;
 
 export const NO_PROVIDER_ERROR = 'El servicio de envío no está configurado todavía.';
 
-/** Proveedor activo con sus variables descifradas (null = nada configurado o
- *  blob ilegible: AUTH_SECRET rotado). */
+/** Proveedor ACTIVO con sus variables descifradas. Primero la BD (Admin ·
+ *  Email, el proveedor marcado como activo); si no hay — o el blob es
+ *  ilegible por una rotación de AUTH_SECRET — se cae al ENTORNO (.env). */
 async function activeProvider(): Promise<{
   id: EmailProviderId;
   values: EmailValues;
 } | null> {
   const row = await db.emailConfig.findFirst({ where: { active: true } });
-  if (!row) return null;
-  try {
-    const parsed: unknown = JSON.parse(openSecret(row.dataEnc));
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return { id: row.provider as EmailProviderId, values: parsed as EmailValues };
+  if (row) {
+    try {
+      const parsed: unknown = JSON.parse(openSecret(row.dataEnc));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { id: row.provider as EmailProviderId, values: parsed as EmailValues };
+      }
+    } catch {
+      // blob corrupto o AUTH_SECRET rotado: cae al entorno si existe
     }
-  } catch {
-    // blob corrupto o AUTH_SECRET rotado: se comporta como sin configurar
   }
-  return null;
+  return envProvider();
 }
 
 /** Asunto sin saltos de línea y con tope duro. */

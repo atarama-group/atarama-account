@@ -23,6 +23,8 @@ bash scripts/postgres.sh start >/dev/null 2>&1 || true
 sleep 2
 pkill -f "standalone/server.js" 2>/dev/null; sleep 1
 set -a; . ./.env; set +a
+. scripts/qa-env.sh   # DATABASE_URL/AUTH_SECRET estables + repara standalone/.env
+export DATABASE_URL AUTH_SECRET
 export NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 setsid nohup bun .next/standalone/server.js > server.log 2>&1 &
 READY=0

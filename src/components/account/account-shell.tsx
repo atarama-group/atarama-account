@@ -11,6 +11,7 @@ import {
   History,
   LogOut,
   Mail,
+  CreditCard,
   PlugZap,
   ShieldCheck,
   TriangleAlert,
@@ -39,13 +40,14 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
 
 // Sección Admin, separada en la barra lateral: solo la ve el staff (los que
 // no son cuentas "user"). Las páginas validan el rol de nuevo en el servidor.
-// `config: true` marca la configuración de infraestructura (Email): solo la
-// ven owner/admin — el soporte no la tiene en la barra (roles.ts decide).
+// `config: true` marca la configuración de infraestructura (Email, Pagos):
+// solo la ven owner/admin — el soporte no la tiene en la barra (roles.ts decide).
 // `owner: true` marca Aplicaciones: registrar apps hermanas (OIDC + clave de
-// email) y tocar credenciales es EXCLUSIVO del owner.
+// email + clave de cobro) y tocar credenciales es EXCLUSIVO del owner.
 const NAV_ADMIN: { href: string; label: string; icon: LucideIcon; config?: boolean; owner?: boolean }[] = [
   { href: '/panel/admin/usuarios', label: 'Usuarios', icon: Users },
   { href: '/panel/admin/email', label: 'Email', icon: Mail, config: true },
+  { href: '/panel/admin/pagos', label: 'Pagos', icon: CreditCard, config: true },
   { href: '/panel/admin/aplicaciones', label: 'Aplicaciones', icon: AppWindow, owner: true },
 ];
 

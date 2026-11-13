@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
   await logActivity({
     userId: owner.userId,
     type: 'oidc_app',
-    detail: `App "${body.name}" registrada: login con Atarama Account + clave de email — client_id ${created.app.clientId} · ${activityDetail(describeUserAgent(request.headers.get('user-agent') ?? ''), clientIp(request))}`,
+    detail: `App "${body.name}" registrada: login + clave de email + clave de cobro — client_id ${created.app.clientId} · ${activityDetail(describeUserAgent(request.headers.get('user-agent') ?? ''), clientIp(request))}`,
     ip: clientIp(request),
     userAgent: request.headers.get('user-agent') ?? '',
   });
@@ -86,6 +86,7 @@ export async function POST(request: NextRequest) {
     app: created.app,
     clientSecret: created.clientSecret, // UNA sola vez
     emailKey: created.emailKey,         // UNA sola vez
+    paymentKey: created.paymentKey,     // UNA sola vez (cobros en USD)
     apps: await listApps(),
   });
 }

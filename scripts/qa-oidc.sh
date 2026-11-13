@@ -39,7 +39,7 @@ CLEAN=$(node -e '
 const{PrismaClient}=require("@prisma/client");
 const p=new PrismaClient();
 (async()=>{
-  for (const t of ["oidcClient","oidcCode","oidcToken","oidcSigningKey","emailAppKey","oidcAuthorization"]) {
+  for (const t of ["oidcClient","oidcCode","oidcToken","oidcSigningKey","emailAppKey","oidcAuthorization","paymentAppKey","mercadoPagoConfig"]) {
     try { await p[t].deleteMany({}); } catch { /* tabla nueva: se creará */ }
   }
   try { await p.activityLog.deleteMany({type:{in:["oidc_login","oidc_app"]}}); } catch {}

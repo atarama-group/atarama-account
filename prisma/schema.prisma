@@ -83,7 +83,7 @@ model Session {
 model ActivityLog {
   id        String   @id @default(cuid())
   userId    String?
-  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send | oidc_login | oidc_app
+  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send | oidc_login | oidc_app | payment_config | payment_create
   detail    String   @default("")
   ip        String   @default("")
   userAgent String   @default("")
@@ -139,6 +139,39 @@ model EmailAppKey {
   // Enlace con la app registrada en Admin · Aplicaciones (OidcClient.clientId):
   // una app registrada recibe SU clave de email al crearse. null = clave huérfana
   // de versiones anteriores (se puede revocar desde Aplicaciones igualmente).
+  oidcClientId String? @db.VarChar(48)
+  createdBy  String    @default("")
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([oidcClientId])
+}
+
+// CONFIGURACIÓN DEL SERVICIO DE PAGOS (Admin · Pagos): misma arquitectura que
+// EmailConfig — una fila por proveedor (mercadopago), variables juntas en UN
+// JSON cifrado con secret-box (AES-256-GCM). `active` es exclusivo. Si NO hay
+// nada activo en la BD, el envío de pagos cae al entorno (.env/variables del
+// sistema: MERCADOPAGO_ACCESS_TOKEN) igual que el correo con RESEND_API_KEY.
+model MercadoPagoConfig {
+  id        String   @id @default(cuid())
+  provider  String   @unique
+  dataEnc   String   @db.VarChar(2048)
+  active    Boolean  @default(false)
+  updatedBy String   @default("")
+  updatedAt DateTime @updatedAt
+}
+
+// Claves de COBRO para las apps hermanas: espejo exacto de EmailAppKey. Cada
+// app llama a POST /api/payments con Authorization: Bearer atpa_… y Atarama
+// Account crea el enlace de pago en dólares con el proveedor activo (o el
+// token del entorno). La clave cruda se muestra UNA sola vez; en la BD solo
+// su hash SHA-256 y un prefijo legible. Revocar la app revoca su clave.
+model PaymentAppKey {
+  id         String    @id @default(cuid())
+  name       String    @unique @db.VarChar(64)
+  keyHash    String    @unique @db.VarChar(64)
+  keyPrefix  String    @db.VarChar(16)
   oidcClientId String? @db.VarChar(48)
   createdBy  String    @default("")
   lastUsedAt DateTime?
