@@ -23,6 +23,10 @@ JAR=/tmp/qa-jar-2fa
 totp() { node -e "const {TOTP}=require('otpauth'); console.log(new TOTP({secret:process.argv[1],digits:6,period:30,algorithm:'SHA1'}).generate())" "$1" 2>/dev/null; }
 # Igual pero para un paso DESPLAZADO: totp_at <secreto> <segundos_desde_ahora>
 totp_at() { node -e "const {TOTP}=require('otpauth'); console.log(new TOTP({secret:process.argv[1],digits:6,period:30,algorithm:'SHA1'}).generate({timestamp:Date.now()+Number(process.argv[2])*1000}))" "$1" "$2" 2>/dev/null; }
+# Código del SIGUIENTE periodo de forma DETERMINISTA (1 s dentro del periodo
+# siguiente). totp_at(…, 40) era un flake latente: si el relleno caía en el
+# segundo ≥20 del periodo, +40 pedía counter+2 y la ventana ±1 lo rechazaba.
+totp_next() { node -e "const {TOTP}=require('otpauth'); console.log(new TOTP({secret:process.argv[1],digits:6,period:30,algorithm:'SHA1'}).generate({timestamp:(Math.floor(Date.now()/30000)+1)*30000+1000}))" "$1" 2>/dev/null; }
 # Valor de una columna de la BD (para comprobar el cifrado en reposo)
 dbval() { bun -e '
 import fs from "fs";
@@ -304,9 +308,9 @@ ab wait --text "Regenerar códigos de recuperación" --timeout 30000 >/dev/null 
 ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Desactivar'))?.click()" >/dev/null 2>&1
 ab wait --text "contraseña y un código" --timeout 30000 >/dev/null 2>&1
 ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
-# +40 s: el periodo ACTUAL ya fue consumido por las pruebas API de arriba
+# Siguiente periodo: el ACTUAL ya fue consumido por las pruebas API de arriba
 # (anti-replay atómico: el mismo código de este paso sería rechazado).
-T=$(totp_at "$SEC" 40)
+T=$(totp_next "$SEC")
 ab find label "Código de la app o de recuperación" fill "$T" >/dev/null 2>&1
 ab wait --fn "[...document.querySelectorAll('form button')].some(b => b.textContent.includes('Desactivar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
 ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.includes('Desactivar'))?.click()" >/dev/null 2>&1
