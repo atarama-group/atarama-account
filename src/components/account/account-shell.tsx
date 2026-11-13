@@ -11,6 +11,7 @@ import {
   History,
   LogOut,
   Mail,
+  PlugZap,
   ShieldCheck,
   TriangleAlert,
   UserRound,
@@ -32,6 +33,7 @@ interface AccountShellProps {
 const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/panel', label: 'Perfil', icon: UserRound },
   { href: '/panel/user/seguridad', label: 'Seguridad', icon: ShieldCheck },
+  { href: '/panel/user/aplicaciones', label: 'Conectadas', icon: PlugZap },
   { href: '/panel/user/historial', label: 'Historial', icon: History },
 ];
 

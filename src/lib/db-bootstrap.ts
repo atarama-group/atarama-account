@@ -191,6 +191,20 @@ const DDL = [
     ON "public"."OidcToken"("clientId")`,
   `CREATE INDEX IF NOT EXISTS "OidcToken_expiresAt_idx"
     ON "public"."OidcToken"("expiresAt")`,
+  // «Aplicaciones conectadas»: qué cuenta autorizó a qué app (SSO silencioso
+  // mientras exista la fila; desconectar la borra y mata sus tokens).
+  `CREATE TABLE IF NOT EXISTS "public"."OidcAuthorization" (
+    "id"                TEXT NOT NULL,
+    "clientId"          VARCHAR(48) NOT NULL,
+    "userId"            TEXT NOT NULL,
+    "firstAuthorizedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lastAuthorizedAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "OidcAuthorization_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OidcAuthorization_userId_clientId_key"
+    ON "public"."OidcAuthorization"("userId", "clientId")`,
+  `CREATE INDEX IF NOT EXISTS "OidcAuthorization_clientId_idx"
+    ON "public"."OidcAuthorization"("clientId")`,
   // Clave RSA de firma de id_tokens (RS256): kid para el JWKS, privada como
   // JWK JSON. Se crea al primer uso; rotación futura añade otra y el JWKS
   // sirve ambas mientras haya tokens vivos.

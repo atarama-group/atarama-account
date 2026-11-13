@@ -210,3 +210,21 @@ model OidcSigningKey {
   privateJwk String   @db.Text
   createdAt  DateTime @default(now())
 }
+
+// «Aplicaciones conectadas»: qué cuenta dio permiso a QUÉ app y cuándo. La
+// primera autorización crea la fila (consentimiento explícito); cada re-entrada
+// la renueva (lastAuthorizedAt). Mientras la fila exista, el authorize de una
+// sesión viva entrega código SIN repintar el consentimiento (SSO silencioso,
+// como Google). «Desconectar» borra la fila y revoca los access tokens de esa
+// app para ese usuario. Sin FK: mismo patrón que OidcCode/OidcToken (al borrar
+// el cliente, el DELETE de Admin · Aplicaciones purga sus filas).
+model OidcAuthorization {
+  id                String   @id @default(cuid())
+  clientId          String   @db.VarChar(48)
+  userId            String
+  firstAuthorizedAt DateTime @default(now())
+  lastAuthorizedAt  DateTime @default(now())
+
+  @@unique([userId, clientId])
+  @@index([clientId])
+}

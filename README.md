@@ -89,6 +89,11 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
   visible y editable por su dueño (`PATCH /api/profile`, `/api/profile/photo`).
 - **Seguridad** (`/panel/user/seguridad`): cambiar contraseña (contraseña actual + nueva con las
   mismas reglas y medidor; endpoint `POST /api/auth/change-password`, rate-limited).
+- **Conectadas** (`/panel/user/aplicaciones`): «Aplicaciones conectadas» estilo Google —
+  las apps del grupo donde el usuario usa su cuenta (nombre, primera y última vez,
+  `GET /api/profile/aplicaciones`). «Desconectar» (`DELETE`, `oidc_disconnect` en el
+  historial) borra la autorización y revoca los access tokens de esa app al instante;
+  su próximo authorize vuelve a pedir consentimiento.
 - **Historial** (`/panel/user/historial`): tabla completa de actividad de los
   ÚLTIMOS 7 DÍAS (política de privacidad: cada entrada a la app — login, 2FA o
   registro — purga de toda la BD los eventos vencidos; `purgeOldActivity()` en
@@ -129,8 +134,11 @@ El panel principal vive en `/panel`, con secciones bajo `/panel/user/:opcion`
 Las apps del grupo delegan el login en Atarama Account (flujo
 `authorization_code`, OIDC estándar). Configuración con UNA URL
 (`/.well-known/openid-configuration`): `GET /api/oidc/authorize` → pantalla de
-consentimiento (`/autorizar`: «La app X recibirá tu id, nombre, imagen y
-rol») → código de **5 minutos y un solo uso** → `POST /api/oidc/token` →
+consentimiento SOLO LA PRIMERA VEZ (`/autorizar`: «La app X recibirá tu id,
+nombre, imagen y rol»; después SSO silencioso: con sesión y autorización
+previa —`OidcAuthorization`— el authorize entrega el código directamente, y
+desconectar la app en el panel devuelve el consentimiento) → código de
+**5 minutos y un solo uso** → `POST /api/oidc/token` →
 `{access_token (1 h), id_token (RS256, 10 min), scope}` → `GET
 /api/oidc/userinfo` con el Bearer devuelve `sub` (id estable), `name`,
 `picture` (URL firmada con HMAC expirable de 10 min) y `role`. La firma de los
@@ -138,8 +146,9 @@ id_tokens se verifica contra `/api/oidc/jwks` — sin secretos compartidos.
 Garantías: `redirect_uri` EXACTO contra las URIs registradas (https; http solo
 en localhost), código consumido de forma atómica tras validar
 cliente/redirect/expiración/PKCE S256, cuenta suspendida no autoriza, y
-revocar la app mata cliente + clave email + access tokens al instante. Cada
-autorización queda en el historial del usuario (`oidc_login`).
+revocar la app mata cliente + clave email + access tokens + autorizaciones al
+instante. Cada autorización queda en el historial del usuario (`oidc_login`)
+y cada desconexión como `oidc_disconnect`.
 
 **→ Guía completa de integración para las apps: [`docs/oidc-para-apps.md`](docs/oidc-para-apps.md)**
 (incluye ejemplos listos para pegar: PKCE, canje del código, verificación del

@@ -38,6 +38,8 @@ export type ActivityType =
   // Inicio de sesión FEDERADO: el usuario autorizó a una app hermana a usar
   // su identidad (OIDC, Admin · Aplicaciones registra esas apps)
   | 'oidc_login'
+  // El usuario desconecta una app en «Aplicaciones conectadas» (panel)
+  | 'oidc_disconnect'
   // Registro/modificación/revocación de apps hermanas (solo owner)
   | 'oidc_app';
 

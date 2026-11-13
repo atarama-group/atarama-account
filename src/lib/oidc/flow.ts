@@ -173,6 +173,51 @@ export async function consumeAccessToken(raw: unknown): Promise<{ clientId: stri
   return { clientId: row.clientId, userId: row.userId };
 }
 
+// ── Aplicaciones conectadas ─────────────────────────────────────────────────
+// Qué cuenta autorizó a qué app (tabla OidcAuthorization). La primera vez el
+// consentimiento explícito crea la fila; después el authorize de una sesión
+// viva entrega código directamente (SSO silencioso). «Desconectar» borra la
+// fila y mata los access tokens vivos de esa app para ese usuario.
+
+/** Registra (o renueva) que este usuario autorizó a esta app. */
+export async function recordAuthorization(clientId: string, userId: string): Promise<void> {
+  await db.oidcAuthorization.upsert({
+    where: { userId_clientId: { userId, clientId } },
+    create: { clientId, userId },
+    update: { lastAuthorizedAt: new Date() },
+  });
+}
+
+/** ¿Autorizó ya este usuario a esta app? (SSO silencioso mientras exista) */
+export async function hasAuthorization(clientId: string, userId: string): Promise<boolean> {
+  const row = await db.oidcAuthorization.findUnique({
+    where: { userId_clientId: { userId, clientId } },
+    select: { id: true },
+  });
+  return Boolean(row);
+}
+
+/** Autorizaciones del usuario, la más reciente primero. El nombre de la app
+ *  lo resuelve quien lista (puede que el cliente ya no exista: fila huérfana). */
+export async function listAuthorizations(userId: string) {
+  return db.oidcAuthorization.findMany({
+    where: { userId },
+    orderBy: { lastAuthorizedAt: 'desc' },
+    select: { clientId: true, firstAuthorizedAt: true, lastAuthorizedAt: true },
+  });
+}
+
+/** «Desconectar»: borra la autorización y revoca los access tokens vivos de
+ *  esa app para ese usuario. true si había algo que desconectar. */
+export async function revokeAuthorization(clientId: string, userId: string): Promise<boolean> {
+  const deleted = await db.oidcAuthorization.deleteMany({ where: { clientId, userId } });
+  await db.oidcToken.updateMany({
+    where: { clientId, userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  return deleted.count > 0;
+}
+
 // ── id_token y userinfo ─────────────────────────────────────────────────────
 
 export interface OidcUser {

@@ -249,6 +249,8 @@ export async function revokeApp(
       where: { clientId: row.clientId, revokedAt: null },
       data: { revokedAt: new Date() },
     }),
+    // «Aplicaciones conectadas»: nadie conservará una app que ya no existe.
+    db.oidcAuthorization.deleteMany({ where: { clientId: row.clientId } }),
   ]);
   return { ok: true, name: row.name };
 }

@@ -76,9 +76,11 @@ Navegador                Tu app (backend)              Atarama Account
    │                            │     ?client_id&redirect_uri  │
    │                            │     &state&nonce&PKCE        │
    │ 3. El navegador abre el authorize:                        │
-   │    · con sesión viva → pantalla de consentimiento (SSO)   │
    │    · sin sesión → login y vuelta automática               │
-   │ 4. El usuario pulsa «Autorizar»                           │
+   │    · con sesión y PRIMERA VEZ → pantalla de consentimiento│
+   │    · con sesión y ya autorizó antes → código DIRECTO      │
+   │      (SSO silencioso, sin pantalla — como Google)         │
+   │ 4. El usuario pulsa «Autorizar» (solo la primera vez)     │
    │ 5. 302 → https://tu-app.com/callback?code=…&state=…       │
    │                            │                              │
    │ 6. Tu backend valida state │  7. POST /api/oidc/token     │
@@ -92,6 +94,18 @@ Navegador                Tu app (backend)              Atarama Account
 
 **No hay logout federado todavía**: la sesión de Atarama Account vive en su
 propio dominio; tu app gestiona su sesión local de forma independiente.
+
+### El usuario puede desconectarte (y no pasa nada grave)
+
+Como Google, Atarama Account tiene «Aplicaciones conectadas»: el usuario ve en
+su panel (`/panel/user/aplicaciones`) cada app donde usa su cuenta y puede
+**desconectarla**. Consecuencias para tu app:
+
+- Sus **access tokens caducan al instante** (userinfo empieza a devolver 401).
+- La próxima vez que mandes al usuario al authorize, vuelve la pantalla de
+  consentimiento (de nuevo «primera vez»).
+- No hay que hacer nada especial: **trata `invalid_grant`/401 de userinfo como
+  «vuelve a hacer login federado»** y el flujo se recupera solo.
 
 ### Paso 2 — mandar al usuario al authorize
 
@@ -256,8 +270,13 @@ intentes construir la URL tú mismo: la firma la hace Account.
 - Rate limits por IP: authorize 60/min, consent 10/min, token 30/min,
   userinfo y foto 120/min. Respuestas 429 con `Retry-After`.
 - El consentimiento muestra el nombre de la app y qué recibirá
-  (id, nombre, imagen y rol) antes de aceptar.
-- Cada autorización queda en el historial del usuario como `oidc_login`.
+  (id, nombre, imagen y rol) antes de aceptar — SOLO la primera vez: si el
+  usuario ya autorizó a tu app, el authorize entrega código directamente
+  (SSO silencioso).
+- Cada autorización queda en el historial del usuario como `oidc_login`, y el
+  usuario ve tu app en «Aplicaciones conectadas» y puede desconectarse cuando
+  quiera (sus tokens mueren al instante; tu próximo authorize vuelve a pedir
+  consentimiento).
 
 ---
 
@@ -283,5 +302,5 @@ ver casos límite.
 - [ ] id_token verificado con JWKS (`RS256` clavado, `iss`, `aud`, `exp`, `nonce`).
 - [ ] `sub` guardado como id del usuario; `name`/`role` refrescados al vuelo.
 - [ ] `picture` re-obtenida vía userinfo cuando caduca (10 min).
-- [ ] Errores `invalid_grant`/`invalid_client` tratados como «vuelve a hacer login», no como error 500.
+- [ ] Errores `invalid_grant`/`invalid_client` y 401 de userinfo tratados como «vuelve a hacer login federado» (el usuario puede desconectar tu app desde su panel: el flujo se recupera solo).
 - [ ] La sesión local de tu app se gestiona aparte (no hay logout federado).

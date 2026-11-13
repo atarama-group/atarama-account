@@ -39,7 +39,7 @@ CLEAN=$(node -e '
 const{PrismaClient}=require("@prisma/client");
 const p=new PrismaClient();
 (async()=>{
-  for (const t of ["oidcClient","oidcCode","oidcToken","oidcSigningKey","emailAppKey"]) {
+  for (const t of ["oidcClient","oidcCode","oidcToken","oidcSigningKey","emailAppKey","oidcAuthorization"]) {
     try { await p[t].deleteMany({}); } catch { /* tabla nueva: se creará */ }
   }
   try { await p.activityLog.deleteMany({type:{in:["oidc_login","oidc_app"]}}); } catch {}
@@ -308,6 +308,61 @@ const JWKS = createRemoteJWKSet(new URL(process.env.BASE + "/api/oidc/jwks"));
 const {payload} = await jwtVerify(process.env.T, JWKS, {issuer: process.env.ISS, audience: process.env.CID});
 console.log([payload.name.startsWith("qausr"), payload.role==="user", payload.nonce==="n-11"].join("|"));')
 [ "$OUT" = "true|true|true" ] && ok "id_token del flujo de navegador verificado (usuario, rol, nonce)" || bad "verify navegador: $OUT"
+
+echo "== 12. Aplicaciones conectadas: consentimiento → SSO silencioso → desconectar =="
+# App nueva para este ciclo (la de la sección 11 sigue viva para el navegador).
+HTTP "$BASE/api/admin/aplicaciones" -X POST -H "Cookie: $CK_O" -H 'Content-Type: application/json' \
+  -d '{"name":"App Conectadas","redirectUris":["'"$CALLBACK"'"]}'
+CID3=$(JGET app.clientId); CSEC3=$(JGET clientSecret)
+
+# Primera vez: consentimiento explícito (POST authorize) y tokens.
+HTTP "$BASE/api/oidc/authorize" -X POST -H "Cookie: $CK_U" -H 'Content-Type: application/json' \
+  -d '{"clientId":"'"$CID3"'","redirectUri":"'"$CALLBACK"'","scope":"openid profile","state":"st12"}'
+CODE12=$(echo "$(JGET redirect)" | grep -oE 'code=[A-Za-z0-9_-]+' | cut -d= -f2)
+C=$(TOKEN "$CID3" "$CSEC3" "$CODE12" "$CALLBACK")
+[ "$C" = 200 ] && ok "primera vez: consentimiento y tokens" || bad "consent conectadas: $C"
+AT12=$(JGET access_token)
+
+# La lista de «Aplicaciones conectadas» del usuario ya la contiene.
+# (El usuario puede tener MÁS apps conectadas por secciones anteriores: se
+# comprueba que la nuestra esté, no que sea la única.)
+HTTP "$BASE/api/profile/aplicaciones" -H "Cookie: $CK_U"
+OUT=$(node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-oidc.json","utf8"));const a=j.apps.find((x)=>x.name==="App Conectadas");console.log([!!a,!!a&&!!a.firstAuthorizedAt,!!a&&!!a.lastAuthorizedAt].join("|"))')
+[ "$R_CODE" = 200 ] && [ "$OUT" = "true|true|true" ] && ok "lista de conectadas: app + fechas" || bad "lista conectadas: $R_CODE / $OUT"
+
+# SSO silencioso: GET authorize con sesión y autorización previa → código
+# DIRECTO al callback, sin pantalla de consentimiento.
+HTTP "$BASE/api/oidc/authorize?response_type=code&client_id=$CID3&redirect_uri=$CALLBACK&state=st12b" -H "Cookie: $CK_U"
+CODE12B=$(echo "$R_LOC" | grep -oE 'code=[A-Za-z0-9_-]+' | cut -d= -f2)
+if [ "$R_CODE" = 302 ] && echo "$R_LOC" | grep -q "^$CALLBACK" && [ -n "$CODE12B" ]; then
+  ok "SSO silencioso: código directo sin consentimiento"
+else
+  bad "SSO silencioso: $R_CODE → $R_LOC"
+fi
+C=$(TOKEN "$CID3" "$CSEC3" "$CODE12B" "$CALLBACK")
+[ "$C" = 200 ] && ok "el código silencioso canjea (autorización renovada)" || bad "token silencioso: $C"
+
+# Desconectar: borra la autorización y revoca los access tokens vivos.
+HTTP "$BASE/api/profile/aplicaciones" -X DELETE -H "Cookie: $CK_U" -H 'Content-Type: application/json' \
+  -d '{"clientId":"'"$CID3"'"}'
+[ "$R_CODE" = 200 ] && ok "desconectar: 200" || bad "desconectar: $R_CODE"
+HTTP "$BASE/api/profile/aplicaciones" -H "Cookie: $CK_U"
+OUT=$(node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-oidc.json","utf8"));console.log(j.apps.some((x)=>x.name==="App Conectadas"))')
+[ "$R_CODE" = 200 ] && [ "$OUT" = "false" ] && ok "«App Conectadas» fuera de la lista" || bad "lista tras desconectar: $R_CODE / $OUT"
+C=$(curl -s -o /tmp/qa-oidc.json -w '%{http_code}' "$BASE/api/oidc/userinfo" -H "Authorization: Bearer $AT12")
+[ "$C" = 401 ] && ok "los tokens de la app desconectada: 401" || bad "token desconectada: $C"
+
+# Sin autorización previa: vuelve a pedir el consentimiento (como Google).
+HTTP "$BASE/api/oidc/authorize?response_type=code&client_id=$CID3&redirect_uri=$CALLBACK&state=st12c" -H "Cookie: $CK_U"
+if [ "$R_CODE" = 302 ] && echo "$R_LOC" | grep -q '^'"$BASE"'/autorizar'; then
+  ok "tras desconectar: consentimiento de nuevo"
+else
+  bad "re-consentimiento: $R_CODE → $R_LOC"
+fi
+
+# Y el desconectado queda en el historial de la cuenta.
+OUT=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.count({where:{type:"oidc_disconnect"}}).then(c=>console.log(c>0)).finally(()=>p.$disconnect())')
+[ "$OUT" = "true" ] && ok "oidc_disconnect en el historial" || bad "auditoría desconectado: $OUT"
 
 echo "== RESULTADO: $([ $FAILED = 0 ] && echo TODO-BIEN || echo HAY-FALLOS) =="
 exit $FAILED

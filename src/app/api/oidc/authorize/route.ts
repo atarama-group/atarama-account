@@ -22,7 +22,13 @@ import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { activeClientByClientId, touchClientAuth } from '@/lib/oidc/clients';
-import { issueCode, baseUrlOf, purgeExpiredOidc } from '@/lib/oidc/flow';
+import {
+  issueCode,
+  baseUrlOf,
+  purgeExpiredOidc,
+  hasAuthorization,
+  recordAuthorization,
+} from '@/lib/oidc/flow';
 import { parseAuthorizeRequest } from '@/lib/oidc/authorize';
 
 const LIMIT_GET = 60; // navegaciones normales + apps reintentando
@@ -58,7 +64,39 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${base}/?next=${encodeURIComponent(back)}`, 302);
   }
 
-  // A la pantalla de consentimiento con los parámetros ya validados.
+  // SSO silencioso: si este usuario YA autorizó a esta app, el código se
+  // entrega directamente — sin consentimiento repetido (como Google con las
+  // apps conocidas). La sesión ya viene fresca de BD (suspendidas fuera) y la
+  // petición ya está validada al 100 %; «Desconectar» en el panel borra la
+  // fila y devuelve el consentimiento al siguiente login.
+  if (await hasAuthorization(parsed.req.clientId, session.userId)) {
+    const { code } = await issueCode({
+      clientId: parsed.req.clientId,
+      userId: session.userId,
+      redirectUri: parsed.req.redirectUri,
+      scope: parsed.req.scope,
+      nonce: parsed.req.nonce,
+      codeChallenge: parsed.req.codeChallenge,
+    });
+    await touchClientAuth(client.id);
+    await recordAuthorization(parsed.req.clientId, session.userId);
+    const ip = clientIp(request);
+    const userAgent = request.headers.get('user-agent') ?? '';
+    await logActivity({
+      userId: session.userId,
+      type: 'oidc_login',
+      detail: `Entraste en «${client.name}» con tu cuenta de Atarama Account (autorización previa) · ${activityDetail(describeUserAgent(userAgent), ip)}`,
+      ip,
+      userAgent,
+    });
+    const target = new URL(parsed.req.redirectUri);
+    const sep = target.search ? '&' : '?';
+    const extra = new URLSearchParams({ code });
+    if (parsed.req.state) extra.set('state', parsed.req.state);
+    return NextResponse.redirect(`${parsed.req.redirectUri}${sep}${extra.toString()}`, 302);
+  }
+
+  // Primera vez: a la pantalla de consentimiento con los parámetros ya validados.
   return NextResponse.redirect(`${baseUrlOf(request)}/autorizar${url.search}`, 302);
 }
 
@@ -119,6 +157,9 @@ export async function POST(request: NextRequest) {
     codeChallenge: parsed.req.codeChallenge,
   });
   await touchClientAuth(client.id);
+  // «Aplicaciones conectadas»: el consentimiento explícito crea/renueva la
+  // fila — la próxima vez no habrá pantalla (SSO silencioso).
+  await recordAuthorization(parsed.req.clientId, me.id);
 
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';

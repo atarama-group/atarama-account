@@ -9,12 +9,14 @@ import {
   LogOut,
   Mail,
   MonitorX,
+  PlugZap,
   RefreshCw,
   Send,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
   Trash2,
+  Unplug,
   UserRoundCog,
   UserRoundPlus,
   type LucideIcon,
@@ -48,6 +50,9 @@ export const EVENT_META: Record<string, { label: string; icon: LucideIcon; dange
   email_key: { label: 'Clave de envío (apps)', icon: KeyRound },
   // Envío de correo: manual del staff o petición de otra app del grupo
   email_send: { label: 'Envío de email', icon: Send },
+  // Aplicaciones conectadas (OIDC): entradas federadas y desconectado
+  oidc_login: { label: 'Entrada federada (app del grupo)', icon: PlugZap },
+  oidc_disconnect: { label: 'Aplicación desconectada', icon: Unplug, danger: true },
 };
 
 /** Evento desconocido (futuro): se muestra tal cual, sin romper la tabla. */
