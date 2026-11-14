@@ -252,7 +252,15 @@ export async function verifyRecharge(transaction: {
       already: confirmed.already,
     };
   }
-  const dead = mine.find((p) => p.status === 'rejected' || p.status === 'cancelled');
+  const dead = mine.find(
+    (p) =>
+      p.status === 'rejected' ||
+      p.status === 'cancelled' ||
+      // refunded/charged_back ANTES de nuestra confirmación: el dinero volvió
+      // sin que se acreditaran créditos — la recarga muere sin abono.
+      p.status === 'refunded' ||
+      p.status === 'charged_back',
+  );
   if (dead) {
     await db.creditTransaction.updateMany({
       where: { id: transaction.id, status: 'pending' },
@@ -285,6 +293,20 @@ export async function verifyRechargeByPaymentId(paymentId: string): Promise<Veri
     return verifyRecharge({ id: tx.id, externalReference: tx.externalReference, userId: tx.userId });
   }
   if (tx.status === 'confirmed') {
+    // Política de NO-REEMBOLSO: si el DINERO volvió (refund o contracargo),
+    // los créditos que esa recarga acreditó se revierten automáticamente.
+    // Antes de v5 esta rama respondía «ya confirmada» sin mirar el estado
+    // vivo: un pago reembasado habría dejado los créditos para siempre (R1).
+    if (payment.status === 'refunded' || payment.status === 'charged_back') {
+      const claw = await clawbackRecharge(String(payment.id ?? ''), payment.status);
+      return {
+        ok: true,
+        status: 'confirmed',
+        creditedCents: 0,
+        balanceCents: claw.balanceCents,
+        already: true,
+      };
+    }
     return {
       ok: true,
       status: 'confirmed',
@@ -294,6 +316,74 @@ export async function verifyRechargeByPaymentId(paymentId: string): Promise<Veri
     };
   }
   return { ok: true, status: 'still_pending', balanceCents: await getBalanceCents(tx.userId) };
+}
+
+// ── Política de NO-REEMBOLSO (auditoría v5) ─────────────────────────────────
+// Nadie puede impedir que el DINERO vuelva: el comprador abre una disputa en
+// MercadoPago, el banco hace un contracargo o el propio dueño de la cuenta MP
+// devuelve un pago desde su panel. Lo que el sistema SÍ puede garantizar es
+// que un reembolso jamás deje créditos en circulación: cuando MP informa
+// refunded/charged_back de un pago cuya recarga ya acreditó, los créditos se
+// REVIERTEN automáticamente en la misma transacción que crea la fila del
+// libro. La reversión NO lleva guardia de fondos (el saldo PUEDE quedar
+// negativo a propósito: es la deuda que bloquea todo gasto hasta volver a
+// cargar — la guardia atómica de gasto exige saldo >= importe). Idempotente
+// por external_reference sintética `refund:{mpPaymentId}`: dos webhooks del
+// mismo reembolso revierten una sola vez. Política: la reversión es SIEMPRE
+// por el neto completo acreditado (un reembolso parcial devuelve todo — más
+// simple y nunca favorable al usuario). No existe endpoint ni flujo de
+// reembolso a mano: la única puerta de entrada es la re-consulta a MP.
+export type ClawbackResult =
+  | { ok: true; action: 'clawed_back' | 'already' | 'nothing_to_claw'; balanceCents: number };
+
+export async function clawbackRecharge(
+  mpPaymentId: string,
+  mpStatus: string,
+): Promise<ClawbackResult> {
+  if (!mpPaymentId) {
+    return { ok: true, action: 'nothing_to_claw', balanceCents: 0 };
+  }
+  const tx = await db.creditTransaction.findUnique({
+    where: { mpPaymentId },
+    select: { id: true, userId: true, status: true, type: true, amountCents: true },
+  });
+  if (!tx || tx.type !== 'recharge' || tx.status !== 'confirmed' || tx.amountCents <= 0) {
+    // No hay recarga confirmada ligada a ese pago: nada que revertir.
+    const bal = tx ? await getBalanceCents(tx.userId) : 0;
+    return { ok: true, action: 'nothing_to_claw', balanceCents: bal };
+  }
+  try {
+    await db.$transaction([
+      db.creditTransaction.create({
+        data: {
+          userId: tx.userId,
+          type: 'refund',
+          status: 'confirmed',
+          amountCents: -tx.amountCents, // revierte EXACTAMENTE el neto acreditado
+          sourceApp: 'Reversión de recarga',
+          externalReference: `refund:${mpPaymentId}`,
+          detail: `El dinero de la recarga volvió a MercadoPago (${mpStatus}): los créditos se revierten (política de no-reembolso)`,
+          confirmedAt: new Date(),
+        },
+      }),
+      db.creditAccount.updateMany({
+        where: { userId: tx.userId },
+        data: { balanceCents: { decrement: tx.amountCents } },
+      }),
+      db.activityLog.create({
+        data: {
+          userId: tx.userId,
+          type: 'credit_refund',
+          detail: `Reversión automática de S/ ${(tx.amountCents / 100).toFixed(2)}: pago ${mpPaymentId} en estado ${mpStatus} (política de no-reembolso)`,
+        },
+      }),
+    ]);
+  } catch {
+    // P2002 en external_reference `refund:{id}`: el mismo reembolso ya se
+    // revirtió (dos webhooks en carrera). El saldo no se toca dos veces.
+    return { ok: true, action: 'already', balanceCents: await getBalanceCents(tx.userId) };
+  }
+  return { ok: true, action: 'clawed_back', balanceCents: await getBalanceCents(tx.userId) };
 }
 
 export type SpendResult =

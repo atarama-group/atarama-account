@@ -12,6 +12,8 @@ import {
   Clock,
   Coins,
   CircleX,
+  AlertTriangle,
+  RotateCcw,
   RefreshCw,
   Wallet,
 } from 'lucide-react';
@@ -179,6 +181,16 @@ export function CreditsView() {
             )}
           </div>
         </div>
+        {balanceCents !== null && balanceCents < 0 && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-600" aria-hidden />
+            <p>
+              <strong>Saldo negativo:</strong> el dinero de una recarga volvió a MercadoPago y sus
+              créditos fueron revertidos (política de no-reembolso). Tus gastos quedan bloqueados
+              hasta recargar y volver a saldo positivo.
+            </p>
+          </div>
+        )}
         <Button onClick={() => setRechargeOpen(true)} disabled={error}>
           <Coins className="size-4" aria-hidden />
           Comprar créditos
@@ -233,11 +245,15 @@ export function CreditsView() {
           {transactions?.map((tx) => {
             const isRecharge = tx.type === 'recharge';
             const negative = tx.amountCents < 0;
-            const icon = isRecharge ? ArrowDownCircle : ArrowUpCircle;
+            const icon =
+              tx.type === 'refund' ? RotateCcw : isRecharge ? ArrowDownCircle : ArrowUpCircle;
             const Icon = icon;
-            const title = isRecharge
-              ? 'Recarga de créditos'
-              : `Gasto en ${tx.sourceApp || 'una app del grupo'}`;
+            const title =
+              tx.type === 'refund'
+                ? 'Reversión de recarga — el dinero volvió a MercadoPago'
+                : isRecharge
+                  ? 'Recarga de créditos'
+                  : `Gasto en ${tx.sourceApp || 'una app del grupo'}`;
             // Hallazgo H3 de la auditoría v4: mientras la recarga no está
             // confirmada, amountCents todavía vale 0 (el NETO lo escribe la
             // confirmación) — se muestra el importe SOLICITADO, no un "+ S/ 0.00".

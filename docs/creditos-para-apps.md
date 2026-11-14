@@ -79,6 +79,18 @@ gastar (la respuesta del spend ya trae el saldo nuevo).
   usuario contra MercadoPago (evita que una app "imprima" moneda).
 - El endpoint de gasto no acepta créditos negativos ni "reservas": si necesitas
   pre-autorizar, consulta el saldo y gasta en el momento de la entrega.
+- **NO EXISTE el reembolso** (política de no-reembolso, auditoría v5): no hay
+  endpoint ni flujo que devuelva dinero ni re-credite nada. Si el DINERO de una
+  recarga vuelve por su propio camino (disputa del comprador, contracargo del
+  banco o devolución desde el panel de MercadoPago), el sistema lo detecta vía
+  la re-consulta al webhook y **revierte automáticamente los créditos** que esa
+  recarga acreditó — siempre por el neto completo, en la misma transacción del
+  libro, una sola vez aunque MP avise repetidas veces.
+- **El saldo puede ser NEGATIVO** después de una reversión, y un saldo
+  negativo bloquea todo gasto (el `402` responde hasta que el usuario recargue
+  y vuelva a saldo positivo). Tus apps deben tratar un `credits < 0` en los
+  claims OIDC o un `balanceCents < 0` en la API de saldo como «cuenta
+  bloqueada por reversión»: no lo intentes compensar por tu lado.
 
 ## 5. Errores y reintentos
 

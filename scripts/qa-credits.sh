@@ -276,6 +276,59 @@ assert_eq "7.9b el saldo del usuario ajeno no se tocó" "$(JGET balanceCents)" "
 HTTP -X POST "$BASE/api/credits/verify" -H "$NOC" -H "Cookie: $VIC_COOKIE" -d "{\"transactionId\":\"$TX_GASTO\"}"
 assert_eq "7.10 verificar una fila de GASTO → 404 (solo recargas)" "$R_CODE" "404"
 
+echo ""
+echo "== 8. Auditoría v5: política de NO-REEMBOLSO (el dinero vuelve, los créditos también) =="
+# Drenaje previo (tras la sección 7 el saldo es 45.00).
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+SALDO_PRE8=$(JGET balanceCents)
+if [ "$SALDO_PRE8" != "0" ]; then
+  DRAIN8=$(node -e "console.log((Number(process.argv[1])/100).toFixed(2))" "$SALDO_PRE8")
+  HTTP -X POST "$BASE/api/credits/spend" -H "$NOC" -H "Authorization: Bearer $PAYKEY" \
+    -d "{\"userId\":\"$VIC_ID\",\"amount\":$DRAIN8,\"description\":\"drenaje sección 8\"}"
+  assert_eq "8.0 drenaje previo ($DRAIN8) → 200" "$R_CODE" "200"
+fi
+# Escenario: VIC recarga con neto S/ 10 (el simulador acredita el neto que se
+# le pasa), gasta S/ 2, y DESPUÉS el dinero vuelve a MercadoPago
+# (disputa/contracargo). Los créditos acreditados se revierten completos: el
+# saldo queda NEGATIVO y bloquea los gastos.
+SIM "{\"userId\":\"$VIC_ID\",\"net\":10,\"externalReference\":\"noref-$STAMP\"}"
+assert_eq "8.1 recarga con neto S/ 10 acreditado" "$(JQ balance)" "10"
+HTTP -X POST "$BASE/api/credits/spend" -H "$NOC" -H "Authorization: Bearer $PAYKEY" \
+  -d "{\"userId\":\"$VIC_ID\",\"amount\":2,\"description\":\"compra antes de la disputa\"}"
+assert_eq "8.2 gasto de S/ 2 tras la recarga → 200" "$R_CODE" "200"
+SIM "{\"userId\":\"$VIC_ID\",\"action\":\"refund\",\"externalReference\":\"noref-$STAMP\"}"
+assert_eq "8.3 MP informa refunded → reversión automática (clawed_back)" "$(JQ action)" "clawed_back"
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+assert_eq "8.4 saldo exactamente −2.00 (los 9.85 revierten; el gasto hecho se queda)" "$(JGET balanceCents)" "-200"
+REVERS=$(node -e "const j=require('/tmp/qa-credits.json');const r=(j.transactions||[]).find(t=>t.type==='refund');console.log(r?(r.amountCents===-1000&&r.status==='confirmed'?'fila -10.00 confirmada':'fila mal'):'SIN fila')")
+assert_eq "8.5 el libro tiene la fila type=refund de −10.00" "$REVERS" "fila -10.00 confirmada"
+HTTP -X POST "$BASE/api/credits/spend" -H "$NOC" -H "Authorization: Bearer $PAYKEY" \
+  -d "{\"userId\":\"$VIC_ID\",\"amount\":1,\"description\":\"gasto con saldo negativo\"}"
+assert_eq "8.6 gasto con saldo negativo → 402 (bloqueado)" "$R_CODE" "402"
+SIM "{\"userId\":\"$VIC_ID\",\"action\":\"refund\",\"externalReference\":\"noref-$STAMP\"}"
+assert_eq "8.7 el mismo reembolso dos veces → already (idempotente)" "$(JQ action)" "already"
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+assert_eq "8.8 el saldo sigue −2.00 (una sola reversión)" "$(JGET balanceCents)" "-200"
+# Recuperación: recarga de nuevo y el saldo vuelve a positivo; el gasto se reactiva.
+SIM "{\"userId\":\"$VIC_ID\",\"net\":10,\"externalReference\":\"noref2-$STAMP\"}"
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+assert_eq "8.9 recarga tras la reversión: −2.00 + 10.00 = 8.00" "$(JGET balanceCents)" "800"
+HTTP -X POST "$BASE/api/credits/spend" -H "$NOC" -H "Authorization: Bearer $PAYKEY" \
+  -d "{\"userId\":\"$VIC_ID\",\"amount\":1,\"description\":\"gasto tras recuperar\"}"
+assert_eq "8.10 el gasto vuelve a funcionar → 200" "$R_CODE" "200"
+# Reversión de una recarga que NO existe para ese usuario → 404 (y el saldo quieto).
+SIM "{\"userId\":\"$VIC_ID\",\"action\":\"refund\",\"externalReference\":\"inexistente-$STAMP\"}"
+assert_eq "8.11 reversión de una recarga inexistente → 404" "$R_CODE" "404"
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+assert_eq "8.12 el saldo no se movió (7.00)" "$(JGET balanceCents)" "700"
+# Cuerpo estricto del modo refund.
+HTTP -X POST "$BASE/api/credits/simulate" -H "$NOC" -H "Cookie: $OW_COOKIE" \
+  -d "{\"userId\":\"$VIC_ID\",\"action\":\"refund\",\"externalReference\":\"noref-$STAMP\",\"net\":5}"
+assert_eq "8.13 reversión con neto → 400" "$R_CODE" "400"
+HTTP -X POST "$BASE/api/credits/simulate" -H "$NOC" -H "Cookie: $OW_COOKIE" \
+  -d "{\"userId\":\"$VIC_ID\",\"action\":\"refund\"}"
+assert_eq "8.14 reversión sin external_reference → 400" "$R_CODE" "400"
+
 # ── Limpieza ─────────────────────────────────────────────────────────────────
 A="$CRW" B="$VIC" C="$US2" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.creditTransaction.deleteMany({});await p.creditAccount.deleteMany({});await p.user.deleteMany({where:{username:{in:[process.env.A,process.env.B,process.env.C]}}});console.log('limpio')})().finally(()=>p.\$disconnect())" >/dev/null 2>&1 \
   && ok "limpieza: usuarios y libro de créditos" || bad "limpieza falló"

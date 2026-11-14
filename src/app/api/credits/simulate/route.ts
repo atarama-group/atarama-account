@@ -10,14 +10,15 @@ import { z } from 'zod';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
-import { confirmRecharge, composeReferenceForQA, toCents, fromCents, RECHARGE_MAX_CENTS } from '@/lib/credits';
+import { confirmRecharge, clawbackRecharge, composeReferenceForQA, toCents, fromCents, RECHARGE_MAX_CENTS } from '@/lib/credits';
 
 const LIMIT = 20;
 const WINDOW_MS = 60 * 1000;
 
 const bodySchema = z.strictObject({
   userId: z.string().min(6).max(64),
-  net: z.number().finite(), // neto de MP en soles (lo que se abona)
+  net: z.number().finite().optional(), // neto de MP en soles (solo approve)
+  action: z.enum(['approve', 'refund']).default('approve'), // refund = MP informa que el dinero volvió
   externalReference: z.string().min(6).max(160).optional(),
   mpPaymentId: z.string().min(1).max(64).optional(),
 });
@@ -41,6 +42,35 @@ export async function POST(request: NextRequest) {
   const user = await db.user.findUnique({ where: { id: body.userId }, select: { id: true } });
   if (!user) return jsonError(404, 'Usuario no encontrado.');
 
+  // Modo REFUND: simula que MercadoPago informa que el DINERO VOLVIÓ (refund
+  // o contracargo) para una recarga ya confirmada. Pasa por el MISMO
+  // clawbackRecharge que el webhook (política de no-reembolso de la v5).
+  if (body.action === 'refund') {
+    if (body.net !== undefined) return jsonError(400, 'La reversión no lleva neto.');
+    if (!body.externalReference) {
+      return jsonError(400, 'La reversión requiere la external_reference de la recarga.');
+    }
+    const tx = await db.creditTransaction.findUnique({
+      where: { externalReference: composeReferenceForQA(body.externalReference) },
+      select: { id: true, userId: true, type: true, status: true, mpPaymentId: true },
+    });
+    if (!tx || tx.userId !== user.id || tx.type !== 'recharge') {
+      return jsonError(404, 'Recarga no encontrada para revertir.');
+    }
+    if (tx.status !== 'confirmed' || !tx.mpPaymentId) {
+      return jsonError(409, 'La recarga no está confirmada: nada que revertir.');
+    }
+    const claw = await clawbackRecharge(tx.mpPaymentId, 'refunded');
+    return NextResponse.json({
+      ok: true,
+      action: claw.action,
+      balance: fromCents(claw.balanceCents),
+      balanceCents: claw.balanceCents,
+      transactionId: tx.id,
+    });
+  }
+
+  if (body.net === undefined) return jsonError(400, 'Falta el neto a acreditar.');
   const netCents = toCents(body.net);
   if (netCents === null || netCents <= 0 || netCents > RECHARGE_MAX_CENTS) {
     return jsonError(400, 'El neto no es un importe válido.');
