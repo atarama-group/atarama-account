@@ -33,6 +33,8 @@ export interface AdminUser {
   lastLoginAt: string | null;
   createdAt: string;
   suspendedAt: string | null;
+  /** Saldo de créditos de la cuenta en céntimos (0 si nunca recargó). */
+  balanceCents: number;
   canEdit: boolean;
 }
 

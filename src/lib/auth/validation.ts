@@ -118,6 +118,10 @@ export const adminEditSchema = z
     password: passwordSchema.optional(),
     role: z.enum(ROLES).optional(),
     suspended: z.boolean().optional(),
+    // Saldo de créditos NUEVO en céntimos enteros (no delta): solo lo acepta
+    // el owner — la puerta de rol vive en la ruta PATCH, no aquí. Límites:
+    // ±S/ 10 000, saldo puede quedar negativo (deuda que bloquea el gasto).
+    balanceCents: z.number().int().min(-1_000_000).max(1_000_000).optional(),
   })
   .refine(
     (v) =>
@@ -125,7 +129,8 @@ export const adminEditSchema = z
       v.email !== undefined ||
       v.password !== undefined ||
       v.role !== undefined ||
-      v.suspended !== undefined,
+      v.suspended !== undefined ||
+      v.balanceCents !== undefined,
     { message: 'Nada que cambiar.' },
   );
 

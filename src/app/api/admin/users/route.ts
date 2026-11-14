@@ -63,6 +63,13 @@ export async function GET(request: NextRequest) {
       suspendedAt: true,
     },
   });
+  // Saldos de créditos en una segunda consulta (CreditAccount no cuelga de
+  // User como relación de Prisma): mapa userId → céntimos, 0 si no hay cuenta.
+  const balances = await db.creditAccount.findMany({
+    where: { userId: { in: users.map((u) => u.id) } },
+    select: { userId: true, balanceCents: true },
+  });
+  const balanceOf = new Map(balances.map((b) => [b.userId, b.balanceCents]));
 
   return NextResponse.json({
     total,
@@ -77,6 +84,7 @@ export async function GET(request: NextRequest) {
       lastLoginAt: u.lastLoginAt,
       createdAt: u.createdAt,
       suspendedAt: u.suspendedAt,
+      balanceCents: balanceOf.get(u.id) ?? 0,
       canEdit: canEditTarget(me.role, u.role),
     })),
   });

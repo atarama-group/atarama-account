@@ -258,6 +258,11 @@ for i in 1 2 3; do
   ab wait --text "Atarama Account" --timeout 20000 >/dev/null 2>&1 && break
   ab close >/dev/null 2>&1
 done
+# Pre-calienta TAMBIÉN la landing por HTTP: en dev frío la PRIMERA compilación
+# de la página (SSR + chunks) puede superar los 3 reintentos del navegador y
+# toda la fase B cascaba (H7: además de la línea corrupta del paso 2FA).
+curl -s -o /dev/null --max-time 90 "$BASE/" || true
+curl -s -o /dev/null --max-time 90 "$BASE/panel/user/seguridad" || true
 ab find role button click --name "Entrar" >/dev/null 2>&1
 ab wait --text "Username" --timeout 30000 >/dev/null 2>&1
 # Pre-calienta el login por API antes del navegador: en dev frío la PRIMERA
@@ -279,7 +284,16 @@ for i in 1 2 3; do
   [ "$i" = "2" ] && ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
   [ "$i" = "3" ] && ab press Enter >/dev/null 2>&1
 done
-ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 35000 >/dev/null 2>ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 20000 >/dev/null 2>&1 \1 \
+# H7 de la v5.1: esta línea estaba CORROMPIDA desde el ajuste del flake +40s
+# (dos comandos fusionados con un redirect 2>ab y un \1 pegado): el wait
+# resultante fallaba SIEMPRE y la aserción pintaba FAIL constante. Espera
+# honesta en dos intentos (cada ab() tiene tope de 30 s del wrapper timeout).
+STEP2FA=0
+ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 25000 >/dev/null 2>&1 && STEP2FA=1
+if [ "$STEP2FA" = 0 ]; then
+  ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 20000 >/dev/null 2>&1 && STEP2FA=1
+fi
+[ "$STEP2FA" = 1 ] \
   && ok "UI: tras credenciales aparece el paso 2FA" || bad "UI: no aparece el paso 2FA"
 
 T=$(totp "$SEC")

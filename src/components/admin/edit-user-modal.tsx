@@ -63,6 +63,7 @@ export function EditUserModal({
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('');
   const [suspended, setSuspended] = useState(false);
+  const [balance, setBalance] = useState(''); // nuevo saldo en soles; '' = no tocar
   const [changePassword, setChangePassword] = useState(false);
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<PasswordMode>('manual');
@@ -73,6 +74,7 @@ export function EditUserModal({
     password?: string;
     role?: string;
     suspended?: string;
+    balanceCents?: string;
   } | null>(null);
   const { toast } = useToast();
 
@@ -87,6 +89,7 @@ export function EditUserModal({
       setEmail(user.email ?? '');
       setRole(user.role);
       setSuspended(user.suspendedAt !== null);
+      setBalance(((user.balanceCents ?? 0) / 100).toFixed(2));
       setChangePassword(false);
       setPassword('');
       setMode('manual');
@@ -98,6 +101,12 @@ export function EditUserModal({
   const usernameValid = /^[a-z0-9._-]{3,32}$/.test(username);
   const emailTrim = email.trim();
   const emailValid = emailTrim === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim);
+  // Saldo: monto absoluto en soles con hasta 2 decimales (negativo = deuda).
+  const balanceTrim = balance.trim();
+  const balanceValid = balanceTrim === '' || /^-?\d+(\.\d{1,2})?$/.test(balanceTrim);
+  const balanceCents = balanceTrim === '' ? null : Math.round((Number(balanceTrim) + Number.EPSILON) * 100);
+  const balanceDirty =
+    user !== null && balanceCents !== null && balanceCents !== (user.balanceCents ?? 0);
   const pwdFailed = password.length > 0 ? failedRules(password, username) : [];
   const currentlySuspended = user?.suspendedAt != null;
   const dirty =
@@ -106,9 +115,10 @@ export function EditUserModal({
       emailTrim !== (user.email ?? '') ||
       role !== user.role ||
       suspended !== currentlySuspended ||
+      balanceDirty ||
       (changePassword && password.length > 0));
   const passwordReady = !changePassword || (password.length > 0 && pwdFailed.length === 0);
-  const canSubmit = dirty && usernameValid && emailValid && passwordReady && !submitting;
+  const canSubmit = dirty && usernameValid && emailValid && balanceValid && passwordReady && !submitting;
 
   const switchMode = (nextMode: PasswordMode) => {
     if (nextMode === mode) return;
@@ -129,11 +139,16 @@ export function EditUserModal({
     setFieldError(null);
     try {
       // Solo lo que cambia de verdad: el servidor repite las comprobaciones.
-      const payload: Record<string, string | boolean> = {};
+      const payload: Record<string, string | boolean | number> = {};
       if (username !== user.username) payload.username = username;
       if (emailTrim !== (user.email ?? '')) payload.email = emailTrim;
       if (role !== user.role) payload.role = role;
       if (suspended !== currentlySuspended) payload.suspended = suspended;
+      // Saldo SOLO si el actor es owner y el monto cambió (el servidor vuelve
+      // a exigir el rol: la UI es cortesía, la puerta es del backend).
+      if (actorRole === 'owner' && balanceCents !== null && balanceDirty) {
+        payload.balanceCents = balanceCents;
+      }
       if (changePassword && password.length > 0) payload.password = password;
 
       const res = await fetch(`/api/admin/users/${user.id}`, {
@@ -149,6 +164,7 @@ export function EditUserModal({
         else if (result.field === 'password') setFieldError({ password: result.error });
         else if (result.field === 'role') setFieldError({ role: result.error });
         else if (result.field === 'suspended') setFieldError({ suspended: result.error });
+        else if (result.field === 'balanceCents') setFieldError({ balanceCents: result.error });
         toast({
           title: 'No se pudo guardar',
           description: result.error,
@@ -305,6 +321,36 @@ export function EditUserModal({
               )}
               {fieldError?.suspended && (
                 <p className="text-xs font-medium text-destructive">{fieldError.suspended}</p>
+              )}
+            </div>
+          )}
+
+          {/* Saldo de créditos: SOLO para el owner (auditoría v5.1). Los
+              demás roles ni lo ven — y aunque un admin lo forje a mano, el
+              servidor responde 403: la puerta vive en el backend. */}
+          {user && actorRole === 'owner' && (
+            <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="edit-balance">Saldo de créditos (S/)</Label>
+                <span className="text-xs font-semibold text-amber-700">
+                  Actual: S/ {((user.balanceCents ?? 0) / 100).toFixed(2)}
+                </span>
+              </div>
+              <Input
+                id="edit-balance"
+                value={balance}
+                onChange={(e) => setBalance(e.target.value)}
+                inputMode="decimal"
+                maxLength={12}
+                autoComplete="off"
+              />
+              <p className="text-xs text-muted-foreground">
+                Monto NUEVO absoluto, con hasta 2 decimales (negativo = deuda que bloquea el
+                gasto). Cada ajuste queda en el libro de créditos con tu nombre y le avisa a la
+                cuenta.
+              </p>
+              {fieldError?.balanceCents && (
+                <p className="text-xs font-medium text-destructive">{fieldError.balanceCents}</p>
               )}
             </div>
           )}

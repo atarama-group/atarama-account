@@ -1,9 +1,13 @@
 // PATCH /api/admin/users/[id] — edita una cuenta desde Admin · Usuarios.
-//   username  → nuevo username (único y no reservado; se normaliza a minúsculas)
-//   email     → correo de la cuenta ('' = quitarlo; único entre cuentas)
-//   password  → nueva contraseña (mismas reglas que el registro; cierra sesiones)
-//   role      → nuevo rol del escalafón (cierra sesiones; lo decide roles.ts)
-//   suspended → true suspende la cuenta, false la reactiva (cierra sesiones)
+//   username     → nuevo username (único y no reservado; se normaliza a minúsculas)
+//   email        → correo de la cuenta ('' = quitarlo; único entre cuentas)
+//   password     → nueva contraseña (mismas reglas que el registro; cierra sesiones)
+//   role         → nuevo rol del escalafón (cierra sesiones; lo decide roles.ts)
+//   suspended    → true suspende la cuenta, false la reactiva (cierra sesiones)
+//   balanceCents → saldo de créditos NUEVO en céntimos (SOLO OWNER; auditoría
+//                  v5.1): ajuste registrado en el LIBRO (fila type=adjust) y
+//                  con aviso a la cuenta. Un admin o soporte que lo envíe
+//                  recibe 403 aunque todo lo demás sea válido.
 //
 // Protección en capas:
 //   1. rate limit por IP + sesión activa (cookie);
@@ -16,6 +20,7 @@
 //      ellos (canSuspendTarget); nadie suspende su propia cuenta.
 // Cada cambio queda en el historial de actividad de la cuenta editada.
 import { NextRequest, NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import {
@@ -38,7 +43,7 @@ const WINDOW_MS = 60 * 1000;
 /** Error 4xx con el campo implicado: la UI lo pinta bajo el input correcto. */
 function fieldError(
   status: number,
-  field: 'username' | 'email' | 'password' | 'role' | 'suspended',
+  field: 'username' | 'email' | 'password' | 'role' | 'suspended' | 'balanceCents',
   message: string,
 ): NextResponse {
   return NextResponse.json({ error: message, field }, { status });
@@ -76,6 +81,15 @@ export async function PATCH(
 
   const body = await parseBody(request, adminEditSchema);
   if (body instanceof NextResponse) return body;
+
+  // ── Saldo de créditos: PUERTA EXCLUSIVA DEL OWNER (auditoría v5.1) ────────
+  // Se comprueba ANTES de procesar cualquier otro campo: un admin o soporte
+  // que envíe balanceCents recibe 403 aunque el resto del cuerpo sea válido
+  // (ni siquiera se mira). La protección NO depende de la UI: el modal oculta
+  // la sección a los no-owner, pero el servidor es quien decide.
+  if (body.balanceCents !== undefined && actor.role !== 'owner') {
+    return fieldError(403, 'balanceCents', 'Solo el owner puede ajustar el saldo de créditos.');
+  }
 
   const data: {
     username?: string;
@@ -173,8 +187,8 @@ export async function PATCH(
   }
 
   // El cliente solo envía cambios reales, pero por robustez: si no quedó nada
-  // que aplicar, respondemos OK con la cuenta tal cual.
-  if (changed.length === 0) {
+  // que aplicar (ni campos de cuenta ni saldo), respondemos OK tal cual.
+  if (changed.length === 0 && body.balanceCents === undefined) {
     return NextResponse.json({
       ok: true,
       user: {
@@ -195,22 +209,76 @@ export async function PATCH(
     email: string | null;
     role: string;
     suspendedAt: Date | null;
+  } = {
+    id: target.id,
+    username: target.username,
+    email: target.email,
+    role: target.role,
+    suspendedAt: target.suspendedAt,
   };
-  try {
-    updated = await db.user.update({
-      where: { id: target.id },
-      data,
-      select: { id: true, username: true, email: true, role: true, suspendedAt: true },
-    });
-  } catch (error) {
-    if ((error as { code?: string }).code === 'P2002') {
-      const meta = (error as { meta?: { target?: readonly string[] } }).meta?.target ?? [];
-      if (meta.some((t) => String(t).includes('email'))) {
-        return fieldError(409, 'email', 'Ese correo ya está en otra cuenta.');
+  if (changed.length > 0) {
+    try {
+      updated = await db.user.update({
+        where: { id: target.id },
+        data,
+        select: { id: true, username: true, email: true, role: true, suspendedAt: true },
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        const meta = (error as { meta?: { target?: readonly string[] } }).meta?.target ?? [];
+        if (meta.some((t) => String(t).includes('email'))) {
+          return fieldError(409, 'email', 'Ese correo ya está en otra cuenta.');
+        }
+        return fieldError(409, 'username', 'Ese username ya está en uso por otra cuenta.');
       }
-      return fieldError(409, 'username', 'Ese username ya está en uso por otra cuenta.');
+      throw error;
     }
-    throw error;
+  }
+
+  // ── Ajuste de saldo (solo owner): transacción interactiva ATÓMICA ──────────
+  // El delta se calcula DENTRO de la transacción (la cuenta puede haber
+  // cambiado por gastos/recargas entre la lectura y aquí: setear «saldo = X»
+  // es correcto aunque un gasto caiga en medio). El ajuste deja fila en el
+  // LIBRO (type=adjust, con quién lo hizo y de cuánto a cuánto) y aviso en el
+  // historial de la cuenta. Sin guardia de fondos: el owner puede dejar el
+  // saldo negativo a propósito (deuda que bloquea el gasto).
+  let adjustedCents: number | null = null;
+  if (body.balanceCents !== undefined) {
+    const wanted = body.balanceCents;
+    const isSelf = target.id === actor.id;
+    adjustedCents = await db.$transaction(async (tx) => {
+      const account = await tx.creditAccount.findUnique({ where: { userId: target.id } });
+      const current = account?.balanceCents ?? 0;
+      const delta = wanted - current;
+      if (delta === 0) return current;
+      await tx.creditTransaction.create({
+        data: {
+          userId: target.id,
+          type: 'adjust',
+          status: 'confirmed',
+          amountCents: delta,
+          sourceApp: 'Ajuste manual del owner',
+          externalReference: `adjust:${randomUUID()}`,
+          detail: `Saldo ajustado desde el panel por el owner @${actor.username}: S/ ${(current / 100).toFixed(2)} → S/ ${(wanted / 100).toFixed(2)}`,
+          confirmedAt: new Date(),
+        },
+      });
+      const account2 = await tx.creditAccount.upsert({
+        where: { userId: target.id },
+        create: { userId: target.id, balanceCents: wanted },
+        update: { balanceCents: { increment: delta } },
+      });
+      await tx.activityLog.create({
+        data: {
+          userId: target.id,
+          type: 'credit_adjust',
+          detail: isSelf
+            ? `Ajustaste tu propio saldo de créditos a S/ ${(wanted / 100).toFixed(2)} desde el panel`
+            : `El owner @${actor.username} ajustó tu saldo de créditos a S/ ${(wanted / 100).toFixed(2)}`,
+        },
+      });
+      return account2.balanceCents;
+    });
   }
 
   // Contraseña nueva: fuera sesiones. Si el editado es el propio actor
@@ -293,5 +361,10 @@ export async function PATCH(
     });
   }
 
-  return NextResponse.json({ ok: true, user: updated, closedSessions });
+  return NextResponse.json({
+    ok: true,
+    user: updated,
+    closedSessions,
+    ...(adjustedCents !== null ? { balanceCents: adjustedCents } : {}),
+  });
 }
