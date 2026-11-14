@@ -14,6 +14,7 @@ import {
   Mail,
   CreditCard,
   PlugZap,
+  ReceiptText,
   ShieldCheck,
   TriangleAlert,
   UserRound,
@@ -48,6 +49,7 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
 // email + clave de cobro) y tocar credenciales es EXCLUSIVO del owner.
 const NAV_ADMIN: { href: string; label: string; icon: LucideIcon; config?: boolean; owner?: boolean }[] = [
   { href: '/panel/admin/usuarios', label: 'Usuarios', icon: Users },
+  { href: '/panel/admin/depositos', label: 'Depósitos', icon: ReceiptText, config: true },
   { href: '/panel/admin/email', label: 'Email', icon: Mail, config: true },
   { href: '/panel/admin/pagos', label: 'Pagos', icon: CreditCard, config: true },
   { href: '/panel/admin/aplicaciones', label: 'Aplicaciones', icon: AppWindow, owner: true },

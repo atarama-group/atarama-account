@@ -25,7 +25,9 @@ NOC='Content-Type: application/json'
 echo "== 0. Postgres + servidor standalone =="
 bash scripts/postgres.sh start >/dev/null 2>&1 || true
 sleep 2
-pkill -f "standalone/server.js" 2>/dev/null; sleep 1
+pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/null; pkill -f next-server 2>/dev/null; pkill -f "next dev" 2>/dev/null
+for i in $(seq 1 30); do curl -sf --max-time 1 "$BASE/api" >/dev/null 2>&1 || break; sleep 0.5; done
+sleep 1
 set -a; . ./.env; set +a
 . scripts/qa-env.sh
 export NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
@@ -65,7 +67,9 @@ REG() {
 ROLE() { U="$1" R="$2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.U},data:{role:process.env.R}}).then(()=>console.log("ok")).catch(()=>process.exit(1)).finally(()=>p.$disconnect())'; }
 # Reinicio con línea extra de entorno en el .env del standalone (fallback .env).
 RESTART_WITH_ENV() {
-  pkill -f "standalone/server.js" 2>/dev/null; sleep 1
+  pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/null; pkill -f next-server 2>/dev/null; pkill -f "next dev" 2>/dev/null
+for i in $(seq 1 30); do curl -sf --max-time 1 "$BASE/api" >/dev/null 2>&1 || break; sleep 0.5; done
+sleep 1
   node -e "const fs=require('fs');const p='.next/standalone/.env';let c='';try{c=fs.readFileSync(p,'utf8')}catch{};c=c.split('\n').filter(l=>!/^(${1})=/.test(l)).join('\n');if('${2}'!=='')c+='\n${1}=${2}\n';fs.writeFileSync(p,c)"
   setsid nohup bun .next/standalone/server.js >> server.log 2>&1 &
   for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && break; sleep 1; done

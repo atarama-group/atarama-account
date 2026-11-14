@@ -175,6 +175,27 @@ model CreditAccount {
   updatedAt    DateTime @updatedAt
 }
 
+// Comprobantes de recarga EXTERNA (Yape/Plin al número del grupo): el usuario
+// sube la foto del comprobante, un owner/admin la revisa y al aceptarla abona
+// el monto que decidió a la cuenta (por el libro, como una recarga). La foto
+// vive en bytea (hasta 5 MB) — la BD es la única copia, sin buckets externos.
+model DepositTicket {
+  id          String    @id @default(cuid())
+  userId      String
+  image       Bytes
+  mimeType    String // image/jpeg | image/png | image/webp (por magic bytes)
+  description String    @default("")
+  status      String    @default("pending") // pending | accepted | rejected
+  amountCents Int? // abono decidido por el staff al aceptar (null hasta revisar)
+  reviewedBy  String? // username del owner/admin que revisó
+  reviewedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
 // El libro de créditos: CADA movimiento con su signo (recarga positiva = lo
 // que MercadoPago depositó NETO tras su comisión, en soles; gasto negativo).
 // La recarga nace 'pending' al crear el enlace y pasa a 'confirmed' cuando el

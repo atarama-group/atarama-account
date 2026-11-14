@@ -134,6 +134,21 @@ export const adminEditSchema = z
     { message: 'Nada que cambiar.' },
   );
 
+/** Revisión de un comprobante externo (Admin · Depósitos, owner/admin):
+ *  aceptar EXIGE el monto a acreditar; rechazar NO lleva monto (cuerpo
+ *  estricto: nada más entra). */
+export const depositReviewSchema = z
+  .strictObject({
+    decision: z.enum(['accept', 'reject']),
+    amountCents: z.number().int().min(1).max(500_000).optional(),
+  })
+  .refine((v) => v.decision === 'reject' || v.amountCents !== undefined, {
+    message: 'Para aceptar, escribe el monto a acreditar en céntimos.',
+  })
+  .refine((v) => v.decision === 'accept' || v.amountCents === undefined, {
+    message: 'Al rechazar no se acredita ningún monto.',
+  });
+
 // Edición de los datos visibles por su DUEÑO (PATCH /api/profile): solo el
 // correo ('' = quitarlo). El rol y el resto de datos sensibles NO se tocan
 // aquí: eso lo gestiona el staff desde Admin · Usuarios.

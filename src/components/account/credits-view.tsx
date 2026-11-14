@@ -16,6 +16,9 @@ import {
   RotateCcw,
   RefreshCw,
   Wallet,
+  Smartphone,
+  ImageUp,
+  Loader2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,6 +50,14 @@ interface CreditTx {
 const soles = (cents: number) => `S/ ${(cents / 100).toFixed(2)}`;
 const PRESETS = [5, 10, 20, 50];
 
+interface DepositRow {
+  id: string;
+  status: 'pending' | 'accepted' | 'rejected' | string;
+  amountCents: number | null;
+  description: string;
+  createdAt: string;
+}
+
 export function CreditsView() {
   const { toast } = useToast();
   const [balanceCents, setBalanceCents] = useState<number | null>(null);
@@ -55,6 +66,13 @@ export function CreditsView() {
   const [rechargeOpen, setRechargeOpen] = useState(false);
   const [customAmount, setCustomAmount] = useState('');
   const [busyTx, setBusyTx] = useState<string | null>(null); // verificar de una fila
+  // Recarga EXTERNA (Yape/Plin): aparece solo si el owner configuró el número.
+  const [depEnabled, setDepEnabled] = useState(false);
+  const [depPhone, setDepPhone] = useState('');
+  const [deposits, setDeposits] = useState<DepositRow[] | null>(null);
+  const [depFile, setDepFile] = useState<File | null>(null);
+  const [depDesc, setDepDesc] = useState('');
+  const [depBusy, setDepBusy] = useState(false);
 
   const load = useCallback(async () => {
     setError(false);
@@ -72,6 +90,66 @@ export function CreditsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Config + MIS comprobantes externos: si el owner no configuró el número,
+  // la sección entera ni aparece (enabled=false viene del servidor).
+  const loadDeposits = useCallback(async () => {
+    try {
+      const res = await fetch('/api/credits/deposits');
+      if (!res.ok) return;
+      const d = await res.json();
+      setDepEnabled(Boolean(d.enabled));
+      setDepPhone((d.phone as string) ?? '');
+      setDeposits((d.deposits ?? []) as DepositRow[]);
+    } catch {
+      // sin red: la sección queda oculta, sin romper la pestaña
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDeposits();
+  }, [loadDeposits]);
+
+  const subirComprobante = async () => {
+    if (!depFile) return;
+    if (depFile.size > 5_000_000) {
+      toast({
+        title: 'Foto demasiado grande',
+        description: 'La foto del comprobante debe pesar menos de 5 MB.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    setDepBusy(true);
+    try {
+      const form = new FormData();
+      form.append('image', depFile);
+      form.append('description', depDesc.trim());
+      const res = await fetch('/api/credits/deposits', { method: 'POST', body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({
+          title: 'No se pudo subir el comprobante',
+          description: data.error ?? 'Inténtalo de nuevo en un momento.',
+          variant: 'destructive',
+        });
+        return;
+      }
+      toast({
+        title: 'Comprobante enviado',
+        description: 'Quedó «En revisión»: cuando el staff lo apruebe verás los créditos aquí.',
+      });
+      setDepFile(null);
+      setDepDesc('');
+      const el = document.getElementById('deposit-file') as HTMLInputElement | null;
+      if (el) el.value = '';
+      await Promise.all([loadDeposits(), load()]);
+    } catch {
+      toast({ title: 'Error de red', description: 'Inténtalo de nuevo.', variant: 'destructive' });
+    } finally {
+      setDepBusy(false);
+    }
+  };
 
   const recargar = async (amount: number) => {
     try {
@@ -207,6 +285,114 @@ export function CreditsView() {
           exacto.
         </p>
       </div>
+
+      {/* Recarga EXTERNA por Yape/Plin (solo si el owner configuró el número
+          en el .env): para peruanos que pagan con su app bancaria. El
+          comprobante sube a revisión del staff. */}
+      {depEnabled && (
+        <div className="rounded-xl border bg-card p-6 shadow-sm">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground/70">
+            Recarga externa — Yape / Plin (Perú)
+          </h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            ¿Prefieres pagar con tu app peruana? Envía tus soles con Yape o Plin al número del
+            grupo, sube la foto del comprobante y un staff la verifica: al aprobarla, los créditos
+            entran a tu saldo.
+          </p>
+          <div className="mt-3 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
+            <Smartphone className="size-6 shrink-0 text-emerald-700" aria-hidden />
+            <div>
+              <p className="text-xs text-emerald-700/80">Número Yape / Plin del grupo</p>
+              <p className="text-xl font-bold tracking-widest text-emerald-900">{depPhone}</p>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="deposit-file">Foto del comprobante (JPG, PNG o WEBP · hasta 5 MB)</Label>
+              <input
+                id="deposit-file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setDepFile(e.target.files?.[0] ?? null)}
+                className="block w-full cursor-pointer rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm file:border-0 file:bg-transparent file:text-sm file:font-medium"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="deposit-desc">Descripción (opcional, ayuda a verificar)</Label>
+              <Input
+                id="deposit-desc"
+                placeholder="Ej: envié S/ 20 a las 3:15 pm desde mi Yape"
+                value={depDesc}
+                onChange={(e) => setDepDesc(e.target.value)}
+                maxLength={300}
+                autoComplete="off"
+              />
+            </div>
+          </div>
+          <Button className="mt-4" onClick={() => void subirComprobante()} disabled={!depFile || depBusy}>
+            {depBusy ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <ImageUp className="size-4" aria-hidden />
+            )}
+            {depBusy ? 'Subiendo…' : 'Subir comprobante'}
+          </Button>
+
+          {/* El estado de MIS recargas externas: en revisión / aceptada / rechazada */}
+          {deposits !== null && deposits.length > 0 && (
+            <div className="mt-5 border-t pt-4">
+              <h3 className="pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground/60">
+                Mis recargas externas — cómo va cada una
+              </h3>
+              <div className="grid gap-1.5">
+                {deposits.map((d) => (
+                  <div
+                    key={d.id}
+                    className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 rounded-lg border border-transparent px-2 py-1.5 text-sm transition-colors hover:bg-muted/50"
+                  >
+                    {d.status === 'accepted' ? (
+                      <BadgeCheck className="size-5 text-emerald-600" aria-hidden />
+                    ) : d.status === 'rejected' ? (
+                      <CircleX className="size-5 text-red-600" aria-hidden />
+                    ) : (
+                      <Clock className="size-5 text-sky-600" aria-hidden />
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">
+                        {d.description || 'Comprobante de recarga externa'}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        Subido {new Date(d.createdAt).toLocaleString('es-ES')}
+                        {d.status === 'rejected' && ' · no se acreditó nada'}
+                      </p>
+                    </div>
+                    {d.status === 'pending' && (
+                      <Badge variant="outline" className="gap-1 text-sky-700">
+                        <Clock className="size-3" aria-hidden /> En revisión
+                      </Badge>
+                    )}
+                    {d.status === 'accepted' && (
+                      <span className="flex items-center gap-2">
+                        {d.amountCents !== null && (
+                          <span className="font-semibold text-emerald-700">+ {soles(d.amountCents)}</span>
+                        )}
+                        <Badge variant="outline" className="gap-1 text-emerald-700">
+                          <BadgeCheck className="size-3" aria-hidden /> Aceptada
+                        </Badge>
+                      </span>
+                    )}
+                    {d.status === 'rejected' && (
+                      <Badge variant="outline" className="gap-1 text-red-700">
+                        <CircleX className="size-3" aria-hidden /> Rechazada
+                      </Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Historial: recargas y gastos de todas las apps */}
       <div className="rounded-xl border bg-card p-6 shadow-sm">

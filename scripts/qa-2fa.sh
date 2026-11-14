@@ -66,7 +66,9 @@ cleanup_user
 # MATA TAMBIÉN el standalone de la suite anterior: si sobrevive, sigue en el
 # :3000 y el rm -rf .next de abajo borra los ficheros que está sirviendo
 # (500s a mitad de suite, exactamente lo que pasaba al encadenar suites).
-pkill -f "standalone/server.js" 2>/dev/null; pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; rm -rf .next; sleep 2
+pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/null; pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null
+for i in $(seq 1 30); do curl -sf --max-time 1 "$BASE/api" >/dev/null 2>&1 || break; sleep 0.5; done
+rm -rf .next; sleep 1
 setsid bash -c 'exec bun run dev > /dev/null 2>&1' &
 for i in $(seq 1 60); do
   curl -s --max-time 2 "$BASE/api" 2>/dev/null | rg -q '"ok":true' && break; sleep 1

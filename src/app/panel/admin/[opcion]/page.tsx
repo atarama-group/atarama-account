@@ -1,9 +1,10 @@
 // Atarama Account — /panel/admin/:opcion — secciones del staff: "usuarios",
-// "email", "pagos" y "aplicaciones". Solo roles staff llegan a renderizar: si
-// el rol fresco de la BD no lo es, al panel sin drama (la barra lateral no es
-// autoridad). Email y Pagos son configuración de infraestructura (owner/admin)
-// y Aplicaciones es SOLO DEL OWNER: ahí se registran las apps hermanas (OIDC +
-// clave de email + clave de cobro) y se guardan las credenciales del grupo.
+// "depositos", "email", "pagos" y "aplicaciones". Solo roles staff llegan a
+// renderizar: si el rol fresco de la BD no lo es, al panel sin drama (la barra
+// lateral no es autoridad). Depósitos, Email y Pagos son revisión/config de
+// infraestructura (owner/admin) y Aplicaciones es SOLO DEL OWNER: ahí se
+// registran las apps hermanas (OIDC + clave de email + clave de cobro) y se
+// guardan las credenciales del grupo.
 import { notFound, redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
@@ -12,10 +13,11 @@ import { AdminUsersView } from '@/components/admin/users-view';
 import { AdminEmailView } from '@/components/admin/email-view';
 import { AdminPaymentsView } from '@/components/admin/payments-view';
 import { AdminAppsView } from '@/components/admin/apps-view';
+import { AdminDepositsView } from '@/components/admin/deposits-view';
 
 export const dynamic = 'force-dynamic'; // sesión y rol siempre frescos (CSP/nonce)
 
-const SECTIONS = ['usuarios', 'email', 'pagos', 'aplicaciones'] as const;
+const SECTIONS = ['usuarios', 'depositos', 'email', 'pagos', 'aplicaciones'] as const;
 type Section = (typeof SECTIONS)[number];
 
 export default async function AdminSectionPage({
@@ -34,6 +36,7 @@ export default async function AdminSectionPage({
     select: { id: true, role: true },
   });
   if (!user || !isAdminRole(user.role)) redirect('/panel');
+  if (opcion === 'depositos' && !canManageConfig(user.role)) redirect('/panel');
   if (opcion === 'email' && !canManageConfig(user.role)) redirect('/panel');
   if (opcion === 'pagos' && !canManageConfig(user.role)) redirect('/panel');
   if (opcion === 'aplicaciones' && !canManageApps(user.role)) redirect('/panel');
@@ -41,6 +44,10 @@ export default async function AdminSectionPage({
   // El id y el rol frescos del actor alimentan los límites de la UI (un admin
   // jamás ve el rol owner/admin como asignable; nadie edita su propio rol).
   if (opcion === 'aplicaciones') return <AdminAppsView />;
+  if (opcion === 'depositos') {
+    // La revisión de comprobantes externos es para owner Y admin.
+    return <AdminDepositsView />;
+  }
   if (opcion === 'email') {
     // Los admins CONSULTAN el email; guardar credenciales es solo del owner.
     return <AdminEmailView canEditConfig={canManageApps(user.role)} />;

@@ -50,7 +50,10 @@ export type ActivityType =
   // Créditos (Mis créditos): recargas del usuario y gastos que hacen las apps
   // con su clave de cobro (el gasto se registra en la cuenta que lo sufre)
   | 'credit_recharge'
-  | 'credit_spend';
+  | 'credit_spend'
+  // Recarga EXTERNA por Yape/Plin: el staff revisa el comprobante que el
+  // usuario subió y la aprueba (abona) o la rechaza
+  | 'credit_deposit';
 
 export interface ActivityInput {
   /** Cuenta del actor. undefined = evento de SISTEMA (p. ej. un envío pedido

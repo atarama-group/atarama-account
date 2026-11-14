@@ -21,7 +21,9 @@ EMAIL_V="otro$STAMP@qa.dev"
 echo "== 0. Postgres + servidor standalone (build reciente) =="
 bash scripts/postgres.sh start >/dev/null 2>&1 || true
 sleep 2
-pkill -f "standalone/server.js" 2>/dev/null; sleep 1
+pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/null; pkill -f next-server 2>/dev/null; pkill -f "next dev" 2>/dev/null
+for i in $(seq 1 30); do curl -sf --max-time 1 "$BASE/api" >/dev/null 2>&1 || break; sleep 0.5; done
+sleep 1
 set -a; . ./.env; set +a
 . scripts/qa-env.sh   # DATABASE_URL/AUTH_SECRET estables + repara standalone/.env
 export DATABASE_URL AUTH_SECRET
