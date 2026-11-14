@@ -381,9 +381,12 @@ export async function spendCredits(input: {
     };
   } catch (e) {
     // P2002 en (appId, externalReference): carrera de reintentos de la MISMA
-    // app. El débito YA se hizo... y el ganador de la carrera debió crear su
-    // fila: devolvemos el resultado del ganador (el usuario no pierde nada,
-    // la app recibe el mismo contrato) tras devolver el débito sobrante.
+    // app para el MISMO usuario. El ganador de la carrera creó su fila: se
+    // devuelve el débito sobrante y el resultado del ganador (contrato
+    // idéntico al reintento secuencial). Hallazgo H1 de la auditoría v4: el
+    // ganador solo cuenta si es del MISMO usuario y es un GASTO — un replay
+    // concurrente con la referencia de OTRO usuario jamás debe responder
+    // ok:true (la app entregaría el producto sin cobrarlo).
     const winner = input.externalReference
       ? await db.creditTransaction.findUnique({
           where: {
@@ -392,10 +395,10 @@ export async function spendCredits(input: {
               externalReference: input.externalReference,
             },
           },
-          select: { id: true, amountCents: true },
+          select: { id: true, amountCents: true, userId: true, type: true },
         })
       : null;
-    if (winner) {
+    if (winner && winner.userId === input.userId && winner.type === 'spend') {
       await db.creditAccount.updateMany({
         where: { userId: input.userId },
         data: { balanceCents: { increment: input.cents } },
@@ -408,15 +411,16 @@ export async function spendCredits(input: {
         already: true,
       };
     }
-    // Sin externalReference no hay ganador posible: es un fallo real. Se
-    // devuelve el dinero y se informa.
+    // Replay de la referencia de OTRO usuario (o fallo real sin ganador):
+    // el débito se devuelve íntegro y la operación se rechaza — para la app
+    // NO ocurrió ninguna venta.
     await db.creditAccount.updateMany({
       where: { userId: input.userId },
       data: { balanceCents: { increment: input.cents } },
     });
     return {
       ok: false,
-      error: 'No se pudo registrar el gasto; el débito fue revertido.',
+      error: 'La external_reference ya fue usada por otra operación.',
       code: 'insufficient',
     };
   }

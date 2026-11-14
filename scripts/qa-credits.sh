@@ -206,6 +206,76 @@ SIM "{\"userId\":\"$VIC_ID\",\"net\":9.999}"
 assert_eq "6.3 simulate con neto sucio → 400" "$R_CODE" "400"
 # (el pentest, que arranca SIN CREDITS_SIM, ataca el caso extra: simulate → 404)
 
+echo ""
+echo "== 7. Auditoría v4: concurrencia — el dinero no puede correr en paralelo =="
+# Drenaje previo: la carrera necesita un saldo EXACTO (las secciones 2-5
+# dejaron al usuario con 12.75). Se gasta TODO el saldo y se verifica cero.
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+SALDO_PRE=$(JGET balanceCents)
+if [ "$SALDO_PRE" != "0" ]; then
+  DRAIN=$(node -e "console.log((Number(process.argv[1])/100).toFixed(2))" "$SALDO_PRE")
+  HTTP -X POST "$BASE/api/credits/spend" -H "$NOC" -H "Authorization: Bearer $PAYKEY" \
+    -d "{\"userId\":\"$VIC_ID\",\"amount\":$DRAIN,\"description\":\"drenaje para la carrera\"}"
+  assert_eq "7.0 drenaje previo del saldo ($DRAIN) → 200" "$R_CODE" "200"
+  HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+  assert_eq "7.0b saldo exactamente cero antes de la carrera" "$(JGET balanceCents)" "0"
+fi
+SIM "{\"userId\":\"$VIC_ID\",\"net\":10,\"externalReference\":\"conc-$STAMP\"}"
+assert_eq "7.1 saldo sembrado para la carrera: S/ 10" "$(JQ balance)" "10"
+# 20 gastos de S/ 1 SIN referencia, EN PARALELO sobre saldo 10: la guardia
+# atómica (balanceCents >= importe) debe dejar pasar EXACTAMENTE 10.
+CONC=/tmp/qa-conc.txt; : > "$CONC"
+CURL_PIDS=""
+for i in $(seq 1 20); do
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/api/credits/spend" -H "$NOC" \
+    -H "Authorization: Bearer $PAYKEY" -H "X-Forwarded-For: 10.15.$i.$i" \
+    -d "{\"userId\":\"$VIC_ID\",\"amount\":1,\"description\":\"paralelo $i\"}" >> "$CONC" &
+  CURL_PIDS="$CURL_PIDS $!"
+done
+# Esperar SOLO los curls: un `wait` pelado esperaría también al servidor
+# standalone (hijo de esta shell) y colgaría la suite para siempre.
+for p in $CURL_PIDS; do wait "$p" 2>/dev/null || true; done
+assert_eq "7.2 de 20 gastos en carrera pagan EXACTAMENTE 10" "$(grep -c '^200$' "$CONC")" "10"
+assert_eq "7.3 los otros 10 → 402 (sin fondos, nunca saldo negativo)" "$(grep -c '^402$' "$CONC")" "10"
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+assert_eq "7.4 saldo final EXACTO: 0" "$(JGET balanceCents)" "0"
+GASTOS=$(node -e "const j=require('/tmp/qa-credits.json');console.log((j.transactions||[]).filter(t=>t.detail&&t.detail.startsWith('paralelo')).length)")
+assert_eq "7.5 exactamente 10 filas de gasto 'paralelo' (ni una más)" "$GASTOS" "10"
+
+# MISMA externalReference EN CARRERA: 10 compras de S/ 5 sobre saldo 50.
+# Solo UNA compra es real; las 9 perdedoras de la carrera se reembolsan y
+# responden already:true — el pedido se cobra UNA vez, pase lo que pase.
+SIM "{\"userId\":\"$VIC_ID\",\"net\":50,\"externalReference\":\"conc2-$STAMP\"}"
+CONC2=/tmp/qa-conc2.txt; : > "$CONC2"
+CURL_PIDS2=""
+for i in $(seq 1 10); do
+  curl -s -o /dev/null -w '%{http_code}\n' -X POST "$BASE/api/credits/spend" -H "$NOC" \
+    -H "Authorization: Bearer $PAYKEY" -H "X-Forwarded-For: 10.16.$i.$i" \
+    -d "{\"userId\":\"$VIC_ID\",\"amount\":5,\"description\":\"mismo pedido\",\"externalReference\":\"ord-conc-$STAMP\"}" >> "$CONC2" &
+  CURL_PIDS2="$CURL_PIDS2 $!"
+done
+for p in $CURL_PIDS2; do wait "$p" 2>/dev/null || true; done
+assert_eq "7.6 las 10 peticiones en carrera responden 200 (idempotencia, no error)" "$(grep -c '^200$' "$CONC2")" "10"
+HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
+assert_eq "7.7 saldo tras UNA compra de S/ 5 sobre 50: S/ 45" "$(JGET balanceCents)" "4500"
+UNICOS=$(node -e "const j=require('/tmp/qa-credits.json');console.log(new Set((j.transactions||[]).filter(t=>t.detail==='mismo pedido').map(t=>t.id)).size)")
+assert_eq "7.8 UNA sola fila de gasto para el pedido repetido" "$UNICOS" "1"
+# (capturado AHORA: $JTMP aún contiene los créditos de VIC)
+TX_GASTO=$(node -e "const j=require('/tmp/qa-credits.json');console.log((j.transactions||[]).find(t=>t.type==='spend')?.id??'')")
+
+# Replay de la referencia de OTRO usuario (secuencial): jamás debe responder
+# ok:true — hallazgo H1 de la auditoría v4 (antes la carrera P2002 podía
+# responder ok:true con el transactionId de la fila ajena: venta gratuita).
+HTTP -X POST "$BASE/api/credits/spend" -H "$NOC" -H "Authorization: Bearer $PAYKEY" \
+  -d "{\"userId\":\"$US2_ID\",\"amount\":5,\"description\":\"replay ajeno\",\"externalReference\":\"ord-conc-$STAMP\"}"
+assert_eq "7.9 replay con la referencia de otro usuario → 409" "$R_CODE" "409"
+HTTP "$BASE/api/credits" -H "Cookie: $US2_COOKIE"
+assert_eq "7.9b el saldo del usuario ajeno no se tocó" "$(JGET balanceCents)" "0"
+
+# Verificar una fila de GASTO como si fuera recarga (cross-tipo).
+HTTP -X POST "$BASE/api/credits/verify" -H "$NOC" -H "Cookie: $VIC_COOKIE" -d "{\"transactionId\":\"$TX_GASTO\"}"
+assert_eq "7.10 verificar una fila de GASTO → 404 (solo recargas)" "$R_CODE" "404"
+
 # ── Limpieza ─────────────────────────────────────────────────────────────────
 A="$CRW" B="$VIC" C="$US2" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.creditTransaction.deleteMany({});await p.creditAccount.deleteMany({});await p.user.deleteMany({where:{username:{in:[process.env.A,process.env.B,process.env.C]}}});console.log('limpio')})().finally(()=>p.\$disconnect())" >/dev/null 2>&1 \
   && ok "limpieza: usuarios y libro de créditos" || bad "limpieza falló"

@@ -238,6 +238,13 @@ export function CreditsView() {
             const title = isRecharge
               ? 'Recarga de créditos'
               : `Gasto en ${tx.sourceApp || 'una app del grupo'}`;
+            // Hallazgo H3 de la auditoría v4: mientras la recarga no está
+            // confirmada, amountCents todavía vale 0 (el NETO lo escribe la
+            // confirmación) — se muestra el importe SOLICITADO, no un "+ S/ 0.00".
+            const shownCents =
+              isRecharge && tx.status !== 'confirmed'
+                ? Math.abs(tx.requestedCents ?? tx.amountCents)
+                : Math.abs(tx.amountCents);
             return (
               <div
                 key={tx.id}
@@ -258,7 +265,7 @@ export function CreditsView() {
                     negative ? 'text-amber-700' : 'text-emerald-700'
                   }`}
                 >
-                  {negative ? '−' : '+'} {soles(Math.abs(tx.amountCents))}
+                  {negative ? '−' : '+'} {soles(shownCents)}
                 </p>
                 <div className="sm:justify-self-center">
                   {tx.status === 'confirmed' && (

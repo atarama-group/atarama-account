@@ -10,7 +10,7 @@ import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
-import { verifyRecharge, fromCents } from '@/lib/credits';
+import { verifyRecharge, fromCents, getBalanceCents } from '@/lib/credits';
 
 const LIMIT = 10;
 const WINDOW_MS = 60 * 1000;
@@ -35,11 +35,19 @@ export async function POST(request: NextRequest) {
   // SOLO las recargas del propio usuario: verificar la de otro es 404 genérico.
   const tx = await db.creditTransaction.findFirst({
     where: { id: body.transactionId, userId: me.id, type: 'recharge' },
-    select: { id: true, externalReference: true, userId: true, status: true },
+    select: { id: true, externalReference: true, userId: true, status: true, amountCents: true },
   });
   if (!tx) return jsonError(404, 'Recarga no encontrada.');
   if (tx.status === 'confirmed') {
-    return NextResponse.json({ ok: true, status: 'confirmed' });
+    // Hallazgo H2 de la auditoría v4: devolver el ABONO REAL (antes la
+    // respuesta venía sin credited/balance y el panel pintaba "+ S/ 0.00").
+    return NextResponse.json({
+      ok: true,
+      status: 'confirmed',
+      credited: fromCents(tx.amountCents),
+      balance: fromCents(await getBalanceCents(me.id)),
+      already: true,
+    });
   }
   if (tx.status !== 'pending') {
     return jsonError(409, 'La recarga ya no está pendiente.');
