@@ -1,17 +1,18 @@
 // Atarama Account — /panel/user/:opcion — secciones de la cuenta propia:
-// seguridad, historial y aplicaciones conectadas. Cualquier otra "opcion" es
-// un 404 limpio, no un renderizado vacío. El servidor vuelve a comprobar la
-// sesión aquí.
+// seguridad, historial, aplicaciones conectadas y créditos. Cualquier otra
+// "opcion" es un 404 limpio, no un renderizado vacío. El servidor vuelve a
+// comprobar la sesión aquí.
 import { notFound, redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
 import { SecurityView } from '@/components/account/security-view';
 import { HistoryView } from '@/components/account/history-view';
 import { ConnectedAppsView } from '@/components/account/connected-apps-view';
+import { CreditsView } from '@/components/account/credits-view';
 
 export const dynamic = 'force-dynamic'; // sesión siempre fresca (CSP/nonce)
 
-const SECTIONS = ['seguridad', 'historial', 'aplicaciones'] as const;
+const SECTIONS = ['seguridad', 'historial', 'aplicaciones', 'creditos'] as const;
 type Section = (typeof SECTIONS)[number];
 
 export default async function UserSectionPage({
@@ -27,6 +28,7 @@ export default async function UserSectionPage({
 
   if (opcion === 'historial') return <HistoryView />;
   if (opcion === 'aplicaciones') return <ConnectedAppsView />;
+  if (opcion === 'creditos') return <CreditsView />;
 
   const user = await db.user.findUnique({
     where: { id: userId },

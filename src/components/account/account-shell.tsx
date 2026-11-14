@@ -8,6 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   AppWindow,
   Bell,
+  Coins,
   History,
   LogOut,
   Mail,
@@ -36,6 +37,7 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
   { href: '/panel/user/seguridad', label: 'Seguridad', icon: ShieldCheck },
   { href: '/panel/user/aplicaciones', label: 'Conectadas', icon: PlugZap },
   { href: '/panel/user/historial', label: 'Historial', icon: History },
+  { href: '/panel/user/creditos', label: 'Mis créditos', icon: Coins },
 ];
 
 // Sección Admin, separada en la barra lateral: solo la ve el staff (los que

@@ -45,7 +45,7 @@ async function handle(request: NextRequest) {
   if (!user || user.suspendedAt) return invalidToken();
 
   return NextResponse.json(
-    userClaims(baseUrlOf(request), user),
+    await userClaims(baseUrlOf(request), user),
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }

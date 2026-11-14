@@ -25,6 +25,9 @@ export interface CreatePaymentInput {
   amount: number;
   description: string;
   externalReference: string;
+  /** Divisa ISO-4217 de la preferencia. Por defecto USD (los cobros de las
+   *  apps); las RECARGAS de créditos pasan 'PEN' (la moneda del grupo). */
+  currency?: string;
   payerEmail?: string;
   backUrls?: { success?: string; failure?: string; pending?: string };
   /** Nombre de la app que cobra (para el external_reference y el historial). */
@@ -41,8 +44,9 @@ export const NO_PROVIDER_ERROR = 'El servicio de pagos no está configurado toda
 
 /** Proveedor ACTIVO con sus variables descifradas. Primero la BD (Admin ·
  *  Pagos); si no hay — o el blob es ilegible por una rotación de AUTH_SECRET
- *  — se cae al ENTORNO (.env). */
-async function activeProvider(): Promise<{
+ *  — se cae al ENTORNO (.env). Exportado también para los créditos: el webhook
+ *  y la verificación de recargas hablan DIRECTO con la API de MercadoPago. */
+export async function activeProvider(): Promise<{
   id: PaymentProviderId;
   values: PaymentValues;
 } | null> {
@@ -91,7 +95,7 @@ async function createMercadoPagoPreference(
         title: cleanDescription(input.description),
         quantity: 1,
         unit_price: input.amount,
-        currency_id: 'USD',
+        currency_id: /^[A-Z]{3}$/.test(input.currency ?? '') ? input.currency : 'USD',
       },
     ],
     external_reference: buildExternalReference(input.sourceApp, input.externalReference),

@@ -12,6 +12,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { db } from '@/lib/db';
 import { requireEnv } from '@/lib/env';
+import { creditClaims, getBalanceCents } from '@/lib/credits';
 import { signIdToken } from './keys';
 
 const CODE_TTL_MS = 5 * 60 * 1000;
@@ -228,13 +229,18 @@ export interface OidcUser {
   createdAt: Date;
 }
 
-/** El usuario que la app recibe: id, nombre, imagen y rol. Nada más. */
-export function userClaims(baseUrl: string, user: OidcUser): Record<string, unknown> {
+/** El usuario que la app recibe: id, nombre, imagen, rol y CRÉDITOS (saldo
+ *  vivo en soles + céntimos para aritmética exacta). Los créditos viajan en
+ *  el id_token y en el userinfo: cualquier app del grupo puede mostrarlos;
+ *  para el saldo al segundo, GET /api/credits/balance con la clave de cobro.
+ *  Es async porque lee el saldo de la base de datos. */
+export async function userClaims(baseUrl: string, user: OidcUser): Promise<Record<string, unknown>> {
   return {
     sub: user.id,
     name: user.username,
     picture: pictureUrl(baseUrl, user),
     role: user.role,
+    ...creditClaims(await getBalanceCents(user.id)),
     updated_at: Math.floor((user.photoUpdatedAt ?? user.createdAt).getTime() / 1000),
   };
 }
@@ -253,6 +259,6 @@ export async function buildIdToken(input: {
     iat: now,
     exp: now + ID_TOKEN_TTL_S,
     ...(input.nonce ? { nonce: input.nonce } : {}),
-    ...userClaims(input.baseUrl, input.user),
+    ...(await userClaims(input.baseUrl, input.user)),
   });
 }

@@ -167,6 +167,44 @@ const DDL = [
     ON "public"."PaymentAppKey"("keyHash")`,
   `CREATE INDEX IF NOT EXISTS "PaymentAppKey_oidcClientId_idx"
     ON "public"."PaymentAppKey"("oidcClientId")`,
+  // Créditos (Mis créditos): la moneda interna del grupo en CÉNTIMOS de sol.
+  // CreditAccount = saldo vivo (una fila por usuario, creada con la primera
+  // recarga); CreditTransaction = el libro completo (recargas PENDIENTE →
+  // confirmada por verificación contra MP, y gastos de las apps con signo
+  // negativo). DDL plano, sin FK, igual que el resto.
+  `CREATE TABLE IF NOT EXISTS "public"."CreditAccount" (
+    "id"           TEXT NOT NULL,
+    "userId"       TEXT NOT NULL,
+    "balanceCents" INTEGER NOT NULL DEFAULT 0,
+    "updatedAt"    TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CreditAccount_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CreditAccount_userId_key"
+    ON "public"."CreditAccount"("userId")`,
+  `CREATE TABLE IF NOT EXISTS "public"."CreditTransaction" (
+    "id"                TEXT NOT NULL,
+    "userId"            TEXT NOT NULL,
+    "type"              TEXT NOT NULL,
+    "status"            TEXT NOT NULL DEFAULT 'pending',
+    "amountCents"       INTEGER NOT NULL,
+    "requestedCents"    INTEGER,
+    "sourceApp"         TEXT NOT NULL DEFAULT '',
+    "appId"             TEXT,
+    "externalReference" TEXT,
+    "mpPaymentId"       TEXT,
+    "detail"            TEXT NOT NULL DEFAULT '',
+    "createdAt"         TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "confirmedAt"       TIMESTAMP(3),
+    CONSTRAINT "CreditTransaction_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CreditTransaction_externalReference_key"
+    ON "public"."CreditTransaction"("externalReference")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CreditTransaction_mpPaymentId_key"
+    ON "public"."CreditTransaction"("mpPaymentId")`,
+  `CREATE INDEX IF NOT EXISTS "CreditTransaction_userId_createdAt_idx"
+    ON "public"."CreditTransaction"("userId", "createdAt")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CreditTransaction_appId_externalReference_key"
+    ON "public"."CreditTransaction"("appId", "externalReference")`,
   // Apps hermanas registradas para INICIAR SESIÓN con Atarama Account (OIDC):
   // el "registro de clientes" del proveedor. El secreto solo como hash.
   `CREATE TABLE IF NOT EXISTS "public"."OidcClient" (

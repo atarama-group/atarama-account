@@ -162,6 +162,47 @@ model MercadoPagoConfig {
   updatedAt DateTime @updatedAt
 }
 
+// Créditos de los usuarios: la MONEDA del grupo. El saldo vive en CÉNTIMOS de
+// sol (Int) — nada de floats en dinero (lección H1 de la auditoría v3) — y se
+// mueve SIEMPRE con updateMany condicional: recarga incrementa, gasto
+// decrementa solo si balanceCents >= importe (atómico a nivel de BD: dos
+// gastos concurrentes no pueden ambos pasar el chequeo de fondos).
+// Una fila por usuario; se crea con la primera recarga confirmada.
+model CreditAccount {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  balanceCents Int      @default(0)
+  updatedAt    DateTime @updatedAt
+}
+
+// El libro de créditos: CADA movimiento con su signo (recarga positiva = lo
+// que MercadoPago depositó NETO tras su comisión, en soles; gasto negativo).
+// La recarga nace 'pending' al crear el enlace y pasa a 'confirmed' cuando el
+// pago se verifica contra la API de MercadoPago (webhook, botón «Verificar» o
+// simulador de QA) — el webhook JAMÁS confía en su cuerpo: se re-consulta a MP.
+// La confirmación es idempotente por el guard de estado en la propia fila
+// (dos confirmaciones en carrera no abonan dos veces) y mpPaymentId es unique.
+// Los gastos son idempotentes por (appId, externalReference): el reintento de
+// una app NUNCA cobra dos veces. Sin FK a User, DDL plano en db-bootstrap.ts.
+model CreditTransaction {
+  id                String    @id @default(cuid())
+  userId            String
+  type              String    // recharge | spend
+  status            String    @default("pending") // pending | confirmed | failed
+  amountCents       Int       // recarga: céntimos de sol abonados (NETO); gasto: negativo
+  requestedCents    Int?      // recarga: lo que el usuario pidió (informativo, antes de la comisión)
+  sourceApp         String    @default("") // para gasto: la app que consumió; para recarga: "Recarga de créditos"
+  appId             String?   // PaymentAppKey.id del que gastó (trazabilidad)
+  externalReference String?   @unique // referencia MP de la recarga (search de verificación)
+  mpPaymentId       String?   @unique // id del pago en MercadoPago al confirmar
+  detail            String    @default("")
+  createdAt         DateTime  @default(now())
+  confirmedAt       DateTime?
+
+  @@index([userId, createdAt])
+  @@unique([appId, externalReference])
+}
+
 // Claves de COBRO para las apps hermanas: espejo exacto de EmailAppKey. Cada
 // app llama a POST /api/payments con Authorization: Bearer atpa_… y Atarama
 // Account crea el enlace de pago en dólares con el proveedor activo (o el

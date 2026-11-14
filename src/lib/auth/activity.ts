@@ -46,7 +46,11 @@ export type ActivityType =
   | 'payment_config'
   // Enlace de pago: botón manual del owner o petición de otra app del grupo
   // (en ese caso userId es null: evento de sistema sin cuenta detrás)
-  | 'payment_create';
+  | 'payment_create'
+  // Créditos (Mis créditos): recargas del usuario y gastos que hacen las apps
+  // con su clave de cobro (el gasto se registra en la cuenta que lo sufre)
+  | 'credit_recharge'
+  | 'credit_spend';
 
 export interface ActivityInput {
   /** Cuenta del actor. undefined = evento de SISTEMA (p. ej. un envío pedido

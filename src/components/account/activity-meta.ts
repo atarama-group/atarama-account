@@ -3,6 +3,7 @@
 // "Historial de actividad" (últimas 10) y la pestaña "Historial" (tabla
 // completa) para no duplicar el mapa entre los dos componentes.
 import {
+  Coins,
   History,
   KeyRound,
   LogIn,
@@ -15,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  ShoppingBag,
   Trash2,
   Unplug,
   UserRoundCog,
@@ -53,6 +55,9 @@ export const EVENT_META: Record<string, { label: string; icon: LucideIcon; dange
   // Aplicaciones conectadas (OIDC): entradas federadas y desconectado
   oidc_login: { label: 'Entrada federada (app del grupo)', icon: PlugZap },
   oidc_disconnect: { label: 'Aplicación desconectada', icon: Unplug, danger: true },
+  // Créditos (Mis créditos): recargas y gastos de las apps del grupo
+  credit_recharge: { label: 'Créditos: recarga', icon: Coins },
+  credit_spend: { label: 'Créditos: gasto en app', icon: ShoppingBag },
 };
 
 /** Evento desconocido (futuro): se muestra tal cual, sin romper la tabla. */

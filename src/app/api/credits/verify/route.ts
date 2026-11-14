@@ -1,0 +1,73 @@
+// POST /api/credits/verify — el botón «Verificar ahora» de las recargas
+// pendientes: consulta MercadoPago por external_reference con el token del
+// proveedor activo y confirma el abono si MP dice approved. Es el mismo
+// camino que el webhook (misma confirmación idempotente), pero en manos del
+// usuario: funciona aunque el webhook no esté configurado.
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { getSession } from '@/lib/auth/session';
+import { db } from '@/lib/db';
+import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { describeUserAgent } from '@/lib/user-agent';
+import { verifyRecharge, fromCents } from '@/lib/credits';
+
+const LIMIT = 10;
+const WINDOW_MS = 60 * 1000;
+
+const bodySchema = z.strictObject({ transactionId: z.string().min(6).max(64) });
+
+export async function POST(request: NextRequest) {
+  const blocked = await guardApi(request, 'credits-verify', LIMIT, WINDOW_MS);
+  if (blocked) return blocked;
+
+  const session = await getSession();
+  if (!session) return jsonError(401, 'Sin sesión activa.');
+  const me = await db.user.findUnique({
+    where: { id: session.userId },
+    select: { id: true, suspendedAt: true },
+  });
+  if (!me || me.suspendedAt) return jsonError(401, 'Sin sesión activa.');
+
+  const body = await parseBody(request, bodySchema);
+  if (body instanceof NextResponse) return body;
+
+  // SOLO las recargas del propio usuario: verificar la de otro es 404 genérico.
+  const tx = await db.creditTransaction.findFirst({
+    where: { id: body.transactionId, userId: me.id, type: 'recharge' },
+    select: { id: true, externalReference: true, userId: true, status: true },
+  });
+  if (!tx) return jsonError(404, 'Recarga no encontrada.');
+  if (tx.status === 'confirmed') {
+    return NextResponse.json({ ok: true, status: 'confirmed' });
+  }
+  if (tx.status !== 'pending') {
+    return jsonError(409, 'La recarga ya no está pendiente.');
+  }
+
+  const result = await verifyRecharge(tx);
+  const ip = clientIp(request);
+  const userAgent = request.headers.get('user-agent') ?? '';
+  await logActivity({
+    userId: me.id,
+    type: 'credit_recharge',
+    detail: `Verificación de recarga: ${result.ok ? result.status : 'sin datos'} · ${activityDetail(describeUserAgent(userAgent), ip)}`,
+    ip,
+    userAgent,
+  });
+
+  if (!result.ok) return jsonError(502, result.error);
+  if (result.status === 'confirmed') {
+    return NextResponse.json({
+      ok: true,
+      status: 'confirmed',
+      credited: fromCents(result.creditedCents),
+      balance: fromCents(result.balanceCents),
+      already: result.already,
+    });
+  }
+  if (result.status === 'rejected') {
+    return NextResponse.json({ ok: true, status: 'rejected' });
+  }
+  return NextResponse.json({ ok: true, status: 'still_pending' });
+}
