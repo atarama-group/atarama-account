@@ -14,10 +14,11 @@ import { AdminEmailView } from '@/components/admin/email-view';
 import { AdminPaymentsView } from '@/components/admin/payments-view';
 import { AdminAppsView } from '@/components/admin/apps-view';
 import { AdminDepositsView } from '@/components/admin/deposits-view';
+import { AdminSupportView } from '@/components/admin/support-view';
 
 export const dynamic = 'force-dynamic'; // sesión y rol siempre frescos (CSP/nonce)
 
-const SECTIONS = ['usuarios', 'depositos', 'email', 'pagos', 'aplicaciones'] as const;
+const SECTIONS = ['usuarios', 'depositos', 'email', 'pagos', 'aplicaciones', 'soporte'] as const;
 type Section = (typeof SECTIONS)[number];
 
 export default async function AdminSectionPage({
@@ -55,6 +56,11 @@ export default async function AdminSectionPage({
   if (opcion === 'pagos') {
     // Los admins CONSULTAN los pagos; guardar credenciales es solo del owner.
     return <AdminPaymentsView canEditConfig={canManageApps(user.role)} />;
+  }
+  if (opcion === 'soporte') {
+    // La cola de soporte es de TODOS los staff (owner/admin/support): atender
+    // usuarios es justo el trabajo del rol support.
+    return <AdminSupportView />;
   }
   return <AdminUsersView actorId={user.id} actorRole={user.role} />;
 }

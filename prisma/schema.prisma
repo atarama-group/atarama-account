@@ -341,3 +341,48 @@ model OidcAuthorization {
   @@unique([userId, clientId])
   @@index([clientId])
 }
+
+// SOPORTE — tickets como los de toda empresa: el usuario abre un ticket con
+// un asunto de la lista predeterminada y una descripción (con adjunto
+// opcional); a partir de ahí es una CONVERSACIÓN: el staff contesta por
+// mensajes, ambos pueden adjuntar fotos de comprobación (JPG/PNG/WEBP) o PDF,
+// y cualquiera da el ticket por finalizado. Los adjuntos viven en bytea
+// (mismo patrón que la foto y los comprobantes: sin discos ni servicios
+// externos). Sin FK a User a propósito: DDL plana del bootstrap idempotente.
+model SupportTicket {
+  id        String    @id @default(cuid())
+  userId    String
+  // Clave de la lista predeterminada (src/lib/support.ts) + la etiqueta
+  // legible CONGELADA al crear: si mañana cambian los textos, los tickets
+  // viejos siguen mostrando el asunto original.
+  category  String    @db.VarChar(32)
+  subject   String    @db.VarChar(120)
+  status    String    @default("open") // open (espera soporte) | answered (espera usuario) | closed
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  closedAt  DateTime?
+  closedBy  String?   @db.VarChar(32) // username de quien cerró (usuario o staff)
+
+  @@index([status, updatedAt])
+  @@index([userId, updatedAt])
+}
+
+// Mensaje de la conversación. senderRole dibuja el lado de la burbuja:
+// "user" = el dueño del ticket; "staff" = owner/admin/support. El cuerpo es
+// texto plano (≤ 2 000 chars); el adjunto opcional guarda los BYTES, el MIME
+// REAL por magic bytes (nunca el que declara el cliente) y el nombre original
+// para poder descargarlo con su nombre.
+model SupportMessage {
+  id         String   @id @default(cuid())
+  ticketId   String
+  senderId   String
+  senderRole String   @default("user") // user | staff
+  body       String   @db.Text
+  file       Bytes?
+  fileType   String?  @db.VarChar(32)
+  fileName   String?  @db.VarChar(160)
+  createdAt  DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+}
+

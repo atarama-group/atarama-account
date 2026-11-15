@@ -9,7 +9,9 @@ import {
   AppWindow,
   Bell,
   Coins,
+  Headset,
   History,
+  LifeBuoy,
   Loader2,
   LogOut,
   Mail,
@@ -40,6 +42,7 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon; danger?: bool
   { href: '/panel/user/aplicaciones', label: 'Conectadas', icon: PlugZap },
   { href: '/panel/user/historial', label: 'Historial', icon: History },
   { href: '/panel/user/creditos', label: 'Mis créditos', icon: Coins },
+  { href: '/panel/user/soporte', label: 'Soporte', icon: LifeBuoy },
   { href: '/panel/user/zona-de-peligro', label: 'Zona de peligro', icon: TriangleAlert, danger: true },
 ];
 
@@ -51,6 +54,7 @@ const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon; danger?: bool
 // email + clave de cobro) y tocar credenciales es EXCLUSIVO del owner.
 const NAV_ADMIN: { href: string; label: string; icon: LucideIcon; config?: boolean; owner?: boolean }[] = [
   { href: '/panel/admin/usuarios', label: 'Usuarios', icon: Users },
+  { href: '/panel/admin/soporte', label: 'Soporte', icon: Headset },
   { href: '/panel/admin/depositos', label: 'Depósitos', icon: ReceiptText, config: true },
   { href: '/panel/admin/email', label: 'Email', icon: Mail, config: true },
   { href: '/panel/admin/pagos', label: 'Pagos', icon: CreditCard, config: true },

@@ -57,7 +57,12 @@ export type ActivityType =
   // Privacidad v5.6: el usuario descarga TODOS sus datos (ZIP) y activa o
   // desactiva el bloqueo de correos (opt-out, filtro central en send.ts)
   | 'data_export'
-  | 'email_optout';
+  | 'email_optout'
+  // Soporte: tickets como conversación — el usuario abre, ambos lados
+  // responden y cualquiera lo da por finalizado
+  | 'ticket_created'
+  | 'ticket_reply'
+  | 'ticket_closed';
 
 export interface ActivityInput {
   /** Cuenta del actor. undefined = evento de SISTEMA (p. ej. un envío pedido
