@@ -111,10 +111,16 @@ export async function POST(request: NextRequest) {
     replyTo: body.data.replyTo?.trim() || undefined,
   });
 
-  // 7. Testigo en el historial (evento de sistema: sin userId).
+  // 7. Testigo en el historial (evento de sistema: sin userId). Si el filtro
+  // de opt-out (send.ts) apartó destinatarios, queda escrito aquí y en la
+  // respuesta para que la app sepa a quién NO se le envió.
+  const skipNote =
+    'skippedOptOut' in result && result.skippedOptOut.length > 0
+      ? ` · opt-out apartó ${result.skippedOptOut.length}`
+      : '';
   const detail = result.ok
-    ? `App "${appKey.name}" vía ${result.provider}: ${to.length} destinatario(s) — enviado`
-    : `App "${appKey.name}" vía ${result.provider || '?'}: fallo — ${result.error}`;
+    ? `App "${appKey.name}" vía ${result.provider}: ${to.length} destinatario(s) — enviado${skipNote}`
+    : `App "${appKey.name}" vía ${result.provider || '?'}: fallo — ${result.error}${skipNote}`;
   await logActivity({
     type: 'email_send',
     detail,
@@ -123,7 +129,12 @@ export async function POST(request: NextRequest) {
   });
 
   if (result.ok) {
-    return NextResponse.json({ ok: true, provider: result.provider, id: result.id });
+    return NextResponse.json({
+      ok: true,
+      provider: result.provider,
+      id: result.id,
+      ...(result.skippedOptOut.length > 0 ? { skippedOptOut: result.skippedOptOut } : {}),
+    });
   }
   return jsonError(result.error === NO_PROVIDER_ERROR ? 503 : 502, result.error);
 }

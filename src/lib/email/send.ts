@@ -30,8 +30,8 @@ export interface SendEmailInput {
 }
 
 export type SendEmailResult =
-  | { ok: true; provider: EmailProviderId; id: string }
-  | { ok: false; provider: EmailProviderId | ''; error: string };
+  | { ok: true; provider: EmailProviderId; id: string; skippedOptOut: string[] }
+  | { ok: false; provider: EmailProviderId | ''; error: string; skippedOptOut: string[] };
 
 const TIMEOUT_MS = 15_000;
 
@@ -161,16 +161,43 @@ async function sendSmtp(v: EmailValues, input: SendEmailInput): Promise<WireResu
 /** Envía con el proveedor activo. Jamás lanza; el error ya viene truncado y
  *  sin secretos para poder devolverse tal cual a quien pidió el envío. */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  // ── FILTRO DE OPT-OUT (hallazgo v5.6) ─────────────────────────────────────
+  // Este es el ÚNICO punto de paso de todo el correo del sistema: aquí se
+  // quitan las direcciones de usuarios con emailOptOut ANTES de tocar el
+  // proveedor. Ninguna ruta (ni las apps hermanas, ni el botón del staff)
+  // puede saltárselo. Si TODOS los destinatarios están en opt-out, ni se
+  // consulta el proveedor: se rechaza con un error reconocible y la respuesta
+  // lleva `skippedOptOut` para que quien llamó sepa a quién no se escribió.
+  const toLower = input.to.map((e) => e.toLowerCase());
+  const optedOut = new Set(
+    (
+      await db.user.findMany({
+        where: { email: { in: toLower }, emailOptOut: true },
+        select: { email: true },
+      })
+    ).map((u) => u.email ?? ''),
+  );
+  const skippedOptOut = input.to.filter((e, i) => e !== '' && optedOut.has(toLower[i]));
+  if (input.to.length > 0 && skippedOptOut.length === input.to.length) {
+    return {
+      ok: false,
+      provider: '',
+      error: 'El destinatario tiene los correos desactivados (opt-out del usuario).',
+      skippedOptOut,
+    };
+  }
+  const to: string[] = input.to.filter((e, i) => !optedOut.has(toLower[i]));
+
   const active = await activeProvider();
-  if (!active) return { ok: false, provider: '', error: NO_PROVIDER_ERROR };
+  if (!active) return { ok: false, provider: '', error: NO_PROVIDER_ERROR, skippedOptOut };
 
   const subject = cleanSubject(input.subject);
-  if (!subject) return { ok: false, provider: active.id, error: 'El asunto quedó vacío.' };
-  if (input.to.length === 0) {
-    return { ok: false, provider: active.id, error: 'Falta el destinatario.' };
+  if (!subject) return { ok: false, provider: active.id, error: 'El asunto quedó vacío.', skippedOptOut };
+  if (to.length === 0) {
+    return { ok: false, provider: active.id, error: 'Falta el destinatario.', skippedOptOut };
   }
 
-  const payload = { ...input, subject };
+  const payload = { ...input, to, subject };
   try {
     const wire =
       active.id === 'resend'
@@ -178,14 +205,16 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
         : active.id === 'brevo'
           ? await sendBrevo(active.values, payload)
           : await sendSmtp(active.values, payload);
-    if ('error' in wire) return { ok: false, provider: active.id, error: wire.error };
-    return { ok: true, provider: active.id, id: wire.id };
+    if ('error' in wire)
+      return { ok: false, provider: active.id, error: wire.error, skippedOptOut };
+    return { ok: true, provider: active.id, id: wire.id, skippedOptOut };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return {
       ok: false,
       provider: active.id,
       error: `Fallo de red o del proveedor: ${msg.slice(0, 200)}`,
+      skippedOptOut,
     };
   }
 }

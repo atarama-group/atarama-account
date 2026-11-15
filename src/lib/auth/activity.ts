@@ -53,7 +53,11 @@ export type ActivityType =
   | 'credit_spend'
   // Recarga EXTERNA por Yape/Plin: el staff revisa el comprobante que el
   // usuario subió y la aprueba (abona) o la rechaza
-  | 'credit_deposit';
+  | 'credit_deposit'
+  // Privacidad v5.6: el usuario descarga TODOS sus datos (ZIP) y activa o
+  // desactiva el bloqueo de correos (opt-out, filtro central en send.ts)
+  | 'data_export'
+  | 'email_optout';
 
 export interface ActivityInput {
   /** Cuenta del actor. undefined = evento de SISTEMA (p. ej. un envío pedido

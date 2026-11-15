@@ -13,6 +13,7 @@ import { ChangePasswordModal } from './change-password-modal';
 import { TwoFactorCard } from './two-factor-card';
 import { SessionsModal } from './sessions-modal';
 import { ActivityCard } from './activity-card';
+import { PrivacyCard } from './privacy-card';
 
 interface SecurityViewProps {
   username: string;
@@ -50,6 +51,9 @@ export function SecurityView({ username }: SecurityViewProps) {
         <TwoFactorCard />
         <ActivityCard />
       </div>
+
+      {/* Privacidad: export de TODOS los datos (ZIP) + bloqueo de correos */}
+      <PrivacyCard />
 
       <ChangePasswordModal
         username={username}

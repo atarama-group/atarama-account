@@ -52,6 +52,12 @@ model User {
   photo           Bytes?
   photoType       String?   @db.VarChar(32)
   photoUpdatedAt  DateTime?
+  // Opt-out de correos: el usuario decide NO recibir NINGÚN correo que salga
+  // de Atarama Account hacia su dirección (incluidos los de las apps hermanas,
+  // que envían por aquí). El filtro vive en el ÚNICO punto de paso del correo
+  // (send.ts) — ninguna ruta lo puede saltar. Marca de tiempo para auditoría.
+  emailOptOut   Boolean   @default(false)
+  emailOptOutAt DateTime?
   createdAt    DateTime @default(now())
 }
 
