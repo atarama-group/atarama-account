@@ -25,6 +25,7 @@ export function YapeConfigCard({ canEdit }: YapeConfigCardProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [code, setCode] = useState('');
+  const [envPhone, setEnvPhone] = useState('');
   const twoFa = useActorTwoFa(true);
   const { toast } = useToast();
 
@@ -32,10 +33,11 @@ export function YapeConfigCard({ canEdit }: YapeConfigCardProps) {
     try {
       const res = await fetch('/api/admin/payments/yape');
       if (!res.ok) throw new Error();
-      const d = (await res.json()) as { yapePhone?: string; fromPanel?: boolean };
+      const d = (await res.json()) as { yapePhone?: string; fromPanel?: boolean; envYapePhone?: string };
       setPhone(d.yapePhone ?? '');
       setSaved(d.yapePhone ?? '');
       setFromPanel(Boolean(d.fromPanel));
+      setEnvPhone(d.envYapePhone ?? '');
     } catch {
       // sin configuración legible: la tarjeta queda vacía, no rompe la vista
     } finally {
@@ -131,6 +133,14 @@ export function YapeConfigCard({ canEdit }: YapeConfigCardProps) {
                 ? 'Guardado desde el panel: manda sobre el respaldo del .env.'
                 : 'Aún sin guardar aquí: mientras tanto vale el respaldo YAPE_PHONE del .env si existiera.'}{' '}
               Vacío = la función se oculta para los usuarios.
+              {!fromPanel && envPhone !== '' && (
+                <> El proceso tiene <span className="font-mono">YAPE_PHONE={envPhone}</span>: por eso
+                la tarjeta está activa aunque no hayas guardado nada aquí.</>
+              )}
+              {!fromPanel && envPhone === '' && (
+                <> El proceso <span className="font-mono">NO</span> cargó <span className="font-mono">YAPE_PHONE</span>:
+                si ya lo pusiste en el .env, reinicia el servidor (las variables solo se leen al arrancar).</>
+              )}
             </p>
           </div>
 

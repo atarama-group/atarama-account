@@ -3,13 +3,14 @@
 // para que la estructura del panel sea visible desde el día uno.
 'use client';
 
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   AppWindow,
   Bell,
   Coins,
   History,
+  Loader2,
   LogOut,
   Mail,
   CreditCard,
@@ -84,15 +85,25 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
     );
   }
 
-  const navItem = (
-    href: string,
-    label: string,
-    Icon: LucideIcon,
-    active: boolean,
-    danger?: boolean,
-  ) => (
+// Enlace de la barra lateral con FEEDBACK INMEDIATO: mientras el servidor
+// renderiza la sección destino, el icono se vuelve un spinner (useLinkStatus
+// de next/link). Antes el clic «no hacía nada» hasta que llegaba la página —
+// la gente picaba dos veces (hallazgo v5.5 de la auditoría de usabilidad).
+function SidebarLink({
+  href,
+  label,
+  Icon,
+  active,
+  danger,
+}: {
+  href: string;
+  label: string;
+  Icon: LucideIcon;
+  active: boolean;
+  danger?: boolean;
+}) {
+  return (
     <Link
-      key={href}
       href={href}
       aria-current={active ? 'page' : undefined}
       className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
@@ -103,10 +114,20 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
       }`}
     >
-      <Icon className="size-4 shrink-0" aria-hidden />
+      <PendingIcon Icon={Icon} />
       {label}
     </Link>
   );
+}
+
+// Hijo del <Link>: useLinkStatus solo funciona dentro de un enlace. Devuelve
+// el spinner si la navegación de ESTE enlace sigue en curso.
+function PendingIcon({ Icon }: { Icon: LucideIcon }) {
+  const { pending } = useLinkStatus();
+  if (!pending) return <Icon className="size-4 shrink-0" aria-hidden />;
+  return <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />;
+}
+
 
   const soonItem = (label: string, Icon: LucideIcon, danger?: boolean) => (
     <span
@@ -148,9 +169,16 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
           aria-label="Secciones de la cuenta"
           className="flex gap-1.5 overflow-x-auto md:w-60 md:shrink-0 md:flex-col md:gap-1 md:self-start md:sticky md:top-24"
         >
-          {NAV_ACTIVE.map(({ href, label, icon, danger }) =>
-            navItem(href, label, icon, pathname === href, danger),
-          )}
+          {NAV_ACTIVE.map(({ href, label, icon, danger }) => (
+            <SidebarLink
+              key={href}
+              href={href}
+              label={label}
+              Icon={icon}
+              active={pathname === href}
+              danger={danger}
+            />
+          ))}
 
           {/* Grupo Admin, separado: solo existe si el rol no es "user" */}
           {isAdminRole(role) && (
@@ -162,7 +190,15 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
                 (item) =>
                   (!item.config || canManageConfig(role)) &&
                   (!item.owner || canManageApps(role)),
-              ).map(({ href, label, icon }) => navItem(href, label, icon, pathname === href))}
+              ).map(({ href, label, icon }) => (
+                <SidebarLink
+                  key={href}
+                  href={href}
+                  label={label}
+                  Icon={icon}
+                  active={pathname === href}
+                />
+              ))}
             </>
           )}
 

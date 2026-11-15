@@ -205,6 +205,9 @@ set -a; . ./.env; set +a
 . scripts/qa-env.sh
 export NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 unset YAPE_PHONE
+# La prueba pide el standalone .env SIN YAPE_PHONE (desde v5.5 qa-env.sh lo
+# preserva): se quita SOLO para esta sección y se devuelve al final de la 13.
+sed -i '/^YAPE_PHONE=/d' .next/standalone/.env
 ( cd .next/standalone && setsid nohup bun /home/z/my-project/.next/standalone/server.js > /home/z/my-project/server.log 2>&1 & )
 # Ruta ABSOLUTA con cwd=standalone: el proceso se llama "…/standalone/server.js"
 # (kill-able por el patrón estándar de las suites) PERO carga el .env de SU
@@ -241,6 +244,9 @@ HTTP "$BASE/api/admin/payments/yape" -X PATCH -b "$JTMP.a2" -H "$NOC" -d '{"yape
 assert_eq "13.5 un soporte no guarda el número → 403" "$R_CODE" "403"
 
 DEP="$DEP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();p.depositConfig.deleteMany().then(()=>console.log('cfg fuera')).finally(()=>p.\$disconnect())" >/dev/null 2>&1
+
+# La variable vuelve al standalone .env (el .env raíz es la fuente).
+grep '^YAPE_PHONE=' .env >> .next/standalone/.env 2>/dev/null || true
 
 # ── Limpieza ─────────────────────────────────────────────────────────────────
 DEP="$DEP" ADM="$ADM" SUP="$SUP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.depositTicket.deleteMany({});await p.creditTransaction.deleteMany({});await p.creditAccount.deleteMany({});await p.depositConfig.deleteMany({}).catch(()=>{});await p.user.deleteMany({where:{username:{in:[process.env.DEP,process.env.ADM,process.env.SUP]}}});console.log('limpio')})().finally(()=>p.\$disconnect())" >/dev/null 2>&1

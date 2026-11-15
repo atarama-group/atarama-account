@@ -61,6 +61,9 @@ export async function GET(request: NextRequest) {
     yapePhone: phone,
     enabled: phone !== '',
     fromPanel: Boolean(row), // false = aún usa el respaldo del .env
+    // El respaldo del entorno, visible para el owner: si puso la variable en
+    // el .env y la sección no aparece, aquí ve de una lo que el proceso cargó.
+    envYapePhone: (process.env.YAPE_PHONE ?? '').trim(),
   });
 }
 

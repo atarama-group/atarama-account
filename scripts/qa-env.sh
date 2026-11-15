@@ -25,6 +25,11 @@ fi
 export AUTH_SECRET
 
 if [ -d .next/standalone ]; then
+  # Las DEMÁS variables del .env raíz (p. ej. YAPE_PHONE) se PRESERVAN: si se
+  # borraran, cualquier arranque desde .next/standalone tras una suite dejaría
+  # la recarga externa apagada (hallazgo v5.5: el usuario puso la variable y la
+  # sección seguía sin aparecer). Solo se pisan las dos que QA controla.
+  grep -vE '^(DATABASE_URL|AUTH_SECRET)=' .env 2>/dev/null > .next/standalone/.env || true
   printf 'DATABASE_URL=%s\nAUTH_SECRET=%s\n' "$DATABASE_URL" "$AUTH_SECRET" \
-    > .next/standalone/.env
+    >> .next/standalone/.env
 fi
