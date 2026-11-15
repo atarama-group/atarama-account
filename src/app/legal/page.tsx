@@ -35,14 +35,11 @@ export default function LegalPage() {
 
         <h2 className="mt-8 text-xl font-bold">1. Titular del servicio</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Este servicio es operado por <strong>Atarama Group</strong> (en adelante, «el grupo»),
-          con su cuenta de administración como responsable del sistema. Perú. Para consultas
-          legales o notificaciones: los canales oficiales del grupo o un ticket de soporte desde
-          el panel, que queda registrado por escrito.{' '}
-          <span className="text-amber-800">
-            (Razón social, RUC y domicilio fiscal: pendientes de consignar aquí por el owner en
-            cuanto el registro formal los fije.)
-          </span>
+          Este servicio es operado por <strong>Omar Antonio Atarama Chanduví</strong> (en adelante,
+          «Atarama Group» o «el grupo»), persona natural con negocio, identificada ante la SUNAT
+          con el <strong>RUC 10713187548</strong>, con domicilio en el Perú. Para consultas legales
+          o notificaciones: los canales oficiales del grupo o un ticket de soporte desde el panel,
+          que queda registrado por escrito.
         </p>
 
         <h2 className="mt-8 text-xl font-bold">2. Qué es Atarama Account</h2>
@@ -59,7 +56,10 @@ export default function LegalPage() {
           Eres responsable de todo lo que ocurra bajo tu cuenta: custodia tu contraseña, activa
           la verificación en dos pasos (es gratis y tarda un minuto) y revisa la lista de sesiones
           si algo te suena raro — puedes cerrar cualquier sesión desde el panel. El staff jamás te
-          pedirá tu contraseña ni un código de verificación: quien lo haga no es el staff.
+          pedirá tu contraseña ni un código de verificación: quien lo haga no es el staff. La
+          cuenta es para personas <strong>mayores de 14 años</strong>: la Ley N.º 29733 exige el
+          consentimiento de los padres o tutores para tratar los datos de menores de esa edad, y
+          al marcar la casilla de aceptación al crear tu cuenta declaras cumplir este requisito.
         </p>
 
         <h2 className="mt-8 text-xl font-bold">4. Créditos: qué son y qué no son</h2>
@@ -119,7 +119,9 @@ export default function LegalPage() {
           El software, las marcas y los diseños de Atarama Account y las apps del grupo son
           propiedad del grupo. Estos términos pueden cambiar: la versión vigente vive siempre en
           esta página con su fecha de actualización, y los cambios sustantivos se anuncian por los
-          canales oficiales antes de aplicar.
+          canales oficiales antes de aplicar. Versión vigente: <strong>15 de noviembre de
+          2026</strong> — es la que aceptas al crear tu cuenta, y la aceptación queda sellada con
+          esa versión y fecha en tu perfil (puedes verla descargando tus datos).
         </p>
 
         <h2 className="mt-8 text-xl font-bold">10. Ley aplicable</h2>

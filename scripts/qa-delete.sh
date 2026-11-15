@@ -67,8 +67,8 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 [ "$READY" = 1 ] && ok "server arriba" || { bad "server no arranca"; tail -20 server.log; exit 1; }
 
 # ══ 1. Escenario con rastros ═══════════════════════════════════════════════════
-curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DELU\",\"password\":\"$QA_PWD\"}"
-curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DELU\",\"password\":\"$QA_PWD\"}" -c "$JAR"
+curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DELU\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DELU\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" -c "$JAR"
 # Saldo + libro + comprobante pendiente: rastros de dinero e imágenes
 UID1=$(dbq "SELECT id FROM \"User\" WHERE username='$DELU'")
 dbq "INSERT INTO \"CreditAccount\" (id,\"userId\",\"balanceCents\", \"createdAt\",\"updatedAt\") VALUES (gen_random_uuid()::text,'$UID1',1500,now(),now())" >/dev/null
@@ -82,24 +82,24 @@ TICKETS=$(dbq "SELECT count(*) FROM \"DepositTicket\" WHERE \"userId\"='$UID1'")
 # ══ 2. Candados ════════════════════════════════════════════════════════════════
 C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR" "$BASE/api/profile/account")
 [ "$C" = 400 ] && ok "sin contraseña → 400 (cuerpo inválido)" || bad "sin password: $C"
-C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR" -H "$NOC" "$BASE/api/profile/account" -d '{"password":"Mala!Clave1"}')
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR" -H "$NOC" "$BASE/api/profile/account" -d '{"password":"Mala!Clave1","acepta_terminos":true}')
 [ "$C" = 400 ] && ok "contraseña errónea → 400" || bad "pass mala: $C"
 
 # Staff: no se autodesaparece
-curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DELA\",\"password\":\"$QA_PWD\"}"
+curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DELA\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
 dbq "UPDATE \"User\" SET role='admin' WHERE username='$DELA'" >/dev/null
-curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DELA\",\"password\":\"$QA_PWD\"}" -c "$JAR3"
-C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR3" -H "$NOC" "$BASE/api/profile/account" -d "{\"password\":\"$QA_PWD\"}")
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DELA\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" -c "$JAR3"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR3" -H "$NOC" "$BASE/api/profile/account" -d "{\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 [ "$C" = 403 ] && ok "un admin NO puede eliminar su cuenta desde el panel → 403" || bad "staff: $C"
 
 # ══ 3. Con 2FA: el paso más sensible exige el segundo factor ══════════════════
-curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DEL2\",\"password\":\"$QA_PWD\"}"
-curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DEL2\",\"password\":\"$QA_PWD\"}" -c "$JAR2"
+curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DEL2\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DEL2\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" -c "$JAR2"
 SETUP=$(curl -s -X POST -b "$JAR2" "$BASE/api/auth/2fa/setup")
 SEC=$(jq_get "$SETUP" secret)
 T=$(totp "$SEC")
 curl -s -o /dev/null -X POST -b "$JAR2" -H "$NOC" "$BASE/api/auth/2fa/enable" -d "{\"code\":\"$T\"}"
-C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR2" -H "$NOC" "$BASE/api/profile/account" -d "{\"password\":\"$QA_PWD\"}")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR2" -H "$NOC" "$BASE/api/profile/account" -d "{\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 [ "$C" = 403 ] && ok "cuenta con 2FA: eliminar SIN código → 403" || bad "2fa sin código: $C"
 C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR2" -H "$NOC" "$BASE/api/profile/account" -d "{\"password\":\"$QA_PWD\",\"code\":\"000006\"}")
 [ "$C" = 403 ] && ok "código erróneo → 403" || bad "2fa código malo: $C"
@@ -122,11 +122,11 @@ done
 # La cookie quedó muerta y el username libre
 C=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR2" "$BASE/api/auth/me")
 [ "$C" = 401 ] && ok "la cookie del eliminado ya no sirve → 401" || bad "me post-delete: $C"
-C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DEL2\",\"password\":\"$QA_PWD\"}")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" -H "$NOC" -d "{\"username\":\"$DEL2\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 [ "$C" = 201 ] && ok "el username queda libre para re-registro" || bad "re-registro: $C"
 
 # ══ 5. El usuario SIN 2FA también borra todo (flujo básico) ═══════════════════
-D=$(curl -s -X DELETE -b "$JAR" -H "$NOC" "$BASE/api/profile/account" -d "{\"password\":\"$QA_PWD\"}")
+D=$(curl -s -X DELETE -b "$JAR" -H "$NOC" "$BASE/api/profile/account" -d "{\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 echo "$D" | grep -q '"ok":true' && ok "sin 2FA: contraseña sola → eliminada" || bad "delete sin 2fa: $D"
 N=$(dbq "SELECT count(*) FROM \"DepositTicket\" WHERE \"userId\"='$UID1'")
 [ "$N" = 0 ] && ok "el comprobante con imagen desapareció de la BD" || bad "ticket residual: $N"

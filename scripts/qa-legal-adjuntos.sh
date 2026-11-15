@@ -25,9 +25,9 @@ HTTP() { curl -s -o "$JTMP" -w '%{http_code}' "${@:2}" "$1"; }
 REG() {
   local XFF="10.9.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
   curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
-    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}"
+    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
   curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}" \
+    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" \
     | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1
 }
 ROLE() { U="$1" R="$2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.U},data:{role:process.env.R}}).then(()=>console.log("ok")).catch(()=>process.exit(1)).finally(()=>p.$disconnect())'; }
@@ -50,6 +50,15 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 PEO="$PEO" OWN="$OWN" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{const us=await p.user.findMany({where:{username:{in:[process.env.PEO,process.env.OWN]}}});const ids=us.map(u=>u.id);const tks=await p.supportTicket.findMany({where:{userId:{in:ids}}});await p.supportMessage.deleteMany({where:{ticketId:{in:tks.map(t=>t.id)}}});await p.supportTicket.deleteMany({where:{userId:{in:ids}}});await p.activityLog.deleteMany({where:{userId:{in:ids}}});await p.session.deleteMany({where:{userId:{in:ids}}});await p.user.deleteMany({where:{id:{in:ids}}});console.log('ok')})().finally(()=>p.\$disconnect())" >/dev/null 2>&1
 
 node -e "const fs=require('fs');fs.writeFileSync('$PNG',Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0300050201cfa02d0d0000000049454e44ae426082','hex'));fs.writeFileSync('$PDF','%PDF-1.4\n%qa\n')"
+
+echo "== 1b. Consentimiento en el registro (prueba del consentimiento) =="
+XFF="10.9.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
+CODE=$(curl -s -o "$JTMP" -w '%{http_code}' -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
+  -H "X-Forwarded-For: $XFF" -d "{\"username\":\"nc$STAMP\",\"password\":\"$QA_PWD\"}")
+assert_eq "registro SIN aceptar los términos: 400" "$CODE" 400
+grep -q "Términos" "$JTMP" && ok "el error explica que debe aceptar los Términos" || bad "mensaje de error no nombra los Términos"
+CREADA=$(PEO="nc$STAMP" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.PEO}}).then(u=>console.log(u?"vive":"no")).catch(()=>console.log("no")).finally(()=>p.$disconnect())')
+[ "$CREADA" = "no" ] && ok "sin consentimiento no se crea la cuenta" || bad "la cuenta se creó igual (¡grave!)"
 
 echo "== 1. Páginas legales públicas: 200 y enlaces visibles =="
 CODE=$(HTTP "$BASE/privacidad")
@@ -87,6 +96,9 @@ const z=unzipSync(fs.readFileSync('$ZIP'));
 const names=Object.keys(z);
 const json=JSON.parse(new TextDecoder().decode(z['datos.json']));
 const s=json.soporte||{};
+const c=json.cuenta||{};
+if(!c.termsAcceptedAt)fallo('export sin termsAcceptedAt');
+if(c.termsVersion!=='2026-11-15')fallo('termsVersion='+c.termsVersion);
 const fallos=[];
 if(s.total_tickets!==1)fallo('total_tickets='+s.total_tickets);
 const t=s.entradas&&s.entradas[0];
@@ -111,7 +123,7 @@ console.log('ZIP con '+names.length+' entradas, soporte completo con foto y PDF'
 echo "== 4. Borrar la cuenta purga tickets y adjuntos =="
 PEO="$PEO" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();(async()=>{const u=await p.user.findUnique({where:{username:process.env.PEO}});const t=await p.supportTicket.findFirst({where:{userId:u.id}});console.log(t.id)})().finally(()=>p.$disconnect())' > /tmp/qa-tid.txt
 TID2=$(cat /tmp/qa-tid.txt)
-CODE=$(HTTP "$BASE/api/profile/account" -X DELETE -H 'Content-Type: application/json' -H "Cookie: $CK_P" -d "{\"password\":\"$QA_PWD\"}")
+CODE=$(HTTP "$BASE/api/profile/account" -X DELETE -H 'Content-Type: application/json' -H "Cookie: $CK_P" -d "{\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 assert_eq "borrar cuenta: 200" "$CODE" 200
 LEFT=$(PEO="$PEO" TID2="$TID2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();(async()=>{const u=await p.user.findUnique({where:{username:process.env.PEO}});const t=await p.supportTicket.findUnique({where:{id:process.env.TID2}});const m=await p.supportMessage.count({where:{ticketId:process.env.TID2}});console.log((u?"usuario-vive":"usuario-no")+" "+(t?"ticket-vive":"ticket-no")+" "+(m===0?"mensajes-no":"mensajes-viven"))})().finally(()=>p.$disconnect())')
 [ "$LEFT" = "usuario-no ticket-no mensajes-no" ] && ok "borrado TOTAL: usuario, ticket y mensajes bytea purgados" || bad "residuo tras borrar: $LEFT"

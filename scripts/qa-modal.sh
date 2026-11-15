@@ -43,7 +43,7 @@ curl -s "$BASE/api" | rg -q '"schema":"ok"' && ok "health: schema ok" || bad "he
 
 # ─────────────────────────── 2) Registro del usuario QA ────────────────────
 R=$(curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"qa_modal\",\"password\":\"$OLD_PWD\"}")
+  -d "{\"username\":\"qa_modal\",\"password\":\"$OLD_PWD\",\"acepta_terminos\":true}")
 echo "$R" | rg -q '"error"' && bad "registro qa_modal: $R" || ok "registro qa_modal"
 
 # ─────────────────────────── FASE A: navegador ─────────────────────────────
@@ -154,7 +154,7 @@ done
 JAR=/tmp/qa-jar.txt
 rm -f "$JAR"
 L=$(curl -s -c "$JAR" -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"qa_modal\",\"password\":\"$NEW_PWD\"}")
+  -d "{\"username\":\"qa_modal\",\"password\":\"$NEW_PWD\",\"acepta_terminos\":true}")
 echo "$L" | rg -q '"error"' && bad "login API: $L" || ok "login API con cookie jar"
 
 api() { curl -s -b "$JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/change-password" \

@@ -45,17 +45,17 @@ REG() {
   local XFF="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
   curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
     -H "X-Forwarded-For: $XFF" \
-    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}"
+    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
   curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
     -H "X-Forwarded-For: $XFF" \
-    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}" \
+    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" \
     | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1
 }
 ROLE() { U="$1" R="$2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.U},data:{role:process.env.R}}).then(()=>console.log("ok")).catch(e=>{console.log(e.message);process.exit(1)}).finally(()=>p.$disconnect())'; }
 UIDOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{id:true}}).then(u=>console.log(u?u.id:"")).catch(()=>console.log("")).finally(()=>p.$disconnect())'; }
 ROLEOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{role:true}}).then(u=>console.log(u?u.role:"?")).catch(()=>console.log("?")).finally(()=>p.$disconnect())'; }
 SUSOF() { U="$1" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{username:process.env.U},select:{suspendedAt:true}}).then(u=>console.log(u&&u.suspendedAt?"marca":"null")).catch(()=>console.log("?")).finally(()=>p.$disconnect())'; }
-LOGIN() { local XFF="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"; curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$2\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1; }
+LOGIN() { local XFF="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"; curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$2\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1; }
 # HTTP: cada curl viaja con una X-Forwarded-For propia. Sin ella, los ~35 PATCH
 # de la suite agotarían el límite de 30/min del bucket 127.0.0.1 (y el PATCH
 # del navegador recibiría 429). Las pruebas de límite explícitas no viven aquí.
@@ -128,14 +128,14 @@ CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_A" -H 'Conten
 [ "$CODE" = 200 ] && ok "correo vacío lo quita de la cuenta: 200" || bad "limpiar email devolvió $CODE"
 EMAIL_GONE=$(I="$ID_T" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findUnique({where:{id:process.env.I},select:{email:true}}).then(u=>console.log(u.email===null?"null":"esta")).finally(()=>p.$disconnect())')
 [ "$EMAIL_GONE" = "null" ] && ok "la cuenta queda sin correo en la BD" || bad "email en BD: $EMAIL_GONE"
-CODE=$(HTTP "$BASE/api/admin/users/$ID_P" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d "{\"password\":\"$NEW_PWD\"}")
+CODE=$(HTTP "$BASE/api/admin/users/$ID_P" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d "{\"password\":\"$NEW_PWD\",\"acepta_terminos\":true}")
 CLOSED=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.closedSessions??0)')
 [ "$CODE" = 200 ] && [ "$CLOSED" -ge 1 ] && ok "contraseña puesta por el admin: 200 con $CLOSED sesión(es) cerradas" || { bad "PATCH password devolvió $CODE cerradas=$CLOSED"; cat /tmp/qa-body.json; }
 CODE=$(HTTP "$BASE/api/auth/me" -H "Cookie: $CK_P")
 [ "$CODE" = 401 ] && ok "la sesión vieja del peón quedó revocada (401)" || bad "me del peón tras cambio devolvió $CODE"
-CK_P2=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$PEON\",\"password\":\"$NEW_PWD\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
+CK_P2=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$PEON\",\"password\":\"$NEW_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_P2" ] && ok "el peón entra con la contraseña nueva" || { bad "login con la nueva falló"; exit 1; }
-CODE=$(HTTP "$BASE/api/admin/users/$ID_P" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d "{\"password\":\"x${PEON}Aa1!\"}")
+CODE=$(HTTP "$BASE/api/admin/users/$ID_P" -X PATCH -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d "{\"password\":\"x${PEON}Aa1!\",\"acepta_terminos\":true}")
 FIELD=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.field||"")')
 [ "$CODE" = 400 ] && [ "$FIELD" = "password" ] && ok "contraseña que contiene el username: 400 con campo" || bad "regla username devolvió $CODE campo=$FIELD"
 
@@ -185,7 +185,7 @@ R=$(SUSOF "${TARGET}2")
 CODE=$(HTTP "$BASE/api/auth/me" -H "Cookie: $CK_T4")
 [ "$CODE" = 401 ] && ok "las sesiones de la suspendida murieron (401)" || bad "me de suspendida devolvió $CODE"
 XFF="10.7.77.7"
-CODE=$(curl -s -o /tmp/qa-body.json -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFF" -d "{\"username\":\"${TARGET}2\",\"password\":\"$QA_PWD\"}")
+CODE=$(curl -s -o /tmp/qa-body.json -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFF" -d "{\"username\":\"${TARGET}2\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 MSG=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.error||"")')
 [ "$CODE" = 403 ] && echo "$MSG" | grep -q "suspendida" && ok "la cuenta suspendida no entra: 403 con mensaje claro" || bad "login suspendida devolvió $CODE msg=$MSG"
 CODE=$(HTTP "$BASE/api/admin/users/$ID_T" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":false}')
@@ -228,7 +228,7 @@ CODE=$(HTTP "$BASE/api/admin/users/$ID_P/sessions" -X DELETE -H "Cookie: $CK_A" 
 [ "$CODE" = 200 ] && ok "el admin cierra UNA sesión del peón" || bad "DELETE una devolvió $CODE"
 CODE=$(HTTP "$BASE/api/auth/me" -H "Cookie: $CK_P2")
 [ "$CODE" = 401 ] && ok "el peón quedó fuera tras el cierre (401)" || bad "me del peón tras cierre devolvió $CODE"
-CK_T=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"${TARGET}2\",\"password\":\"$QA_PWD\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
+CK_T=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"${TARGET}2\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_T" ] && ok "la cuenta objetivo entra con su username nuevo" || bad "login objetivo falló"
 CODE=$(HTTP "$BASE/api/admin/users/$ID_T/sessions" -X DELETE -H "Cookie: $CK_A" -H 'Content-Type: application/json' -d '{"all":true}')
 CLOSED=$(node -e 'const j=require("/tmp/qa-body.json");console.log(j.closed??0)')

@@ -35,10 +35,11 @@ export default function PrivacidadPage() {
 
         <h2 className="mt-8 text-xl font-bold">1. Responsable del tratamiento</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          <strong>Atarama Group</strong>, a través de su cuenta de administración (Atarama Account),
-          es responsable del tratamiento de los datos personales de esta plataforma. El tratamiento
-          se rige por la <strong>Ley N.º 29733 de Protección de Datos Personales del Perú</strong> y
-          su reglamento; para usuarios de la UE se aplican además las garantías del RGPD. Dudas
+          <strong>Omar Antonio Atarama Chanduví</strong> («Atarama Group»), persona natural con
+          negocio, <strong>RUC 10713187548</strong>, con domicilio en el Perú, es el responsable
+          del tratamiento de los datos personales de esta plataforma. El tratamiento se rige por
+          la <strong>Ley N.º 29733 de Protección de Datos Personales del Perú</strong> y su
+          reglamento; para usuarios de la UE se aplican además las garantías del RGPD. Dudas
           sobre esta política: la pestaña <em>Soporte</em> del panel (abre un ticket y queda por
           escrito) o los canales oficiales del grupo.
         </p>

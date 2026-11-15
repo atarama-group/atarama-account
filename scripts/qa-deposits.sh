@@ -57,9 +57,9 @@ JN() { node -e "const j=require(process.argv[1]);console.log(eval('j.'+process.a
 REG() {
   local XFF="10.8.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
   curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" \
-    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}"
+    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
   curl -si -X POST "$BASE/api/auth/login" -H "$NOC" -H "X-Forwarded-For: $XFF" \
-    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}" \
+    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" \
     | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1
 }
 ROLE() { U="$1" R="$2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.U},data:{role:process.env.R}}).then(()=>console.log("ok")).catch(()=>process.exit(1)).finally(()=>p.$disconnect())'; }
@@ -226,7 +226,7 @@ assert_eq "12.2 subida apagada → 403" "$C" "403"
 # DEP (promovido a owner, sin 2FA) no necesita código para estas llamadas.
 DEP="$DEP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();p.user.update({where:{username:process.env.DEP},data:{role:'owner'}}).then(()=>console.log('owner')).finally(()=>p.\$disconnect())" >/dev/null 2>&1
 YAR="$JTMP.yape"
-curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DEP\",\"password\":\"$QA_PWD\"}" -c "$YAR"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DEP\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" -c "$YAR"
 
 HTTP "$BASE/api/admin/payments/yape" -X PATCH -b "$YAR" -H "$NOC" -d '{"yapePhone":""}'
 assert_eq "13.1 número vacío apaga la función" "$(JQ enabled)" "false"
@@ -239,7 +239,7 @@ assert_eq "13.4 el usuario vuelve a ver el número SIN tocar el .env" "$(JQ enab
 
 # Solo-owner: un soporte recibe 403 al intentar guardar el número de cobro
 # (ADM queda promovido a owner por secciones anteriores de esta suite).
-curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$SUP\",\"password\":\"$QA_PWD\"}" -c "$JTMP.a2"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$SUP\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" -c "$JTMP.a2"
 HTTP "$BASE/api/admin/payments/yape" -X PATCH -b "$JTMP.a2" -H "$NOC" -d '{"yapePhone":"999999999"}'
 assert_eq "13.5 un soporte no guarda el número → 403" "$R_CODE" "403"
 

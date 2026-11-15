@@ -2,6 +2,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Loader2, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,7 @@ const MODE_IDLE = 'text-muted-foreground hover:text-foreground';
 export function RegisterForm({ onSuccess }: RegisterFormProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [acepta, setAcepta] = useState(false);
   const [mode, setMode] = useState<PasswordMode>('auto');
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
@@ -43,7 +45,7 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, acepta_terminos: true }),
       });
       const data = await res.json();
 
@@ -119,7 +121,41 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
         <p className="text-xs text-muted-foreground">3-32 caracteres. Letras, números, . _ -</p>
       </div>
 
-      <Button type="submit" className="w-full" disabled={submitting || !passwordValid}>
+      {/* Consentimiento (Ley N.º 29733): la casilla es obligatoria y queda
+          sellada con fecha y versión en la cuenta (visible en el export ZIP).
+          Los enlaces van fuera del <label>: abrir un documento no marca la
+          casilla. */}
+      <div className="flex items-start gap-2.5 rounded-lg border bg-muted/30 p-3">
+        <input
+          id="register-acepta"
+          type="checkbox"
+          checked={acepta}
+          onChange={(e) => setAcepta(e.target.checked)}
+          className="mt-0.5 size-4 shrink-0 accent-emerald-600"
+          required
+        />
+        <div className="text-sm leading-relaxed text-muted-foreground">
+          <label htmlFor="register-acepta">He leído y acepto los</label>{' '}
+          <Link
+            href="/legal"
+            target="_blank"
+            className="font-medium text-foreground underline underline-offset-2 hover:text-emerald-700"
+          >
+            Términos y aviso legal
+          </Link>{' '}
+          y la{' '}
+          <Link
+            href="/privacidad"
+            target="_blank"
+            className="font-medium text-foreground underline underline-offset-2 hover:text-emerald-700"
+          >
+            Política de privacidad
+          </Link>
+          , y declaro ser mayor de 14 años.
+        </div>
+      </div>
+
+      <Button type="submit" className="w-full" disabled={submitting || !passwordValid || !acepta}>
         {submitting ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />}
         {submitting ? 'Creando…' : 'Crear cuenta'}
       </Button>

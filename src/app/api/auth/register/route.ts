@@ -8,6 +8,7 @@ import { describeUserAgent } from '@/lib/user-agent';
 import { hashPassword } from '@/lib/auth/password';
 import { registerSchema, RESERVED_USERNAMES } from '@/lib/auth/validation';
 import { roleForUsername } from '@/lib/auth/roles';
+import { TERMS_VERSION } from '@/lib/terms';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
 // Anti abuso: máx. 5 registros por IP cada 10 minutos.
@@ -39,6 +40,10 @@ export async function POST(request: NextRequest) {
         passwordHash: await hashPassword(body.password),
         role: roleForUsername(username),
         lastLoginAt: new Date(), // crear la cuenta ya es entrar en ella
+        // El consentimiento ya fue exigido por registerSchema (refine): aquí
+        // solo se sella la prueba — qué versión aceptó y cuándo.
+        termsAcceptedAt: new Date(),
+        termsVersion: TERMS_VERSION,
       },
     });
   } catch (error) {

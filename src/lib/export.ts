@@ -46,6 +46,8 @@ export async function buildUserExport(userId: string): Promise<{
       photoUpdatedAt: true,
       emailOptOut: true,
       emailOptOutAt: true,
+      termsAcceptedAt: true,
+      termsVersion: true,
       createdAt: true,
     },
   });

@@ -58,6 +58,13 @@ model User {
   // (send.ts) — ninguna ruta lo puede saltar. Marca de tiempo para auditoría.
   emailOptOut   Boolean   @default(false)
   emailOptOutAt DateTime?
+  // Prueba del consentimiento informado (Ley N.º 29733, art. 5): CUÁNDO y QUÉ
+  // versión de los Términos y la Política de Privacidad aceptó al crear la
+  // cuenta. El registro la exige (checkbox obligatorio en el modal) y la
+  // versión sella cada cuenta: si algún día cambian los términos, se sabe si
+  // un usuario los aceptó antes o después del cambio. Sale en el export ZIP.
+  termsAcceptedAt DateTime?
+  termsVersion    String?  @db.VarChar(32)
   createdAt    DateTime @default(now())
 }
 

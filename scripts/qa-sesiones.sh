@@ -47,16 +47,16 @@ curl -s "$BASE/api" | rg -q '"schema":"ok"' && ok "servidor arriba + schema ok" 
 
 # ── Registro y primera sesión (jar A) ────────────────────────────────────────
 curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\"}" >/dev/null
+  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\",\"acepta_terminos\":true}" >/dev/null
 ok "registro qa_ses"
 
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -H 'X-Forwarded-For: 9.9.9.9' -d "{\"username\":\"qa_ses\",\"password\":\"Mala!Clave1\"}")
+  -H 'X-Forwarded-For: 9.9.9.9' -d "{\"username\":\"qa_ses\",\"password\":\"Mala!Clave1\",\"acepta_terminos\":true}")
 [ "$C" = 401 ] && ok "login fallido → 401 (y quedará en el historial)" || bad "login fallido: $C"
 
 rm -f "$JAR"-a "$JAR"-b "$JAR"-c "$JAR"-d "$JAR"-e
 curl -s -c "$JAR"-a -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -H 'X-Forwarded-For: 9.9.9.9' -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\"}" >/dev/null
+  -H 'X-Forwarded-For: 9.9.9.9' -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\",\"acepta_terminos\":true}" >/dev/null
 S=$(curl -s -b "$JAR"-a "$BASE/api/auth/sessions")
 N=$(jq_get "$S" "sessions.length")
 CUR=$(jq_get "$S" "current")
@@ -65,7 +65,7 @@ CUR=$(jq_get "$S" "current")
 
 # ── Segunda sesión (jar B) y revocación remota ──────────────────────────────
 curl -s -c "$JAR"-b -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -H 'X-Forwarded-For: 8.8.8.8' -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\"}" >/dev/null
+  -H 'X-Forwarded-For: 8.8.8.8' -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\",\"acepta_terminos\":true}" >/dev/null
 S=$(curl -s -b "$JAR"-a "$BASE/api/auth/sessions")
 N=$(jq_get "$S" "sessions.length")
 [ "$N" = 3 ] && ok "A: ve 3 sesiones activas" || bad "A: esperaba 3, hay $N"
@@ -83,7 +83,7 @@ N=$(jq_get "$(curl -s -b "$JAR"-a "$BASE/api/auth/sessions")" "sessions.length")
 
 # ── Cambio de contraseña cierra las demás sesiones ───────────────────────────
 curl -s -c "$JAR"-c -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -H 'X-Forwarded-For: 7.7.7.7' -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\"}" >/dev/null
+  -H 'X-Forwarded-For: 7.7.7.7' -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\",\"acepta_terminos\":true}" >/dev/null
 C=$(curl -s -b "$JAR"-a -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/change-password" \
   -H 'Content-Type: application/json' -d "{\"currentPassword\":\"$PWD1\",\"newPassword\":\"$PWD2\"}")
 [ "$C" = 200 ] && ok "cambio de contraseña → 200" || bad "change-password: $C"
@@ -101,7 +101,7 @@ done
 
 # ── Cerrar las demás (all:true) y logout registrado ──────────────────────────
 curl -s -c "$JAR"-d -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD2\"}" >/dev/null
+  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD2\",\"acepta_terminos\":true}" >/dev/null
 R=$(curl -s -b "$JAR"-a -X DELETE "$BASE/api/auth/sessions" -H 'Content-Type: application/json' -d '{"all":true}')
 echo "$R" | rg -q '"closed":1' && ok "all:true cierra la sesión D (1 cerrada)" || bad "all:true: $R"
 C=$(curl -s -b "$JAR"-d -o /dev/null -w '%{http_code}' "$BASE/api/auth/me")
@@ -109,7 +109,7 @@ C=$(curl -s -b "$JAR"-d -o /dev/null -w '%{http_code}' "$BASE/api/auth/me")
 
 curl -s -b "$JAR"-a -X POST "$BASE/api/auth/logout" >/dev/null
 curl -s -c "$JAR"-e -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD2\"}" >/dev/null
+  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD2\",\"acepta_terminos\":true}" >/dev/null
 ACT=$(curl -s -b "$JAR"-e "$BASE/api/auth/activity")
 echo "$ACT" | rg -q '"type":"logout"' && ok "historial registra 'logout'" || bad "historial sin logout"
 
@@ -121,7 +121,7 @@ C=$(curl -s -b "$JAR"-e -o /dev/null -w '%{http_code}' "$BASE/api/auth/sessions"
 [ "$C" = 401 ] && ok "E: tras cerrarse a sí misma → 401" || bad "E viva: $C"
 
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\"}")
+  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD1\",\"acepta_terminos\":true}")
 [ "$C" = 401 ] && ok "contraseña VIEJA rechazada → 401" || bad "vieja: $C"
 
 # ── FASE B: navegador ────────────────────────────────────────────────────────
@@ -155,7 +155,7 @@ agent-browser screenshot "$QA/10-seguridad-sesiones.png" >/dev/null 2>&1
 # Creamos antes una segunda sesión por API para que el modal tenga un botón 'Cerrar'.
 rm -f "$JAR"-f
 curl -s -c "$JAR"-f -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD2\"}" >/dev/null
+  -d "{\"username\":\"qa_ses\",\"password\":\"$PWD2\",\"acepta_terminos\":true}" >/dev/null
 agent-browser reload >/dev/null 2>&1 # el modal se cerró con la recarga: reabrir
 agent-browser wait --fn "$TILE !== undefined" --timeout 30000 >/dev/null 2>&1
 agent-browser eval "$TILE?.click()" >/dev/null 2>&1

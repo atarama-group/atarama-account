@@ -35,7 +35,7 @@ echo "HTTP $CODE (esperado 200)"
 echo "== register: POST /api/auth/register ($USER) =="
 REG=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/register" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}")
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\",\"acepta_terminos\":true}")
 BODY=$(echo "$REG" | head -n 1); CODE=$(echo "$REG" | tail -n 1)
 echo "HTTP $CODE $BODY"
 [ "$CODE" = "201" ] || { echo "FALLO en register"; exit 1; }
@@ -48,7 +48,7 @@ echo "$ME" | grep -q '"role":"user"' || { echo "FALLO: el rol debería ser user"
 echo "== login: POST /api/auth/login =="
 LOGIN=$(curl -s -c "$JAR" -w '\n%{http_code}' -X POST "$BASE/api/auth/login" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}")
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\",\"acepta_terminos\":true}")
 echo "$LOGIN"
 
 echo "== logout: POST /api/auth/logout =="
@@ -60,19 +60,19 @@ curl -s -b "$JAR" -o /dev/null -w 'HTTP %{http_code}\n' "$BASE/api/auth/me"
 echo "== registro duplicado (esperado 409) =="
 curl -s -w '\nHTTP %{http_code}\n' -X POST "$BASE/api/auth/register" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}"
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\",\"acepta_terminos\":true}"
 
 echo "== register con contraseña débil (esperado 400) =="
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"debil$RANDOM\",\"password\":\"abc\"}")
+  -d "{\"username\":\"debil$RANDOM\",\"password\":\"abc\",\"acepta_terminos\":true}")
 echo "HTTP $CODE"
 [ "$CODE" = "400" ] || { echo "FALLO: una contraseña débil debería rechazarse con 400"; exit 1; }
 
 echo "== register con contraseña que contiene el username (esperado 400) =="
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/register" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"$USER\",\"password\":\"${USER}Aa1!\"}")
+  -d "{\"username\":\"$USER\",\"password\":\"${USER}Aa1!\",\"acepta_terminos\":true}")
 echo "HTTP $CODE"
 [ "$CODE" = "400" ] || { echo "FALLO: una contraseña con el username debería rechazarse con 400"; exit 1; }
 
@@ -88,7 +88,7 @@ echo "HTTP $CODE"
 echo "== login de nuevo (para el flujo de change-password) =="
 CODE=$(curl -s -c "$JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}")
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\",\"acepta_terminos\":true}")
 echo "HTTP $CODE"
 [ "$CODE" = "200" ] || { echo "FALLO: el re-login debería ser 200"; exit 1; }
 
@@ -109,12 +109,12 @@ echo "HTTP $CODE"
 echo "== login con la contraseña antigua (esperado 401) =="
 curl -s -o /dev/null -w 'HTTP %{http_code}\n' -X POST "$BASE/api/auth/login" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"$USER\",\"password\":\"$PASS\"}"
+  -d "{\"username\":\"$USER\",\"password\":\"$PASS\",\"acepta_terminos\":true}"
 
 echo "== login con la contraseña nueva (esperado 200) =="
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" \
   -H 'content-type: application/json' \
-  -d "{\"username\":\"$USER\",\"password\":\"$NEWPASS\"}")
+  -d "{\"username\":\"$USER\",\"password\":\"$NEWPASS\",\"acepta_terminos\":true}")
 echo "HTTP $CODE"
 [ "$CODE" = "200" ] || { echo "FALLO: el login con la contraseña nueva debería ser 200"; exit 1; }
 

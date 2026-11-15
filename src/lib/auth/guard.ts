@@ -90,6 +90,13 @@ export async function parseBody<T>(
   }
 
   const result = schema.safeParse(raw);
-  if (!result.success) return jsonError(400, 'Datos inválidos.');
+  if (!result.success) {
+    // El PRIMER problema en vez de un «Datos inválidos» ciego: cada schema ya
+    // escribe sus mensajes para la UI (p. ej. «Debes aceptar los Términos…»
+    // del registro) y el usuario merece saber QUÉ falta, no solo que algo
+    // falló. Fallback genérico si un issue no trae mensaje.
+    const first = result.error.issues[0]?.message;
+    return jsonError(400, first ?? 'Datos inválidos.');
+  }
   return result.data;
 }

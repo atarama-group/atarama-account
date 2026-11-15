@@ -59,9 +59,9 @@ JGET() { node -e "const j=require('/tmp/qa-payments.json');const ps=String(proce
 REG() {
   local XFF="10.11.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
   curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H "$NOC" \
-    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}"
+    -H "X-Forwarded-For: $XFF" -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
   curl -si -X POST "$BASE/api/auth/login" -H "$NOC" -H "X-Forwarded-For: $XFF" \
-    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}" \
+    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" \
     | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1
 }
 ROLE() { U="$1" R="$2" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.U},data:{role:process.env.R}}).then(()=>console.log("ok")).catch(()=>process.exit(1)).finally(()=>p.$disconnect())'; }

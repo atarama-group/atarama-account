@@ -33,11 +33,11 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 [ "$READY" = 1 ] && ok "server listo" || { bad "server no arranca"; tail -20 server.log; exit 1; }
 
 echo "== 1. Usuarios QA (A=$A, B=$B) =="
-CODE=$(curl -s -o /tmp/a.json -w '%{http_code}' -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$A\",\"password\":\"$QA_PWD\"}")
+CODE=$(curl -s -o /tmp/a.json -w '%{http_code}' -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$A\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 [ "$CODE" = 201 ] && ok "usuario A registrado" || { bad "registro A HTTP $CODE"; exit 1; }
-CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$A\",\"password\":\"$QA_PWD\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
+CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$A\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_A" ] && ok "sesión A capturada" || { bad "sin cookie de A"; exit 1; }
-CK_B=$(curl -si -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$B\",\"password\":\"$QA_PWD\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
+CK_B=$(curl -si -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$B\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_B" ] && ok "usuario B registrado con sesión" || { bad "sin cookie de B"; exit 1; }
 node scripts/qa-insert-events.mjs "$A" 14 >/dev/null 2>&1 && ok "14 eventos sintéticos insertados para A"
 

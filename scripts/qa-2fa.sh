@@ -78,7 +78,7 @@ curl -s "$BASE/api" | rg -q '"schema":"ok"' && ok "servidor arriba + schema ok" 
 # ══ FASE A: API ══════════════════════════════════════════════════════════════
 rm -f "$JAR"*
 R=$(curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}" -c "$JAR")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}" -c "$JAR")
 echo "$R" | rg -q '"username"' && ok "registro $U" || bad "registro: $R"
 
 S=$(curl -s -b "$JAR" "$BASE/api/auth/2fa/status")
@@ -114,7 +114,7 @@ echo "$ENC" | rg -q '^v1:' && [ -n "$SEC" ] && ! echo "$ENC" | rg -qF "$SEC" \
 rm -f "$JAR"-l1
 L=$(curl -s -c "$JAR"-l1 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.1' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CH=$(jq_get "$L" challenge)
 echo "$L" | rg -q '"twoFactorRequired":true' && [ -n "$CH" ] \
   && ok "login: pide segundo paso (twoFactorRequired + reto)" || bad "login 2fa: $L"
@@ -145,7 +145,7 @@ C=$(curl -s -b "$JAR"-l1 -o /dev/null -w '%{http_code}' "$BASE/api/auth/me")
 # ni siquiera dentro de su ventana de validez (±1 paso, 90 s).
 L=$(curl -s -c "$JAR"-lr -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.2' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CHR=$(jq_get "$L" challenge)
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
   -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.2' \
@@ -156,7 +156,7 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
 T2=$(totp_at "$SEC" 30)
 L=$(curl -s -c "$JAR"-lr2 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.3' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CHR2=$(jq_get "$L" challenge)
 V=$(curl -s -c "$JAR"-lr2 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 4.4.4.2' \
@@ -166,7 +166,7 @@ echo "$V" | rg -q '"username"' && ok "anti-replay: código del paso siguiente �
 # Códigos de recuperación: 1er uso vale, reutilización no, contador baja
 L=$(curl -s -c "$JAR"-l2 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.4' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CH2=$(jq_get "$L" challenge); R1=$(jq_get "$EN" "recoveryCodes[0]")
 V=$(curl -s -c "$JAR"-l2 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 4.4.4.3' \
@@ -175,7 +175,7 @@ echo "$V" | rg -q '"username"' && ok "recuperación: 1er uso entra" || bad "recu
 
 L=$(curl -s -c "$JAR"-l3 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.5' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CH3=$(jq_get "$L" challenge)
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
   -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.4' \
@@ -184,7 +184,7 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
 
 L=$(curl -s -c "$JAR"-l4 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.6' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CH4=$(jq_get "$L" challenge); R2=$(jq_get "$EN" "recoveryCodes[1]")
 V=$(curl -s -c "$JAR"-l4 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 4.4.4.5' \
@@ -213,7 +213,7 @@ S=$(curl -s -b "$JAR" "$BASE/api/auth/2fa/status")
 rm -f "$JAR"-l5
 L=$(curl -s -c "$JAR"-l5 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.7' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 echo "$L" | rg -q '"username"' && ! echo "$L" | rg -q twoFactorRequired \
   && ok "sin 2FA el login entra directo (sin reto)" || bad "login post-disable: $L"
 
@@ -229,7 +229,7 @@ REG=$(curl -s -X POST -b "$JAR" -H 'Content-Type: application/json' \
 
 L=$(curl -s -c "$JAR"-l6 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.8' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CH6=$(jq_get "$L" challenge); RV=$(jq_get "$EN" "recoveryCodes[2]")
 C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
   -H 'Content-Type: application/json' -H 'X-Forwarded-For: 4.4.4.6' \
@@ -238,7 +238,7 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/2fa/verify" \
 
 L=$(curl -s -c "$JAR"-l7 -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.9' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CH7=$(jq_get "$L" challenge); RN=$(jq_get "$REG" "recoveryCodes[0]")
 V=$(curl -s -c "$JAR"-l7 -X POST "$BASE/api/auth/2fa/verify" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 4.4.4.7' \
@@ -272,7 +272,7 @@ ab wait --text "Username" --timeout 30000 >/dev/null 2>&1
 # navegador. Con este curl, el POST llega ya compilado (falla a propósito:
 # la cuenta no existe, pero la ruta queda montada).
 curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -H 'X-Forwarded-For: 10.9.60.1' -d '{"username":"warmup-no-existe","password":"Warmup1a!"}' || true
+  -H 'X-Forwarded-For: 10.9.60.1' -d '{"username":"warmup-no-existe","password":"Warmup1a!","acepta_terminos":true}' || true
 sleep 1
 ab find label "Username" fill "$U" >/dev/null 2>&1
 ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
@@ -360,7 +360,7 @@ ab wait --text "Te quedan" --timeout 30000 >/dev/null 2>&1 \
 # ══ FASE C: rate limit de /2fa/verify (por IP y por cuenta) ══════════════════
 L=$(curl -s -c "$JAR"-lc -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
   -H 'X-Forwarded-For: 3.3.3.10' \
-  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\"}")
+  -d "{\"username\":\"$U\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}")
 CHC=$(jq_get "$L" challenge)
 BURST=""
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -406,7 +406,7 @@ cleanup_staff   # pre-limpieza: restos de una corrida anterior muerta a mitad
 # ── D0. user_up con 2FA propia ──────────────────────────────────────────────
 JARU="$JAR.u"
 curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$USU\",\"password\":\"$PWDQ\"}" -c "$JARU"
+  -d "{\"username\":\"$USU\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}" -c "$JARU"
 SECU=$(jq_get "$(curl -s -X POST -b "$JARU" "$BASE/api/auth/2fa/setup")" secret)
 TU=$(totp "$SECU")
 EN2=$(curl -s -X POST -b "$JARU" -H 'Content-Type: application/json' \
@@ -455,18 +455,18 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JARU" -H 'Content-Type:
 ADU="ad_up" SUU="su_up" AD2="ad2_up"
 for v in "$ADU" "$SUU" "$AD2"; do
   curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$v\",\"password\":\"$PWDQ\"}"
+    -d "{\"username\":\"$v\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}"
 done
 dbval "UPDATE \"User\" SET role='admin' WHERE username='$ADU'" >/dev/null
 dbval "UPDATE \"User\" SET role='admin' WHERE username='$AD2'" >/dev/null
 TIDU=$(dbval "SELECT id FROM \"User\" WHERE username='$SUU'")
 JAR2="$JAR.a2"; JAR3="$JAR.a3"
 curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$ADU\",\"password\":\"$PWDQ\"}" -c "$JAR2"
+  -d "{\"username\":\"$ADU\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}" -c "$JAR2"
 curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$SUU\",\"password\":\"$PWDQ\"}" -c "$JAR3"
+  -d "{\"username\":\"$SUU\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}" -c "$JAR3"
 curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$AD2\",\"password\":\"$PWDQ\"}" -c "$JAR.b2"
+  -d "{\"username\":\"$AD2\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}" -c "$JAR.b2"
 
 SETUP3=$(curl -s -X POST -b "$JAR2" "$BASE/api/auth/2fa/setup")
 SEC3=$(jq_get "$SETUP3" secret)
@@ -484,7 +484,7 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR2" -H 'Content-Type:
 # El cambio de rol CIERRA las sesiones del afectado (diseño): su_up vuelve a
 # entrar antes de subir el comprobante de D6.
 curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$SUU\",\"password\":\"$PWDQ\"}" -c "$JAR3"
+  -d "{\"username\":\"$SUU\",\"password\":\"$PWDQ\",\"acepta_terminos\":true}" -c "$JAR3"
 
 # ── D5. Owner con 2FA ajusta saldo (DINERO) ──────────────────────────────────
 dbval "UPDATE \"User\" SET role='owner' WHERE username='$ADU'" >/dev/null

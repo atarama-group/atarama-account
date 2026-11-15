@@ -45,11 +45,18 @@ export const registerSchema = z
   .object({
     username: usernameSchema,
     password: passwordSchema,
+    // Consentimiento explícito: la casilla del modal de registro. Si falta o
+    // es false, el refine de abajo rechaza el registro completo.
+    acepta_terminos: z.boolean().optional(),
   })
   // La contraseña no puede contener el username (comparación en minúsculas).
   .refine((data) => passesRule('username', data.password, data.username), {
     message: 'La contraseña no puede contener tu username',
     path: ['password'],
+  })
+  .refine((data) => data.acepta_terminos === true, {
+    message: 'Debes aceptar los Términos y la Política de Privacidad para crear la cuenta.',
+    path: ['acepta_terminos'],
   });
 
 export const loginSchema = z.object({

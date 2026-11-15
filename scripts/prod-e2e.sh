@@ -38,11 +38,11 @@ curl -sI http://localhost:3000/ | grep -iE "^(content-security|x-frame)" | cut -
 echo "== 4. Registro de usuario QA por API ($QA_USER) =="
 HTTP=$(curl -s -o /tmp/reg.json -w '%{http_code}' -X POST http://localhost:3000/api/auth/register \
   -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$QA_USER\",\"password\":\"$QA_PWD\"}")
+  -d "{\"username\":\"$QA_USER\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 echo "   HTTP $HTTP: $(cat /tmp/reg.json)"
 if [ "$HTTP" = "201" ]; then ok "registro 201"; else bad "registro HTTP $HTTP"; fi
 SETC=$(curl -si -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$QA_USER\",\"password\":\"$QA_PWD\"}" | grep -i "^set-cookie" | cut -d= -f1)
+  -d "{\"username\":\"$QA_USER\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i "^set-cookie" | cut -d= -f1)
 echo "   cookie de sesión: $SETC"
 echo "$SETC" | grep -q "__Host-" && ok "cookie __Host- en producción" || bad "cookie sin prefijo __Host-"
 

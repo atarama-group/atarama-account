@@ -31,15 +31,15 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 [ "$READY" = 1 ] && ok "server listo" || { bad "server no arranca"; tail -20 server.log; exit 1; }
 
 echo "== 1. Usuarios: admin (A=$ADMIN) y peón sin permisos (B=$PEON) =="
-CODE=$(curl -s -o /tmp/admreg.json -w '%{http_code}' -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN\",\"password\":\"$QA_PWD\"}")
+CODE=$(curl -s -o /tmp/admreg.json -w '%{http_code}' -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 [ "$CODE" = 201 ] && ok "admin registrado" || { bad "registro admin HTTP $CODE"; exit 1; }
 # La promoción manual de roles llegará con el panel: en QA se hace en la BD
 ADMIN_USER="$ADMIN" node -e 'const {PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.env.ADMIN_USER},data:{role:"admin"}}).then(u=>console.log("OK - promovido a admin:",u.username)).catch(e=>{console.log("FAIL- promocion: "+e.message);process.exit(1)}).finally(()=>p.$disconnect())' | tee /tmp/prom.txt | grep -q '^OK' && ok "promovido a admin en la BD" || { bad "no se pudo promover"; exit 1; }
-CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN\",\"password\":\"$QA_PWD\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
+CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_A" ] && ok "sesión del admin capturada" || { bad "sin cookie de A"; exit 1; }
-CODE=$(curl -s -o /tmp/peonreg.json -w '%{http_code}' -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$PEON\",\"password\":\"$QA_PWD\"}")
+CODE=$(curl -s -o /tmp/peonreg.json -w '%{http_code}' -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$PEON\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}")
 [ "$CODE" = 201 ] && ok "peón registrado" || { bad "registro peón HTTP $CODE"; exit 1; }
-CK_B=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$PEON\",\"password\":\"$QA_PWD\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
+CK_B=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$PEON\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_B" ] && ok "sesión del peón capturada" || { bad "sin cookie de B"; exit 1; }
 
 echo "== 2. Relleno: 24 cuentas sintéticas para probar la paginación =="
@@ -79,7 +79,7 @@ CLOSED=$(curl -s -X DELETE "$BASE/api/auth/sessions" -H "Cookie: $CK_A" -H 'Cont
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $CK_A" "$BASE/api/auth/me")
 [ "$CODE" = 401 ] && ok "tras cerrarla, la cookie ya no vale (401)" || bad "me tras autocierre devolvió $CODE"
 # Nueva sesión del admin para la parte de navegador
-CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN\",\"password\":\"$QA_PWD\"}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
+CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_A" ] && ok "sesión del admin renovada" || { bad "sin cookie de A (2ª)"; exit 1; }
 
 echo "== 6. Navegador: admin ve la sección Admin y la tabla =="

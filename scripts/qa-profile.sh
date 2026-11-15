@@ -35,9 +35,9 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 
 REG() {
   curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}"
+    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
   curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\"}" \
+    -d "{\"username\":\"$1\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" \
     | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1
 }
 HTTP() { curl -s -o /tmp/qa-body.json -w '%{http_code}' "${@:2}" "$1"; }
@@ -115,7 +115,7 @@ OUT=$(curl -s -H "Cookie: $CK" "$BASE/api/auth/activity?pageSize=50" | node -e '
 [ "$OUT" = "fuera" ] && ok "el GET ya no sirve el evento de hace 8 días" || bad "el evento vencido sigue listándose"
 # Entrada nueva (con XFF propia: no roba bucket del navegador) → purga global
 XFFP="10.7.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
-curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFFP" -d "{\"username\":\"$USR\",\"password\":\"$QA_PWD\"}"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' -H "X-Forwarded-For: $XFFP" -d "{\"username\":\"$USR\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}"
 OLD=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.count({where:{createdAt:{lt:new Date(Date.now()-7*24*60*60*1000)}}}).then(n=>console.log(n)).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
 [ "$OLD" = "0" ] && ok "un login purga TODA la BD: 0 eventos con más de 7 días" || bad "quedan $OLD eventos vencidos"
 GONE=$(ID="$EV" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.findUnique({where:{id:process.env.ID},select:{id:true}}).then(e=>console.log(e?"sigue":"null")).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
