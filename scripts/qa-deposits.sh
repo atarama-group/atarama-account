@@ -42,7 +42,7 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 [ "$READY" = 1 ] && ok "server listo (YAPE_PHONE=951213845)" || { bad "server no arranca"; tail -20 server.log; exit 1; }
 
 # Pre-limpieza: solo la BD embebida de QA (127.0.0.1:5433).
-DEP="$DEP" ADM="$ADM" SUP="$SUP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.depositTicket.deleteMany({});await p.creditTransaction.deleteMany({});await p.creditAccount.deleteMany({});await p.user.deleteMany({where:{username:{in:[process.env.DEP,process.env.ADM,process.env.SUP]}}});console.log('ok')})().finally(()=>p.\$disconnect())" \
+DEP="$DEP" ADM="$ADM" SUP="$SUP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.depositTicket.deleteMany({});await p.creditTransaction.deleteMany({});await p.creditAccount.deleteMany({});await p.depositConfig.deleteMany({}).catch(()=>{});await p.user.deleteMany({where:{username:{in:[process.env.DEP,process.env.ADM,process.env.SUP]}}});console.log('ok')})().finally(()=>p.\$disconnect())" \
   && ok "pre-limpieza de restos anteriores" || bad "pre-limpieza falló"
 
 HTTP() {
@@ -216,8 +216,34 @@ assert_eq "12.1 sin .env: enabled=false, sin número" "$(JQ enabled)/$(JQ phone)
 C=$(UP "$PNG" "no debe entrar" "$DEP_COOKIE")
 assert_eq "12.2 subida apagada → 403" "$C" "403"
 
+# ══ 13. El número Yape/Plin vive en BD y se configura desde el panel ════════
+# (v5.4: DepositConfig + PATCH /api/admin/payments/yape, solo owner). El server
+# de la sección 12 arrancó SIN YAPE_PHONE en el entorno: la BD decide sola —
+# escenario exacto de un despliegue donde el .env perdió la variable. El actor
+# DEP (promovido a owner, sin 2FA) no necesita código para estas llamadas.
+DEP="$DEP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();p.user.update({where:{username:process.env.DEP},data:{role:'owner'}}).then(()=>console.log('owner')).finally(()=>p.\$disconnect())" >/dev/null 2>&1
+YAR="$JTMP.yape"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$DEP\",\"password\":\"$QA_PWD\"}" -c "$YAR"
+
+HTTP "$BASE/api/admin/payments/yape" -X PATCH -b "$YAR" -H "$NOC" -d '{"yapePhone":""}'
+assert_eq "13.1 número vacío apaga la función" "$(JQ enabled)" "false"
+HTTP "$BASE/api/credits/deposits" -b "$DEP_COOKIE"
+assert_eq "13.2 el usuario deja de ver la tarjeta (env sin YAPE, BD vacía)" "$(JQ enabled)/$(JQ phone)" "false/"
+HTTP "$BASE/api/admin/payments/yape" -X PATCH -b "$YAR" -H "$NOC" -d '{"yapePhone":"951 213 845"}'
+assert_eq "13.3 guardar número → normalizado y activo" "$(JQ enabled)/$(JQ yapePhone)" "true/951213845"
+HTTP "$BASE/api/credits/deposits" -b "$DEP_COOKIE"
+assert_eq "13.4 el usuario vuelve a ver el número SIN tocar el .env" "$(JQ enabled)/$(JQ phone)" "true/951213845"
+
+# Solo-owner: un soporte recibe 403 al intentar guardar el número de cobro
+# (ADM queda promovido a owner por secciones anteriores de esta suite).
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H "$NOC" -d "{\"username\":\"$SUP\",\"password\":\"$QA_PWD\"}" -c "$JTMP.a2"
+HTTP "$BASE/api/admin/payments/yape" -X PATCH -b "$JTMP.a2" -H "$NOC" -d '{"yapePhone":"999999999"}'
+assert_eq "13.5 un soporte no guarda el número → 403" "$R_CODE" "403"
+
+DEP="$DEP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();p.depositConfig.deleteMany().then(()=>console.log('cfg fuera')).finally(()=>p.\$disconnect())" >/dev/null 2>&1
+
 # ── Limpieza ─────────────────────────────────────────────────────────────────
-DEP="$DEP" ADM="$ADM" SUP="$SUP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.depositTicket.deleteMany({});await p.creditTransaction.deleteMany({});await p.creditAccount.deleteMany({});await p.user.deleteMany({where:{username:{in:[process.env.DEP,process.env.ADM,process.env.SUP]}}});console.log('limpio')})().finally(()=>p.\$disconnect())" >/dev/null 2>&1
+DEP="$DEP" ADM="$ADM" SUP="$SUP" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.depositTicket.deleteMany({});await p.creditTransaction.deleteMany({});await p.creditAccount.deleteMany({});await p.depositConfig.deleteMany({}).catch(()=>{});await p.user.deleteMany({where:{username:{in:[process.env.DEP,process.env.ADM,process.env.SUP]}}});console.log('limpio')})().finally(()=>p.\$disconnect())" >/dev/null 2>&1
 
 rm -f /tmp/qa-dep.png /tmp/qa-dep.txt /tmp/qa-dep-big.png /tmp/qa-dep-dl.bin
 echo ""

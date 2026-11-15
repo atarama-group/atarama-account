@@ -279,8 +279,20 @@ curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: applicatio
 sleep 1
 agent-browser cookies clear >/dev/null 2>&1
 agent-browser open "$AUTH_URL" >/dev/null 2>&1
+# Sin sesión el /authorize manda a la portada (?next=...). La portada tarda en
+# hidratarse: un ÚNICO clic en «Entrar» antes de la hidratación no navega
+# (hallazgo v5.4) — se espera la portada, se clica, pausa, y se vuelve a clicar.
+agent-browser wait --text "Ya tengo cuenta" --timeout 30000 >/dev/null 2>&1
+agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+sleep 1.5
 agent-browser find role button click --name "Entrar" >/dev/null 2>&1
 agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1
+agent-browser find label "Username" fill "$USER1" >/dev/null 2>&1
+agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
+# Deja ganar a la hidratación y vuelve a llenar: el texto del form aparece con
+# el SSR pero el control React nace al hidratarse (hallazgo v5.4, igual que
+# qa-email-send) — llenar antes deja el form vacío y el Enter no entra.
+sleep 2
 agent-browser find label "Username" fill "$USER1" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1

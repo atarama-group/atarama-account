@@ -97,9 +97,6 @@ export async function PATCH(
   // vuelve a pedir el segundo factor del staff: una sesión de owner/admin
   // robada NO basta para tomar cuentas ajenas. (Sin 2FA la acción pasa —
   // ver docs/2fa-acciones-sensibles.md.)
-  const stepUp = await verifyStepUp(actor, body.code);
-  if (!stepUp.ok) return jsonError(403, stepUp.error);
-
   const data: {
     username?: string;
     email?: string | null;
@@ -210,6 +207,16 @@ export async function PATCH(
       closedSessions: 0,
     });
   }
+
+  // ── Step-up del ACTOR (política de 2FA) ────────────────────────────────────
+  // Tocar credenciales, identidad, rol, suspensión o DINERO de otra cuenta
+  // vuelve a pedir el segundo factor del staff: una sesión de owner/admin
+  // robada NO basta para tomar cuentas ajenas. Va DESPUÉS de toda validación
+  // (404/403/409) y justo antes de escribir: un 409 de unicidad no debe gastar
+  // un código de recuperación del actor. (Sin 2FA la acción pasa — ver
+  // docs/2fa-acciones-sensibles.md.)
+  const stepUp = await verifyStepUp(actor, body.code);
+  if (!stepUp.ok) return jsonError(403, stepUp.error);
 
   // Carrera: el índice único decide. P2002 → 409 claro por campo, nunca 500.
   let updated: {

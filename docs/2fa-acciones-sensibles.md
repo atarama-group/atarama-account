@@ -42,6 +42,7 @@ pasos → Activar**:
 
 | Acción | Ruta | ¿2FA? | Estado |
 | --- | --- | --- | --- |
+| **Eliminar la cuenta y todo su rastro** (Zona de peligro) | `DELETE /api/profile/account` | **SÍ — la acción más sensible** (contraseña + código; borra saldo, libro, comprobantes con imagen, historial, sesiones y accesos de apps; owner/admin bloqueado desde el panel) | v5.4: nueva |
 | Cambiar contraseña | `POST /api/auth/change-password` | **SÍ** (contraseña actual + código) | v5.3: step-up nuevo |
 | Cambiar/quitar correo propio | `PATCH /api/profile` | **SÍ** (ancla identidad y recuperación) | v5.3: step-up nuevo |
 | Desactivar 2FA | `POST /api/auth/2fa/disable` | **SÍ** (contraseña + código; acepta recuperación si perdió la app) | ya existía |
@@ -65,11 +66,12 @@ pasos → Activar**:
 | Editar cuenta ajena (username, correo, contraseña, **rol**, suspensión, **saldo**) | `PATCH /api/admin/users/[id]` | **SÍ** (código del staff que edita) | v5.3: step-up nuevo |
 | Cerrar sesiones de una cuenta | `DELETE /api/admin/users/[id]/sessions` | **SÍ** (cortar acceso = acción sensible) | v5.3: step-up nuevo |
 | Acreditar o rechazar depósito externo | `PATCH /api/admin/deposits/[id]` | **SÍ** (DINERO: abona por el libro o cierra el ticket) | v5.3: step-up nuevo |
+| Configurar el número Yape/Plin de la recarga externa | `PATCH /api/admin/payments/yape` | **SÍ** (owner; el número dirige el dinero que envían los usuarios; vive en BD — DepositConfig —, el .env es solo respaldo) | v5.4: primer ítem que sale de la fase 2 |
 | Ver la foto de un comprobante | `GET /api/admin/deposits/[id]/image` | NO (lectura de auditoría; solo owner/admin) | — |
 | Listar cuentas / cola de depósitos | `GET /api/admin/users`, `GET /api/admin/deposits` | NO (lecturas con gate de rol) | — |
 | Guardar credenciales de envío de email | `PATCH /api/admin/email` | **FASE 2** (owner; el modal necesita su campo de código) | documentado |
 | Crear/revocar claves de email para apps | `POST/DELETE /api/admin/email/keys` | **FASE 2** | documentado |
-| Guardar credenciales de MercadoPago | `PATCH /api/admin/payments` | **FASE 2** (redirect de dinero si se secuestra) | documentado |
+| Guardar credenciales de MercadoPago | `PATCH /api/admin/payments` | **FASE 2** (redirect de dinero si se secuestra; el número Yape/Plin YA salió de la fase 2 — ver arriba) | documentado |
 | Crear/rotar claves de cobro | `POST/DELETE /api/admin/payments/keys` | **FASE 2** | documentado |
 | Registrar/editar/revocar apps hermanas (OIDC) | `/api/admin/aplicaciones` | **FASE 2** (owner; identidad federada del grupo) | documentado |
 | Enviar email manual como el grupo | `POST /api/admin/email/send` | **FASE 2** (reputación del dominio) | documentado |
@@ -83,6 +85,11 @@ política.
 
 - **Fuente única**: `src/lib/stepup.ts` (`verifyStepUp`). Toda ruta sensible
   lo llama después de sus gates de rol y antes de aplicar el cambio.
+- **Orden dentro de la ruta** (regla v5.4): gates de rol → validaciones de
+  forma y unicidad (404/409) → **step-up** → escritura. Así un 409 de
+  unicidad o un 404 NUNCA gasta un código de recuperación del actor (en el
+  depósito, el pre-chequeo del ticket evita quemar el código en un 404/409
+  evidente; la carrera entre dos staff la sigue resolviendo reviewDeposit).
 - **Formato del código**: 6 dígitos → TOTP (ventana ±1 paso de 30 s, igual que
   el login). Otro formato → código de recuperación de UN uso (se gasta: sirve
   para el que perdió la app).

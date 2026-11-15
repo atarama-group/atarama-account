@@ -9,10 +9,11 @@ import { SecurityView } from '@/components/account/security-view';
 import { HistoryView } from '@/components/account/history-view';
 import { ConnectedAppsView } from '@/components/account/connected-apps-view';
 import { CreditsView } from '@/components/account/credits-view';
+import { DangerZoneView } from '@/components/account/danger-zone-view';
 
 export const dynamic = 'force-dynamic'; // sesión siempre fresca (CSP/nonce)
 
-const SECTIONS = ['seguridad', 'historial', 'aplicaciones', 'creditos'] as const;
+const SECTIONS = ['seguridad', 'historial', 'aplicaciones', 'creditos', 'zona-de-peligro'] as const;
 type Section = (typeof SECTIONS)[number];
 
 export default async function UserSectionPage({
@@ -36,5 +37,6 @@ export default async function UserSectionPage({
   });
   if (!user) redirect('/');
 
+  if (opcion === 'zona-de-peligro') return <DangerZoneView username={user.username} />;
   return <SecurityView username={user.username} />;
 }

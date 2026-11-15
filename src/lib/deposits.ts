@@ -11,11 +11,15 @@ export const DEPOSIT_MAX_PENDING = 3; // por usuario: la cola no se satura
 export const DEPOSIT_MIN_CENTS = 1;
 export const DEPOSIT_MAX_CENTS = 500_000; // S/ 5 000, igual que la recarga MP
 
-/** Número Yape/Plin del grupo desde el .env. Vacío o ausente = la función
- *  entera se desactiva (no se muestra la tarjeta ni se aceptan envíos). */
-export function externalDepositConfig() {
-  const phone = (process.env.YAPE_PHONE ?? '').trim();
-  return { enabled: phone !== '', phone };
+/** Número Yape/Plin del grupo. FUENTE: la fila única de DepositConfig (se
+ *  edita desde Admin · Pagos); si el owner nunca guardó ahí, cae al respaldo
+ *  del entorno (YAPE_PHONE) para no romper despliegues que solo tocaron el
+ *  .env. Vacío = la función entera se desactiva (no se muestra la tarjeta ni
+ *  se aceptan envíos). */
+export async function externalDepositConfig() {
+  const row = await db.depositConfig.findUnique({ where: { id: 'main' } }).catch(() => null);
+  const phone = (row ? row.yapePhone : (process.env.YAPE_PHONE ?? '')).trim();
+  return { enabled: phone !== '', phone, fromEnv: !row && phone !== '' };
 }
 
 /** El tipo REAL del archivo se decide por magic bytes, nunca por el

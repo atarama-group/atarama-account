@@ -162,6 +162,18 @@ model MercadoPagoConfig {
   updatedAt DateTime @updatedAt
 }
 
+// Configuración de la recarga EXTERNA por Yape/Plin: el número del grupo vive
+// en BD y se edita desde Admin · Pagos (el owner no debería tener que tocar
+// el .env: en entornos desechables la variable se pierde y la sección desaparece
+// para todos). Fila única ('main'); mientras NO exista, manda el respaldo del
+// entorno (YAPE_PHONE) para no cambiar el comportamiento de despliegues vivos.
+model DepositConfig {
+  id        String   @id @default("main")
+  yapePhone String   @default("") // '' = función desactivada a propósito
+  updatedBy String   @default("")
+  updatedAt DateTime @updatedAt
+}
+
 // Créditos de los usuarios: la MONEDA del grupo. El saldo vive en CÉNTIMOS de
 // sol (Int) — nada de floats en dinero (lección H1 de la auditoría v3) — y se
 // mueve SIEMPRE con updateMany condicional: recarga incrementa, gasto

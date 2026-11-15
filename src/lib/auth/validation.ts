@@ -90,7 +90,9 @@ export const twoFaVerifySchema = z
 // los 6 dígitos TOTP o un código de recuperación. SOLO es obligatorio en la
 // práctica si la cuenta del ACTOR tiene 2FA — eso lo decide verifyStepUp()
 // en la ruta; si la cuenta no tiene 2FA, el campo se ignora.
-export const stepUpCodeSchema = codeOrRecoverySchema.optional();
+// Techo 24 (= el del input de la UI): un código de recuperación escrito con
+// espacios/guiones llega a 9-11; sobra margen sin abrir la puerta a basura.
+export const stepUpCodeSchema = z.string().trim().min(6, 'Código demasiado corto').max(24).optional();
 
 // Cambiar contraseña desde el panel (Seguridad): la nueva vale las mismas reglas
 // que en el registro; la regla del username se comprueba en la ruta (necesita
@@ -174,6 +176,12 @@ export const profileUpdateSchema = z
   .refine((v) => v.email !== undefined, {
     message: 'Nada que cambiar.',
   });
+
+// Eliminar la PROPIA cuenta (Zona de peligro): contraseña actual + step-up.
+export const accountDeleteSchema = z.object({
+  password: z.string().min(1, 'Escribe tu contraseña').max(128),
+  code: stepUpCodeSchema,
+});
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

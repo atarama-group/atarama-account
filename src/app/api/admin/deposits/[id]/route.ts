@@ -42,12 +42,22 @@ export async function PATCH(
   const body = await parseBody(request, depositReviewSchema);
   if (body instanceof NextResponse) return body;
 
+  const { id } = await params;
+  // Pre-chequeo BARATO antes del step-up: que un ticket inexistente o ya
+  // revisado no le cueste al staff un código de recuperación. La carrera real
+  // (dos staff a la vez) la sigue decidiendo reviewDeposit con el updateMany
+  // condicional: este chequeo solo evita gastar el código en el caso obvio.
+  const ticket = await db.depositTicket.findUnique({ where: { id }, select: { status: true } });
+  if (!ticket) return jsonError(404, 'Ese comprobante no existe.');
+  if (ticket.status !== 'pending') {
+    return jsonError(409, 'Ese comprobante ya fue revisado por otro miembro del staff.');
+  }
+
   // Step-up del ACTOR: acreditar o rechazar DINERO con 2FA activa vuelve a
   // pedir el segundo factor (una sesión de staff robada no mueve saldos).
   const stepUp = await verifyStepUp(actor, body.code);
   if (!stepUp.ok) return jsonError(403, stepUp.error);
 
-  const { id } = await params;
   const result = await reviewDeposit(
     id,
     body.decision,

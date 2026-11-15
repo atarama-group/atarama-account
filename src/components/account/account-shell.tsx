@@ -33,12 +33,13 @@ interface AccountShellProps {
 
 // Pestañas activas: rutas reales del panel. El grupo de usuario vive bajo
 // /panel/user/:opcion y la principal es /panel.
-const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon }[] = [
+const NAV_ACTIVE: { href: string; label: string; icon: LucideIcon; danger?: boolean }[] = [
   { href: '/panel', label: 'Perfil', icon: UserRound },
   { href: '/panel/user/seguridad', label: 'Seguridad', icon: ShieldCheck },
   { href: '/panel/user/aplicaciones', label: 'Conectadas', icon: PlugZap },
   { href: '/panel/user/historial', label: 'Historial', icon: History },
   { href: '/panel/user/creditos', label: 'Mis créditos', icon: Coins },
+  { href: '/panel/user/zona-de-peligro', label: 'Zona de peligro', icon: TriangleAlert, danger: true },
 ];
 
 // Sección Admin, separada en la barra lateral: solo la ve el staff (los que
@@ -59,7 +60,6 @@ const NAV_ADMIN: { href: string; label: string; icon: LucideIcon; config?: boole
 // "Sesiones" vive dentro de Seguridad (modal); el historial tiene pestaña propia.
 const NAV_SOON: { label: string; icon: LucideIcon; danger?: boolean }[] = [
   { label: 'Notificaciones', icon: Bell },
-  { label: 'Zona de peligro', icon: TriangleAlert, danger: true },
 ];
 
 export function AccountShell({ username, role, children }: AccountShellProps) {
@@ -84,7 +84,13 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
     );
   }
 
-  const navItem = (href: string, label: string, Icon: LucideIcon, active: boolean) => (
+  const navItem = (
+    href: string,
+    label: string,
+    Icon: LucideIcon,
+    active: boolean,
+    danger?: boolean,
+  ) => (
     <Link
       key={href}
       href={href}
@@ -92,7 +98,9 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
       className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
         active
           ? 'bg-primary text-primary-foreground'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+          : danger
+            ? 'text-destructive/80 hover:bg-destructive/10 hover:text-destructive'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
       }`}
     >
       <Icon className="size-4 shrink-0" aria-hidden />
@@ -140,8 +148,8 @@ export function AccountShell({ username, role, children }: AccountShellProps) {
           aria-label="Secciones de la cuenta"
           className="flex gap-1.5 overflow-x-auto md:w-60 md:shrink-0 md:flex-col md:gap-1 md:self-start md:sticky md:top-24"
         >
-          {NAV_ACTIVE.map(({ href, label, icon }) =>
-            navItem(href, label, icon, pathname === href),
+          {NAV_ACTIVE.map(({ href, label, icon, danger }) =>
+            navItem(href, label, icon, pathname === href, danger),
           )}
 
           {/* Grupo Admin, separado: solo existe si el rol no es "user" */}

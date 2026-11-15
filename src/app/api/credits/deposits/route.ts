@@ -26,7 +26,7 @@ const WINDOW_MS = 10 * 60 * 1000;
 export async function GET() {
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
-  const cfg = externalDepositConfig();
+  const cfg = await externalDepositConfig();
   const deposits = await db.depositTicket.findMany({
     where: { userId: session.userId },
     orderBy: { createdAt: 'desc' },
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
-  const cfg = externalDepositConfig();
+  const cfg = await externalDepositConfig();
   if (!cfg.enabled) {
     return jsonError(403, 'La recarga externa no está disponible.');
   }

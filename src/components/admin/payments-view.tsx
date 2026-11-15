@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { PAYMENT_PROVIDERS, type PaymentProviderSpec } from '@/lib/payments/providers';
 import { PaymentConfigModal } from './payment-config-modal';
 import { PaymentKeysCard } from './payment-keys';
+import { YapeConfigCard } from './yape-config-card';
 import { PaymentTestModal } from './payment-test-modal';
 
 export interface PaymentProviderStatus {
@@ -151,6 +152,10 @@ export function AdminPaymentsView({ canEditConfig }: { canEditConfig: boolean })
           Consulta de solo lectura: guardar credenciales y activar proveedores es cosa del owner.
         </p>
       )}
+
+      {/* Recarga externa Yape/Plin: número del grupo en BD (el .env es solo
+          respaldo) — configuración de cobros, edición solo del owner. */}
+      <YapeConfigCard canEdit={canEditConfig} />
 
       {/* Las apps hermanas cobran por aquí: sus claves de API. */}
       <PaymentKeysCard />
