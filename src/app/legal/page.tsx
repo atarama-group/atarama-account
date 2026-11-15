@@ -94,7 +94,7 @@ export default function LegalPage() {
           alguien rompe estas reglas.
         </p>
 
-        <h2 className="mt-8 text-xl font-bold">7. Soporte y reclamos</h2>
+        <h2 className="mt-8 text-xl font-bold">7. Soporte, reclamos y Libro de Reclamaciones</h2>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
           Todo reclamo o consulta se tramita como <strong>ticket</strong> en la pestaña Soporte del
           panel: queda por escrito, con fecha, adjuntos y respuesta del staff en la misma
@@ -103,6 +103,17 @@ export default function LegalPage() {
           ticket no renuncia a tu reclamo: si el problema vuelve, abre uno nuevo y la historia
           completa queda registrada. Un reclamo de dinero se revisa contra el libro contable del
           sistema, que es el registro autorizado.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          Como consumidor, además, tienes derecho al <strong>Libro de Reclamaciones</strong> (art.
+          149 del Código de Protección y Defensa del Consumidor): nuestro libro virtual está
+          siempre a tu disposición en <strong>/reclamaciones</strong>, sin necesidad de cuenta ni
+          sesión, con constancia de presentación (código y fecha) y respuesta formal en los
+          plazos legales (30 días calendario el reclamo, 15 la queja).{' '}
+          <strong>
+            La formulación del reclamo no impide acudir a otras vías de solución de controversias
+            ni es requisito previo para interponer una denuncia ante el INDECOPI.
+          </strong>
         </p>
 
         <h2 className="mt-8 text-xl font-bold">8. Suspensión y cierre de cuentas</h2>

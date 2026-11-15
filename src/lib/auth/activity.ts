@@ -62,6 +62,9 @@ export type ActivityType =
   // responden y cualquiera lo da por finalizado
   | 'ticket_created'
   | 'ticket_reply'
+  // Libro de Reclamaciones (D.S. 011-2011-PCM): el staff registra la
+  // respuesta formal a una hoja del libro virtual
+  | 'reclamacion_respondida'
   | 'ticket_closed';
 
 export interface ActivityInput {

@@ -122,6 +122,15 @@ export default function PrivacidadPage() {
                   revocar el acceso en cualquier momento.
                 </td>
               </tr>
+              <tr className="align-top">
+                <td className="px-4 py-3 font-medium">Libro de Reclamaciones</td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  Si presentas un reclamo o queja (también sin cuenta), guardamos tus datos de
+                  contacto y el hecho reclamado para responder dentro del plazo legal: la ley
+                  (art. 149 del Código del Consumidor y su Reglamento) obliga a mantener ese
+                  registro ordenado. Los datos no se usan para nada más ni se comparten.
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>

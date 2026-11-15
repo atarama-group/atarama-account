@@ -92,6 +92,9 @@ export function HomeClient() {
           <Link href="/cookies" className="underline-offset-2 hover:text-foreground hover:underline">
             Cookies
           </Link>
+          <Link href="/reclamaciones" className="underline-offset-2 hover:text-foreground hover:underline">
+            Libro de reclamaciones
+          </Link>
           <span>© {new Date().getFullYear()} Atarama Group — Atarama Account</span>
         </div>
       </footer>

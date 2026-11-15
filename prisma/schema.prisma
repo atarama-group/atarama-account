@@ -393,3 +393,34 @@ model SupportMessage {
   @@index([ticketId, createdAt])
 }
 
+// LIBRO DE RECLAMACIONES VIRTUAL (D.S. 011-2011-PCM, mod. D.S. 009-2014-PCM).
+// Tabla separada de SupportTicket a propósito: el libro es PÚBLICO (no exige
+// cuenta — la ley protege a todo consumidor, registrado o no), la numeración
+// es propia y correlativa (el id es el CÓDIGO DE CONSTANCIA que se entrega al
+// consumidor) y cada fila guarda los datos exactos que el art. 5 del
+// Reglamento exige en cada hoja. "reclamo" = disconformidad con el producto o
+// servicio (plazo de respuesta: 30 días calendario); "queja" = disconformidad
+// con la atención (15 días calendario). La IP solo sirve para frenar spam del
+// formulario público y no se muestra en el panel.
+model Reclamacion {
+  id          Int      @id @default(autoincrement()) // código de constancia
+  nombres     String   @db.VarChar(120)
+  documento   String   @db.VarChar(20)  // DNI, carnet de extranjería o RUC
+  domicilio   String   @db.VarChar(200)
+  telefono    String?  @db.VarChar(20)
+  correo      String   @db.VarChar(254)
+  servicio    String   @db.VarChar(200) // producto o servicio contratado
+  pedidoFecha DateTime?                 // fecha del pedido o compra, si la tiene
+  montoCents  Int?                      // monto reclamado en céntimos, si aplica
+  descripcion String   @db.Text         // descripción del hecho
+  tipo        String   @db.VarChar(8)   // reclamo | queja
+  estado      String   @default("pendiente") // pendiente | respondido
+  respuesta   String?  @db.Text
+  respondedAt DateTime?
+  respondedBy String?  @db.VarChar(32)  // username del staff que respondió
+  createdAt   DateTime @default(now())
+  ip          String?  @db.VarChar(45)
+
+  @@index([estado, createdAt])
+}
+
