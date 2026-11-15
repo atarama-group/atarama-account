@@ -1,0 +1,589 @@
+[qa-all] construyendo .next de producción...
+──────────────────────────────────────────────
+SUITE: smoke-test.sh
+──────────────────────────────────────────────
+== esperando servidor ==
+== health: GET /api ==
+{"ok":true,"database":"up","schema":"ok"}
+== landing: GET / ==
+HTTP 200 (esperado 200)
+== register: POST /api/auth/register (smoketest25981) ==
+HTTP 201 {"username":"smoketest25981","role":"user"}
+== me con cookie: GET /api/auth/me (rol esperado: user) ==
+{"username":"smoketest25981","role":"user","createdAt":"2026-11-15T09:33:31.226Z"}
+HTTP 200
+== login: POST /api/auth/login ==
+{"username":"smoketest25981"}
+200
+== logout: POST /api/auth/logout ==
+{"ok":true}
+HTTP 200
+== me tras logout (esperado 401) ==
+HTTP 401
+== registro duplicado (esperado 409) ==
+{"error":"Ese username no está disponible."}
+HTTP 409
+== register con contraseña débil (esperado 400) ==
+HTTP 400
+== register con contraseña que contiene el username (esperado 400) ==
+HTTP 400
+== change-password sin sesión (esperado 401) ==
+HTTP 401
+== login de nuevo (para el flujo de change-password) ==
+HTTP 200
+== change-password con contraseña actual incorrecta (esperado 400) ==
+HTTP 400
+== change-password correcto (esperado 200) ==
+HTTP 200
+== login con la contraseña antigua (esperado 401) ==
+HTTP 401
+== login con la contraseña nueva (esperado 200) ==
+HTTP 200
+== register owner (esperado 201 + rol owner) ==
+HTTP 400 {"error":"Debes aceptar los Términos y la Política de Privacidad para crear la cuenta."}
+(owner ya existe en esta BD: se omite la comprobación de rol owner)
+== limpieza: borra los usuarios de prueba ==
+Script executed successfully.
+usuarios de prueba eliminados
+SMOKE TEST OK
+== VEREDICTO smoke-test.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-support.sh
+──────────────────────────────────────────────
+== 0. Entorno: postgres + push (crea SupportTicket/Message si faltaban) + server ==
+OK  - server listo
+== 1. Sin sesión: 401 en cola, crear y cola staff ==
+OK  - cola de tickets sin sesión (401)
+OK  - crear sin sesión (401)
+OK  - cola staff sin sesión (401)
+== 2. Cuentas y validación de creación ==
+OK  - peón registrado
+OK  - segundo peón registrado
+OK  - owner registrado
+OK  - owner promovido
+OK  - asunto fuera de la lista: 400 (400)
+OK  - sin descripción: 400 (400)
+OK  - adjunto con mime mentiroso: 400 (magic bytes mandan) (400)
+OK  - crear ticket con foto: 201 (201)
+OK  - testigo ticket_created en el historial del peón
+OK  - la cola del peón: 1 ticket open con 1 mensaje
+== 3. Permisos: extraños fuera, staff dentro ==
+OK  - ticket ajeno: 404 al peón2 (404)
+OK  - adjunto ajeno: 404 al peón2 (404)
+OK  - cola staff al peón: 403 (403)
+OK  - la cola staff ve el ticket con el username
+OK  - el staff lee la conversación
+OK  - el staff descarga la foto del usuario (200)
+OK  - staff responde con PDF: 200 (200)
+OK  - ticket en answered tras responder el staff
+OK  - el peón descarga el PDF del staff (magic bytes reales)
+== 4. La conversación continúa y se cierra ==
+OK  - peón responde: 200 (200)
+OK  - la respuesta del usuario lo vuelve open (de nuevo en la cola staff)
+OK  - testigo ticket_reply del peón
+OK  - el testigo de la respuesta del staff quedó en el historial del PEÓN
+OK  - staff cierra: 200 (200)
+OK  - cerrado no admite mensajes: 400 (400)
+OK  - el ticket recuerda quién lo cerró
+OK  - segundo ticket: 201 (201)
+OK  - el USUARIO también puede cerrar su ticket: 200 (200)
+== 5. Cap: máximo 5 tickets abiertos por usuario ==
+OK  - el 6º abierto: rechazado por cap (400)
+OK  - el mensaje es el del cap (no el rate limit)
+== 6. Limpieza ==
+
+════════ RESULTADO: TODO EN ORDEN ════════
+== VEREDICTO qa-support.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-reclamaciones.sh
+──────────────────────────────────────────────
+== 0. Entorno ==
+OK  - server listo
+== 1. Página pública del libro ==
+OK  - /reclamaciones responde (200)
+OK  - el cartel muestra el RUC del proveedor
+OK  - muestra la leyenda obligatoria de INDECOPI
+OK  - título del libro presente
+OK  - el landing enlaza el libro
+OK  - /legal enlaza el libro en su pie
+OK  - /privacidad enlaza el libro en su pie
+OK  - /cookies enlaza el libro en su pie
+== 2. Presentación pública (sin sesión) ==
+OK  - presentación válida: 201 (201)
+OK  - constancia con código correlativo (LR-13)
+OK  - plazo del reclamo: 30 días calendario (30)
+OK  - documento inválido: 400 (400)
+OK  - el 400 explica el problema del documento
+== 3. Rate limit del formulario público ==
+OK  - cuarta presentación seguida desde la misma IP: 429 (429)
+== 4. El libro en el panel (solo staff) ==
+OK  - sin sesión: 401 (401)
+OK  - peón registrado
+OK  - peón: 403 (403)
+OK  - owner registrado
+OK  - owner promovido
+OK  - owner ve el libro: 200 (200)
+OK  - la hoja presentada aparece en el libro
+OK  - vista del panel: 200 (200)
+OK  - el peón NO ve la vista admin (shell de redirección sin datos)
+OK  - responder hoja: 200 (200)
+OK  - la respuesta queda anotada con estado y username
+OK  - peón no puede responder: 403 (403)
+== 5. Limpieza ==
+
+════════ RESULTADO: TODO EN ORDEN ════════
+== VEREDICTO qa-reclamaciones.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-legal-adjuntos.sh
+──────────────────────────────────────────────
+== 0. Entorno ==
+OK  - server listo
+== 1b. Consentimiento en el registro (prueba del consentimiento) ==
+OK  - registro SIN aceptar los términos: 400 (400)
+OK  - el error explica que debe aceptar los Términos
+OK  - sin consentimiento no se crea la cuenta
+== 1. Páginas legales públicas: 200 y enlaces visibles ==
+OK  - /privacidad responde (200)
+OK  - /privacidad muestra los 3 enlaces legales
+OK  - /legal responde (200)
+OK  - /legal muestra los 3 enlaces legales
+OK  - /cookies muestra los 3 enlaces legales
+OK  - el LANDING muestra el enlace de privacidad
+== 2. El panel también (footer del shell con sesión) ==
+OK  - peón registrado
+OK  - owner registrado
+OK  - owner promovido
+OK  - el PANEL muestra los enlaces legales en su pie
+== 3. Export ZIP con soporte y sus adjuntos ==
+OK  - ticket con foto: 201 (201)
+OK  - staff responde con PDF: 200 (200)
+OK  - export ZIP: 200 (200)
+OK  - el export incluye el ticket, sus 2 mensajes y sus adjuntos reales (foto + PDF con magic intacto)
+== 4. Borrar la cuenta purga tickets y adjuntos ==
+OK  - borrar cuenta: 200 (200)
+OK  - borrado TOTAL: usuario, ticket y mensajes bytea purgados
+== 5. Limpieza ==
+
+════════ RESULTADO: TODO EN ORDEN ════════
+== VEREDICTO qa-legal-adjuntos.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-privacy.sh
+──────────────────────────────────────────────
+== 0. Entorno: postgres + push (crea emailOptOut si faltaba) + server ==
+OK  - server listo
+OK  - BD de QA limpia
+== 1. Export y opt-out SIN sesión: 401 ==
+OK  - export sin sesión (401)
+OK  - opt-out sin sesión (401)
+== 2. Cuentas: peón (user, con correo) + owner ==
+OK  - peón registrado y con sesión
+OK  - owner registrado
+OK  - promovido a owner
+OK  - peón con correo peon35251@qa.test
+== 3. Export con sesión: ZIP válido y datos.json REAL ==
+OK  - export con sesión (200)
+OK  - el cuerpo es un ZIP (magic PK)
+OK  - el ZIP trae datos.json
+OK  - datos.json: cuenta+sesiones+actividad+créditos+correos+comprobantes+aviso de exclusiones
+OK  - sin comprobantes aún: el ZIP no trae carpeta de fotos
+== 4. Comprobante subido → el export lo incluye como ARCHIVO ==
+OK  - subida de comprobante (201)
+OK  - el ZIP trae la foto del comprobante
+OK  - el JSON referencia el archivo y este existe dentro del ZIP
+== 5. Opt-out: activar, persistir y quedar en el historial ==
+OK  - activar opt-out (200)
+OK  - estado activo en la respuesta
+OK  - persiste tras releer
+OK  - el cambio quedó en el historial de actividad
+OK  - cuerpo inválido (strict zod) (400)
+== 6. El filtro central: app hermana intenta escribirle al peón ==
+OK  - app hermana registrada con clave email
+OK  - destinatario en opt-out: rechazado (502)
+OK  - el error es EL DE OPT-OUT (no el de sin proveedor)
+OK  - mixto: el filtro NO bloquea a los demás (503)
+OK  - llegó al proveedor (sin proveedor = 503)
+OK  - sin opt-out: envío intentado igual (503)
+== 7. Desactivar el bloqueo: vuelven a intentarse los envíos ==
+OK  - desactivar opt-out (200)
+OK  - el mismo destinatario ya pasa el filtro (503)
+OK  - el bloqueo ya no lo corta (fallo del proveedor, no del filtro)
+== 8. Rate limit del export (5 por 10 min por IP) ==
+OK  - el cap anti-abuso aparece (429 tras 5)
+== 9. Limpieza ==
+OK  - BD de QA limpia
+
+════════ RESULTADO: TODO EN ORDEN ════════
+== VEREDICTO qa-privacy.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-deposits.sh
+──────────────────────────────────────────────
+== 0. Entorno: postgres + servidor standalone con YAPE_PHONE ==
+OK  - server listo (YAPE_PHONE=951213845)
+ok
+OK  - pre-limpieza de restos anteriores
+ok
+ok
+OK  - cuentas de prueba listas
+OK  - 1.1 config visible para el usuario (true/951213845)
+OK  - 1.2 config SIN sesión → 401 (401)
+OK  - 2.1 subida de comprobante válido → 201 (201)
+OK  - 2.2 nace pendiente en la respuesta (pending)
+OK  - 2.3 mi lista muestra pending (pending)
+OK  - 2.4 la lista NO re-expone la imagen (sin bytes)
+OK  - 3.1 NO-imagen con ext png → 400 (magic bytes) (400)
+OK  - 3.2 foto de 5.2 MB → 400 (400)
+OK  - 3.3 sin archivo → 400 (400)
+OK  - 4.1 cuarto pendiente → 429 (429)
+OK  - 5.1 el usuario NO ve la cola admin → 403 (403)
+OK  - 5.2 soporte NO revisa → 403 (403)
+OK  - 5.3 admin ve la cola → 200 (200)
+OK  - 5.4 tres pendientes en la cola (3)
+OK  - 6.1 admin descarga la foto con bytes PNG reales (89504e47)
+OK  - 6.2 el DUEÑO no re-descarga su foto → 403 (403)
+OK  - 6.3 soporte no ve fotos → 403 (403)
+OK  - 6.4 sin sesión → 401 (401)
+OK  - 6.5 comprobante inexistente → 404 (404)
+OK  - 7.1 aceptar SIN monto → 400 (400)
+OK  - 7.2 rechazar CON monto → 400 (400)
+OK  - 7.3 monto 0 → 400 (400)
+OK  - 7.4 monto fuera de rango → 400 (400)
+OK  - 7.5 monto con céntimos rotos → 400 (400)
+OK  - 7.6 campo extra → 400 (cuerpo estricto) (400)
+OK  - 8.1 rechazar → 200 (200)
+OK  - 8.2 el usuario ve RECHAZADA (rejected)
+OK  - 8.3 el saldo sigue en 0 (0)
+OK  - 9.1 aceptar S/ 15 → 200 (200)
+OK  - 9.2 respuesta trae el saldo nuevo (1500)
+OK  - 9.3 el saldo REAL del usuario es 1500 (1500)
+OK  - 9.4 el usuario ve ACEPTADA + S/ 15 (accepted/1500)
+OK  - 9.5 el LIBRO tiene la fila de recarga confirmada (1)
+OK  - 9.6 historial de la cuenta: 3 subidas + aprobación + rechazo (5)
+OK  - 10.1 re-aceptar → 409 (409)
+OK  - 10.2 re-rechazar → 409 (409)
+OK  - 10.3 el libro sigue en UNA fila (1)
+OK  - 10.4 el saldo NO se duplicó (1500)
+ok
+OK  - 11.1 owner acepta S/ 25 → 200 (200)
+OK  - 11.2 saldo acumulado 4000 (4000)
+FAIL- 12.1 sin .env: enabled=false, sin número (esperado false/, obtenido true/951213845)
+FAIL- 12.2 subida apagada → 403 (esperado 403, obtenido 201)
+OK  - 13.1 número vacío apaga la función (false)
+OK  - 13.2 el usuario deja de ver la tarjeta (env sin YAPE, BD vacía) (false/)
+OK  - 13.3 guardar número → normalizado y activo (true/951213845)
+OK  - 13.4 el usuario vuelve a ver el número SIN tocar el .env (true/951213845)
+OK  - 13.5 un soporte no guarda el número → 403 (403)
+
+════════ RESULTADO: 2 FALLOS ════════
+== VEREDICTO qa-deposits.sh: FAIL
+──────────────────────────────────────────────
+SUITE: qa-credits.sh
+──────────────────────────────────────────────
+== 0. Entorno: postgres + servidor standalone (CREDITS_SIM=1) ==
+OK  - server listo (simulador de QA activo)
+OK  - pre-limpieza
+
+== 1. Saldo inicial y validación de recargas ==
+OK  - 1.0 créditos sin sesión → 401 (401)
+ok
+OK  - 1.1 saldo inicial → 200 (200)
+OK  - 1.1b saldo en cero (0)
+OK  - 1.2 recarga sin sesión → 401 (401)
+OK  - 1.3 recarga bajo el mínimo (S/ 0.5) → 400 (400)
+OK  - 1.4 recarga con 3 decimales → 400 (400)
+OK  - 1.5 recarga sobre el techo → 400 (400)
+OK  - 1.6 campo extra en el cuerpo → 400 (estricto) (400)
+OK  - 1.7 recarga válida con proveedor FALSO → 502 (502)
+OK  - 1.8 el intento fallido NO abona saldo (0)
+OK  - 1.8b el fallo queda en el historial (transparente)
+
+== 2. Confirmación del NETO (mismo código que webhook/verificar) ==
+OK  - 2.1 MP aprueba neto S/ 9.85 (de una recarga de S/ 10) (200)
+OK  - 2.1b saldo = NETO, no lo pedido (9.85)
+OK  - 2.2 MISMA referencia (reintento de MP) → already (true)
+OK  - 2.2b el saldo NO se abona dos veces (9.85)
+OK  - 2.3 segunda recarga suma (14.85)
+OK  - 2.4 webhook FORJADO sin proveedor → 503 (MP reintenta luego) (503)
+OK  - 2.4b el saldo no cambió tras el webhook falso (1485)
+OK  - 2.4c webhook con proveedor → 200 procesado (200)
+OK  - 2.4d y el abono sigue en CERO (no se cree del cuerpo) (1485)
+OK  - 2.5 webhook sin id utilizable → 400 (400)
+OK  - 2.6 verificar una fila fallida → 409 (409)
+OK  - 2.7 verificar recarga ajena/inexistente → 404 (404)
+
+== 3. Apps: gasto de créditos con la clave atpa_ ==
+OK  - 3.0 app registrada con clave de cobro
+OK  - 3.1 gasto sin clave → 401 (401)
+OK  - 3.2 clave de EMAIL en el gasto de CRÉDITOS → 401 (401)
+OK  - 3.3 usuario inexistente → 404 (404)
+OK  - 3.4 importe negativo → 400 (400)
+OK  - 3.5 importe con 3 decimales → 400 (400)
+OK  - 3.6 campo extra → 400 (cuerpo estricto) (400)
+OK  - 3.7 gasto legítimo de S/ 3.50 → 200 (200)
+OK  - 3.7b saldo tras el gasto (11.35)
+OK  - 3.8 REPLAY de la referencia → already:true (true)
+OK  - 3.8b el replay NO cobra de nuevo (11.35)
+OK  - 3.9 sin fondos → 402 (402)
+OK  - 3.9b el saldo no se tocó con el 402 (1135)
+OK  - 3.10 gasto EXACTO del saldo completo → 200 (0)
+OK  - 3.11 GET balance por API → 0 (200)
+
+== 4. Los créditos VIAJAN por OIDC ==
+OK  - 4.1 canje OIDC → 200 (200)
+OK  - 4.2 id_token trae credits (0)
+OK  - 4.2b id_token trae credits_cents (0)
+OK  - 4.3 userinfo trae credits_cents (0)
+OK  - 4.4 tras recargar, la app VE el saldo por API (20)
+
+== 5. Multi-app y aislamiento por usuario ==
+OK  - 5.0 segunda app registrada
+OK  - 5.1 la segunda app también gasta → 200 (200)
+OK  - 5.1b saldo tras el gasto de la app 2 (12.75)
+OK  - 5.2 el historial muestra los gastos de AMBAS apps (2)
+OK  - 5.3 otro usuario SIN saldo → 402 (402)
+OK  - 5.4 el historial de US2 está vacío (aislamiento) (0)
+
+== 6. El simulador, cerrado por diseño ==
+OK  - 6.1 simulate sin sesión → 401 (401)
+OK  - 6.2 simulate como usuario corriente → 403 (403)
+OK  - 6.3 simulate con neto sucio → 400 (400)
+
+== 7. Auditoría v4: concurrencia — el dinero no puede correr en paralelo ==
+OK  - 7.0 drenaje previo del saldo (12.75) → 200 (200)
+OK  - 7.0b saldo exactamente cero antes de la carrera (0)
+OK  - 7.1 saldo sembrado para la carrera: S/ 10 (10)
+OK  - 7.2 de 20 gastos en carrera pagan EXACTAMENTE 10 (10)
+OK  - 7.3 los otros 10 → 402 (sin fondos, nunca saldo negativo) (10)
+OK  - 7.4 saldo final EXACTO: 0 (0)
+OK  - 7.5 exactamente 10 filas de gasto 'paralelo' (ni una más) (10)
+OK  - 7.6 las 10 peticiones en carrera responden 200 (idempotencia, no error) (10)
+OK  - 7.7 saldo tras UNA compra de S/ 5 sobre 50: S/ 45 (4500)
+OK  - 7.8 UNA sola fila de gasto para el pedido repetido (1)
+OK  - 7.9 replay con la referencia de otro usuario → 409 (409)
+OK  - 7.9b el saldo del usuario ajeno no se tocó (0)
+OK  - 7.10 verificar una fila de GASTO → 404 (solo recargas) (404)
+
+== 8. Auditoría v5: política de NO-REEMBOLSO (el dinero vuelve, los créditos también) ==
+OK  - 8.0 drenaje previo (45.00) → 200 (200)
+OK  - 8.1 recarga con neto S/ 10 acreditado (10)
+OK  - 8.2 gasto de S/ 2 tras la recarga → 200 (200)
+OK  - 8.3 MP informa refunded → reversión automática (clawed_back) (clawed_back)
+OK  - 8.4 saldo exactamente −2.00 (los 9.85 revierten; el gasto hecho se queda) (-200)
+OK  - 8.5 el libro tiene la fila type=refund de −10.00 (fila -10.00 confirmada)
+OK  - 8.6 gasto con saldo negativo → 402 (bloqueado) (402)
+OK  - 8.7 el mismo reembolso dos veces → already (idempotente) (already)
+OK  - 8.8 el saldo sigue −2.00 (una sola reversión) (-200)
+OK  - 8.9 recarga tras la reversión: −2.00 + 10.00 = 8.00 (800)
+OK  - 8.10 el gasto vuelve a funcionar → 200 (200)
+OK  - 8.11 reversión de una recarga inexistente → 404 (404)
+OK  - 8.12 el saldo no se movió (7.00) (700)
+OK  - 8.13 reversión con neto → 400 (400)
+OK  - 8.14 reversión sin external_reference → 400 (400)
+OK  - limpieza: usuarios y libro de créditos
+
+════════ CRÉDITOS TODO-BIEN ════════
+== VEREDICTO qa-credits.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-payments.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone ==
+OK  - server listo
+OK  - pre-limpieza
+OK  - .env del standalone sin restos de proveedores
+
+== 1. Registro: la app nace con SU clave de cobro (atpa_) ==
+ok
+OK  - alta devuelve paymentKey (UNA vez): atpa_jjIoVx-P…
+OK  - alta sigue devolviendo emailKey
+OK  - GET apps sin clave de cobro cruda
+OK  - GET apps muestra el prefijo atpa_ de la clave
+
+== 2. /api/payments: la clave manda (401 uniformes) ==
+OK  - sin clave → 401 (401)
+OK  - clave inventada → 401 (401)
+OK  - clave de EMAIL en pagos → 401 (espacios separados) (401)
+OK  - clave de COBRO en email → 401 (espacios separados) (401)
+
+== 3. Cuerpo estricto (zod strictObject) ==
+OK  - importe < 0.50 → 400 (400)
+OK  - importe con 3 decimales → 400 (400)
+OK  - importe válido 19.99 NO rechazado (bug coma flotante v3) → 503 (503)
+OK  - importe válido 2.99 NO rechazado → 503 (503)
+OK  - importe como texto → 400 (400)
+OK  - descripción vacía → 400 (400)
+OK  - campo desconocido (from) → 400 (400)
+OK  - backUrl sin https → 400 (400)
+OK  - correo del pagador inválido → 400 (400)
+OK  - importe > 100000 → 400 (400)
+
+== 4. Sin configuración: error honesto ==
+OK  - sin token en BD ni entorno → 503 (503)
+OK  - mensaje claro de sin configurar
+
+== 5. Admin · Pagos: configuración cifrada y roles ==
+ok
+ok
+OK  - usuario corriente → 403 (403)
+OK  - soporte → 403 (403)
+OK  - admin → 200 (consulta) (200)
+OK  - admin ESCRIBIR → 403 (solo owner) (403)
+OK  - owner guarda token válido → 200 (200)
+OK  - GET con token enmascarado (nunca crudo)
+OK  - guardar por primera vez lo deja activo
+OK  - PUT con token vacío conserva el guardado → 200 (200)
+OK  - prueba manual como admin → 403 (403)
+OK  - con token falso en BD → 502 (el proveedor respondió) (502)
+OK  - error truncado del proveedor, sin secretos
+OK  - owner borra la configuración → 200 (200)
+OK  - borrar de nuevo → 404 (404)
+
+== 6. Límite por clave: 20/min ==
+OK  - la 21ª petición en el minuto → 429 (429)
+OK  - Retry-After presente (57 s)
+
+== 7. El .env también sirve: MERCADOPAGO_ACCESS_TOKEN y RESEND_API_KEY ==
+OK  - GET detecta el token del entorno
+OK  - resumen del entorno enmascarado
+OK  - cobro con token del ENTORNO (sin BD) → 502 del proveedor (502)
+OK  - la petición salió con el token del .env
+OK  - correo con credenciales del ENTORNO → 502 del proveedor (502)
+OK  - el envío salió con la RESEND_API_KEY del .env
+OK  - entorno restaurado (envConfigured:false)
+
+== 8. Revocar la app mata la clave de cobro (y la de email) ==
+OK  - revocar app → 200 (200)
+OK  - clave de cobro tras revocar → 401 (401)
+OK  - clave de email tras revocar → 401 (401)
+OK  - cuentas de prueba eliminadas
+
+════════ PAGOS TODO-BIEN ════════
+== VEREDICTO qa-payments.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-profile.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone (build reciente) ==
+OK  - server listo
+OK  - imágenes de prueba creadas
+== 1. Cuentas de prueba ==
+OK  - usuario registrado y con sesión
+OK  - segunda cuenta registrada
+== 2. PATCH /api/profile: permisos y validación ==
+OK  - sin sesión: 401
+OK  - el campo cargo ya no existe (400, nada que cambiar)
+OK  - correo propio guardado: 200
+OK  - correo mal formado: 400
+OK  - la otra cuenta toma su correo: 200
+OK  - correo repetido con otra cuenta: 409 por campo
+== 3. Foto: subir, servir y quitar (bytea) ==
+OK  - GET foto sin sesión: 401
+OK  - GET foto sin subir: 404 (iniciales en la UI)
+OK  - POST foto sin sesión: 401
+OK  - POST sin archivo: 400
+OK  - PNG válido subido: 200
+OK  - GET foto sirve los mismos bytes (70 B) con image/png
+OK  - reemplazo por JPEG: 200
+OK  - GET foto ahora con image/jpeg (mime REAL, no el del cliente)
+OK  - falso PNG (texto) rechazado por sniffing: 415
+OK  - GIF no admitido: 415
+OK  - PNG de 600 KB supera el máximo: 413
+OK  - foto quitada: 200
+OK  - tras quitar, GET vuelve a 404
+OK  - quitar sin foto: 404
+== 4. Historial: los cambios quedan registrados ==
+OK  - profile_updated en el historial de la cuenta
+== 4b. Retención: el Historial solo guarda los últimos 7 días ==
+OK  - evento localizado para retrodatar
+OK  - el evento retrodata a hace 8 días (directo en BD)
+OK  - el GET ya no sirve el evento de hace 8 días
+OK  - un login purga TODA la BD: 0 eventos con más de 7 días
+OK  - el evento retrodatado desapareció físicamente
+== 5. Navegador: Perfil en grid, correo visible y guardado ==
+OK  - login en el navegador
+OK  - la tarjeta de datos carga en el Perfil
+OK  - el campo Cargo ya no existe en el perfil
+FAIL- el guardado falló
+FAIL- el correo no se ve en el perfil
+FAIL- sin nota de retención en el Historial
+== RESULTADO: HAY-FALLOS ==
+== VEREDICTO qa-profile.sh: FAIL
+──────────────────────────────────────────────
+SUITE: qa-historial.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone (build reciente) ==
+OK  - server listo
+== 1. Usuarios QA (A=qaact5385, B=qaactb5385) ==
+OK  - usuario A registrado
+OK  - sesión A capturada
+OK  - usuario B registrado con sesión
+OK  - 14 eventos sintéticos insertados para A
+== 2. API: paginación ==
+OK  - página 1: 10 de 16 eventos
+OK  - página 2: 6 eventos
+OK  - page=0 rechazado (400)
+OK  - sin sesión: 401
+== 3. API: exportación JSON ==
+OK  - Content-Disposition adjunto
+OK  - JSON completo: 16 eventos con userAgent
+== 4. API: borrado y propiedad ==
+OK  - A no puede borrar un evento de B (404)
+OK  - A borra su propio evento (200)
+OK  - total se mantiene en 16 (borra 1, registra la limpieza)
+OK  - el borrado quedó registrado (activity_deleted)
+OK  - reborrar el mismo id: 404
+== 5. Navegador: tiles de Seguridad y modal de actividad ==
+FAIL- no entró: http://localhost:3000/
+FAIL- Seguridad no carga
+OK  - total actual de A: 16 eventos
+OK  - sin pulsar nada, ninguna tarjeta muestra eventos
+OK  - no hay botón suelto Activar (todo es tile)
+FAIL- el tile 2FA no abrió el modal
+FAIL- el modal no abrió
+FAIL- filas en el modal: 0
+FAIL- filas modal página 2: 0 (esperaba 6)
+FAIL- filas al volver en el modal: 0
+FAIL- no navegó al historial: http://localhost:3000/
+== 6. Navegador: pestaña Historial con paginación ==
+FAIL- filas en página 1: 0
+FAIL- filas en página 2: 0 (esperaba 6)
+FAIL- filas al volver: 0
+== 7. Navegador: borrado total con confirmación ==
+FAIL- no hay confirmación
+OK  - Cancelar no borra nada (total 16 intacto)
+FAIL- el borrado total no se reflejó
+FAIL- filas tras purga: 0
+FAIL- API tras purga UI: 16|activity_deleted
+== 8. Cierre: B purga desde la API ==
+OK  - B borra todo su historial
+OK  - a B solo le queda el evento de la purga
+== RESULTADO: HAY-FALLOS ==
+== VEREDICTO qa-historial.sh: FAIL
+──────────────────────────────────────────────
+SUITE: qa-sesiones.sh
+──────────────────────────────────────────────
+qa_ses no existia
+✅ PASS: servidor arriba + schema ok
+✅ PASS: registro qa_ses
+✅ PASS: login fallido → 401 (y quedará en el historial)
+✅ PASS: A: 2 sesiones (registro + login)
+✅ PASS: A: ve 3 sesiones activas
+✅ PASS: B_ID localizado (1d2cd099-b544-4207-b849-2c6aec127369)
+✅ PASS: A revoca la sesión de B → 200
+✅ PASS: B: sesión revocada → /me 401
+✅ PASS: A: lista vuelve a 2 sesiones
+✅ PASS: cambio de contraseña → 200
+✅ PASS: C: expulsado por el cambio de contraseña → 401
+✅ PASS: A: la sesión actual sobrevive al cambio → 200
+✅ PASS: historial registra 'register'
+✅ PASS: historial registra 'login_failed'
+✅ PASS: historial registra 'login'
+✅ PASS: historial registra 'session_revoked'
+✅ PASS: historial registra 'password_changed'
+✅ PASS: all:true cierra la sesión D (1 cerrada)
+✅ PASS: D: expulsada tras all:true
+✅ PASS: historial registra 'logout'
+✅ PASS: cerrar la propia sesión avisa currentClosed
+✅ PASS: E: tras cerrarse a sí misma → 401
+✅ PASS: contraseña VIEJA rechazada → 401
+❌ FAIL: UI: no entró
+❌ FAIL: UI: el menú aún lista Sesiones
+❌ FAIL: UI: falta el botón de sesiones
+❌ FAIL: UI: falta el botón de contraseña
