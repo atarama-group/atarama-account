@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { CookieConsentReset } from '@/components/cookie-banner';
+import { SiteFooter } from '@/components/site-footer';
 
 export const metadata = {
   title: 'Política de cookies — Atarama Account',
@@ -146,6 +147,7 @@ export default function CookiesPage() {
         Última actualización: noviembre de 2026 · Atarama Group. Dudas sobre esta política:
         escríbenos por los canales oficiales del grupo.
       </p>
+      <SiteFooter />
     </div>
   );
 }

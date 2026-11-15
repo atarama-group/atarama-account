@@ -64,11 +64,19 @@ export async function DELETE(request: NextRequest) {
   if (!stepUp.ok) return jsonError(403, stepUp.error);
 
   // TODO el rastro de la persona, en una sola transacción atómica:
+  // soporte: los mensajes cuelgan del ticket (sin relación con User), así que
+  // primero se reúnen los ids para purgar conversaciones Y adjuntos bytea.
+  const ticketIds = (
+    await db.supportTicket.findMany({ where: { userId: user.id }, select: { id: true } })
+  ).map((t) => t.id);
   await db.$transaction([
     // dinero y su libro
     db.depositTicket.deleteMany({ where: { userId: user.id } }), // comprobantes + imagen bytea
     db.creditTransaction.deleteMany({ where: { userId: user.id } }),
     db.creditAccount.deleteMany({ where: { userId: user.id } }),
+    // soporte: conversaciones con el staff y sus adjuntos (fotos/PDF bytea)
+    db.supportMessage.deleteMany({ where: { ticketId: { in: ticketIds } } }),
+    db.supportTicket.deleteMany({ where: { userId: user.id } }),
     // acceso y seguridad
     db.recoveryCode.deleteMany({ where: { userId: user.id } }),
     db.session.deleteMany({ where: { userId: user.id } }), // todas las sesiones, en todos los dispositivos

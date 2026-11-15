@@ -21,6 +21,7 @@ const EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
+  'application/pdf': 'pdf',
 };
 
 const ACTIVITY_CAP = 5000; // el log de una cuenta veterana puede ser enorme
@@ -114,6 +115,46 @@ export async function buildUserExport(userId: string): Promise<{
       }),
     ]);
 
+  // Soporte: tickets y conversaciones. Los mensajes cuelgan del ticket por
+  // ticketId (sin relación en el esquema), así que son dos pasos.
+  const supportTickets = await db.supportTicket.findMany({
+    where: { userId },
+    orderBy: { createdAt: 'asc' },
+    select: {
+      id: true,
+      subject: true,
+      category: true,
+      status: true,
+      createdAt: true,
+      updatedAt: true,
+      closedAt: true,
+      closedBy: true,
+    },
+  });
+  const supportIds = supportTickets.map((t) => t.id);
+  const supportMessages = supportIds.length
+    ? await db.supportMessage.findMany({
+        where: { ticketId: { in: supportIds } },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          ticketId: true,
+          senderRole: true,
+          body: true,
+          fileType: true,
+          fileName: true,
+          createdAt: true,
+          file: true,
+        },
+      })
+    : [];
+  const messagesByTicket = new Map<string, typeof supportMessages>();
+  for (const m of supportMessages) {
+    const list = messagesByTicket.get(m.ticketId) ?? [];
+    list.push(m);
+    messagesByTicket.set(m.ticketId, list);
+  }
+
   // Binarios → archivos del ZIP; el JSON guarda solo la referencia.
   const files: ExportFile[] = [];
   let imageBytes = 0;
@@ -141,9 +182,40 @@ export async function buildUserExport(userId: string): Promise<{
   }
   const { photo: _p, photoType: _t, photoUpdatedAt: _u, ...cuenta } = user;
 
+  // Conversaciones de soporte: cada ticket con sus mensajes; los adjuntos
+  // (foto o PDF del usuario o del staff) salen como archivos soporte/… con el
+  // mismo techo blando de tamaño que el resto de binarios.
+  const soporte = supportTickets.map((t) => ({
+    id: t.id,
+    asunto: t.subject,
+    estado: t.status,
+    creado: t.createdAt,
+    ultima_actividad: t.updatedAt,
+    cerrado: t.closedAt,
+    cerrado_por: t.closedBy,
+    mensajes: (messagesByTicket.get(t.id) ?? []).map((m) => {
+      const { file, ...meta } = m;
+      let adjunto: string | null = null;
+      if (file && file.byteLength <= IMAGES_MAX_BYTES - imageBytes) {
+        imageBytes += file.byteLength;
+        const ext = EXT[m.fileType ?? ''] ?? 'bin';
+        adjunto = `soporte/ticket-${t.id}/mensaje-${m.id}.${ext}`;
+        files.push({ name: adjunto, bytes: new Uint8Array(file) });
+      } else if (file) {
+        imagesDropped += 1;
+      }
+      return {
+        ...meta,
+        adjunto,
+        nombre_del_adjunto: m.fileName,
+        tipo_del_adjunto: m.fileType,
+      };
+    }),
+  }));
+
   const json: Record<string, unknown> = {
     _aviso:
-      'Exportación completa de tus datos en Atarama Account (Ley N.º 29733 de Protección de Datos Personales del Perú: derecho de acceso y portabilidad). Los archivos .jpg/.png/.webp junto a este JSON son tu foto de perfil y tus comprobantes subidos.',
+      'Exportación completa de tus datos en Atarama Account (Ley N.º 29733 de Protección de Datos Personales del Perú: derecho de acceso y portabilidad). Los archivos junto a este JSON son tu foto de perfil, tus comprobantes subidos y los adjuntos de tus tickets de soporte (soporte/…).',
     _generado: new Date().toISOString(),
     _excluido_por_seguridad:
       'La contraseña (su hash), el secreto de la verificación en dos pasos y los códigos de recuperación NO se incluyen: entregarlos en un archivo haría que una filtración de este ZIP comprometa tu cuenta. Si necesitas rotarlos, hazlo desde Seguridad.',
@@ -169,6 +241,13 @@ export async function buildUserExport(userId: string): Promise<{
       entradas: comprobantes,
     },
     apps_conectadas: oidcApps,
+    soporte: {
+      total_tickets: soporte.length,
+      nota: imagesDropped > 0
+        ? 'Algunos adjuntos se omitieron por el techo de tamaño del archivo (40 MB); sus metadatos completos están aquí.'
+        : undefined,
+      entradas: soporte,
+    },
     correos: { opt_out: user.emailOptOut, opt_out_desde: user.emailOptOutAt },
   };
   return { json, files };

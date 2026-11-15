@@ -102,6 +102,18 @@ export function CookieBanner() {
         >
           Más información
         </Link>
+        <Link
+          href="/privacidad"
+          className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        >
+          Privacidad
+        </Link>
+        <Link
+          href="/legal"
+          className="text-sm font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        >
+          Términos
+        </Link>
       </div>
     </div>
   );

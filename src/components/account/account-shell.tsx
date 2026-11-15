@@ -225,8 +225,19 @@ function PendingIcon({ Icon }: { Icon: LucideIcon }) {
         <main className="min-w-0 flex-1">{children}</main>
       </div>
 
-      <footer className="mt-auto border-t px-4 py-6 text-center text-sm text-muted-foreground sm:px-6 lg:px-8">
-        © 2026 Atarama Group — Atarama Account
+      <footer className="mt-auto border-t px-4 py-5 text-center text-sm text-muted-foreground sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5">
+          <Link href="/privacidad" className="underline-offset-2 hover:text-foreground hover:underline">
+            Privacidad
+          </Link>
+          <Link href="/legal" className="underline-offset-2 hover:text-foreground hover:underline">
+            Términos y aviso legal
+          </Link>
+          <Link href="/cookies" className="underline-offset-2 hover:text-foreground hover:underline">
+            Cookies
+          </Link>
+          <span>© {new Date().getFullYear()} Atarama Group — Atarama Account</span>
+        </div>
       </footer>
     </div>
   );

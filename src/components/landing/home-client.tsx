@@ -5,6 +5,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from '@/hooks/use-session';
 import { Navbar } from '@/components/landing/navbar';
@@ -80,8 +81,19 @@ export function HomeClient() {
         />
       </main>
 
-      <footer className="mt-auto border-t py-6 text-center text-sm text-muted-foreground">
-        © 2026 Atarama Group — Atarama Account
+      <footer className="mt-auto border-t px-4 py-6 text-center text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5">
+          <Link href="/privacidad" className="underline-offset-2 hover:text-foreground hover:underline">
+            Privacidad
+          </Link>
+          <Link href="/legal" className="underline-offset-2 hover:text-foreground hover:underline">
+            Términos y aviso legal
+          </Link>
+          <Link href="/cookies" className="underline-offset-2 hover:text-foreground hover:underline">
+            Cookies
+          </Link>
+          <span>© {new Date().getFullYear()} Atarama Group — Atarama Account</span>
+        </div>
       </footer>
 
       <AuthModal
