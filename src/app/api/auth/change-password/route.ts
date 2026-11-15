@@ -12,6 +12,7 @@ import { describeUserAgent } from '@/lib/user-agent';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '@/lib/auth/password';
 import { changePasswordSchema } from '@/lib/auth/validation';
 import { passesRule } from '@/lib/auth/password-strength';
+import { verifyStepUp } from '@/lib/stepup';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
 // Anti abuso: máx. 5 intentos por IP cada 10 minutos (frena fuerza bruta sobre
@@ -37,6 +38,11 @@ export async function POST(request: NextRequest) {
     user?.passwordHash ?? DUMMY_HASH,
   );
   if (!user || !currentOk) return jsonError(400, 'La contraseña actual no es correcta.');
+
+  // Step-up: con 2FA activada, cambiar credenciales vuelve a pedir el segundo
+  // factor (TOTP o código de recuperación) — una sesión robada no basta.
+  const stepUp = await verifyStepUp(user, body.code);
+  if (!stepUp.ok) return jsonError(403, stepUp.error);
 
   // La nueva no puede contener el username (misma regla que en el registro).
   if (!passesRule('username', body.newPassword, user.username)) {

@@ -28,6 +28,7 @@ import { RoleBadge } from '@/components/account/role-badge';
 import { canAssignRole, canSuspendTarget, ROLES, ROLE_LABELS } from '@/lib/auth/roles';
 import { failedRules } from '@/lib/auth/password-strength';
 import { useToast } from '@/hooks/use-toast';
+import { StepUpField, useActorTwoFa } from '@/components/account/step-up-field';
 import type { AdminUser } from './users-view';
 
 interface EditUserModalProps {
@@ -68,6 +69,8 @@ export function EditUserModal({
   const [password, setPassword] = useState('');
   const [mode, setMode] = useState<PasswordMode>('manual');
   const [submitting, setSubmitting] = useState(false);
+  const [code, setCode] = useState(''); // step-up (solo si el ACTOR tiene 2FA)
+  const twoFa = useActorTwoFa(open);
   const [fieldError, setFieldError] = useState<{
     username?: string;
     email?: string;
@@ -93,6 +96,7 @@ export function EditUserModal({
       setChangePassword(false);
       setPassword('');
       setMode('manual');
+      setCode('');
       setFieldError(null);
     }
   }, [open, user]);
@@ -118,7 +122,11 @@ export function EditUserModal({
       balanceDirty ||
       (changePassword && password.length > 0));
   const passwordReady = !changePassword || (password.length > 0 && pwdFailed.length === 0);
-  const canSubmit = dirty && usernameValid && emailValid && balanceValid && passwordReady && !submitting;
+  // Con 2FA del actor, el código es parte del envío (credenciales/rol/saldo
+  // de otra cuenta = acción sensible).
+  const codeOk = twoFa !== true || code.trim().length >= 6;
+  const canSubmit =
+    dirty && usernameValid && emailValid && balanceValid && passwordReady && codeOk && !submitting;
 
   const switchMode = (nextMode: PasswordMode) => {
     if (nextMode === mode) return;
@@ -150,6 +158,8 @@ export function EditUserModal({
         payload.balanceCents = balanceCents;
       }
       if (changePassword && password.length > 0) payload.password = password;
+      // Step-up del actor: con 2FA activa, el PATCH exige el segundo factor.
+      if (twoFa === true && code.trim()) payload.code = code.trim();
 
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: 'PATCH',
@@ -411,6 +421,17 @@ export function EditUserModal({
               </div>
             )}
           </div>
+
+          {/* Step-up: tocar credenciales/rol/saldo de otra cuenta con 2FA
+              activa vuelve a pedir el segundo factor del staff */}
+          {twoFa === true && (
+            <StepUpField
+              id="stepup-edit-user"
+              value={code}
+              onChange={setCode}
+              context="Para guardar cambios en esta cuenta"
+            />
+          )}
 
           <Button type="submit" className="w-full" disabled={!canSubmit}>
             {submitting ? (

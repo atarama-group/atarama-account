@@ -16,6 +16,7 @@ import { getSessionUserId } from '@/lib/auth/session';
 import { logActivity, activityDetail, RETAIN_ACTIVITY_DAYS } from '@/lib/auth/activity';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 import { describeUserAgent } from '@/lib/user-agent';
+import { verifyStepUp } from '@/lib/stepup';
 
 const LIMIT_LIST = 60; // anti abuso del listado
 const LIMIT_DELETE = 30;
@@ -32,8 +33,8 @@ const listSchema = z.object({
 });
 
 const deleteSchema = z.union([
-  z.object({ id: z.string().min(1).max(64) }),
-  z.object({ all: z.literal(true) }),
+  z.object({ id: z.string().min(1).max(64), code: z.string().trim().max(24).optional() }),
+  z.object({ all: z.literal(true), code: z.string().trim().max(24).optional() }),
 ]);
 
 const SELECT = { id: true, type: true, detail: true, ip: true, createdAt: true } as const;
@@ -109,6 +110,18 @@ export async function DELETE(request: NextRequest) {
 
   const body = await parseBody(request, deleteSchema);
   if (body instanceof NextResponse) return body;
+
+  // Step-up: borrar el propio historial es ANTI-FORENSE (quien entra sin permiso
+  // borra sus rastros) — con 2FA activada, exige el segundo factor. El borrado
+  // igualmente se registra a sí mismo; el código solo añade la cerradura.
+  const me = await db.user.findUnique({
+    where: { id: userId },
+    select: { id: true, twoFactorEnabled: true, twoFactorSecret: true },
+  });
+  if (me) {
+    const stepUp = await verifyStepUp(me, body.code);
+    if (!stepUp.ok) return jsonError(403, stepUp.error);
+  }
 
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';

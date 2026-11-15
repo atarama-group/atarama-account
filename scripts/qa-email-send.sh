@@ -36,8 +36,11 @@ for i in $(seq 1 30); do curl -sf "$BASE/api" >/dev/null 2>&1 && { READY=1; brea
 [ "$READY" = 1 ] && ok "server listo" || { bad "server no arranca"; tail -20 server.log; exit 1; }
 
 # Suite idempotente: apps, claves y proveedores empiezan limpios cada ejecución.
-CLEAN=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();Promise.all([p.emailConfig.deleteMany({}),p.emailAppKey.deleteMany({}),p.oidcClient.deleteMany({}),p.oidcCode.deleteMany({}),p.oidcToken.deleteMany({}),p.oidcSigningKey.deleteMany({})]).then(()=>console.log("ok")).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
-[ "$CLEAN" = "ok" ] && ok "EmailConfig, EmailAppKey y OIDC limpios" || bad "no se pudo limpiar"
+# PaymentAppKey TAMBIÉN: desde el módulo de pagos una app nace con clave de
+# email Y de cobro — sin borrarla, el registro chocaba con el nombre único
+# (P2002 → 400) cuando una corrida anterior murió antes de su limpieza.
+CLEAN=$(node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();Promise.all([p.emailConfig.deleteMany({}),p.emailAppKey.deleteMany({}),p.paymentAppKey.deleteMany({}),p.oidcClient.deleteMany({}),p.oidcCode.deleteMany({}),p.oidcToken.deleteMany({}),p.oidcSigningKey.deleteMany({})]).then(()=>console.log("ok")).catch(()=>console.log("?")).finally(()=>p.$disconnect())')
+[ "$CLEAN" = "ok" ] && ok "EmailConfig, claves de email/cobro y OIDC limpios" || bad "no se pudo limpiar"
 
 # cookie(username): registra y entra; devuelve la cookie de sesión.
 REG() {
@@ -222,6 +225,13 @@ agent-browser open "$BASE/panel/admin/email" >/dev/null 2>&1
 agent-browser wait --text "Claves de envío de las apps" --timeout 10000 >/dev/null 2>&1
 agent-browser find role button click --name "Enviar mensaje" >/dev/null 2>&1
 agent-browser wait --text "Destinatario" --timeout 10000 >/dev/null 2>&1
+# El texto del modal aparece con el SSR, pero el CONTROL React nace al
+# hidratarse: si se llena antes, la hidratación lo deja vacío (hallazgo de la
+# v5.3). Se llena, se deja ganar a la hidratación y se vuelve a llenar.
+agent-browser find label "Destinatario" fill "jefe@atarama.dev" >/dev/null 2>&1
+agent-browser find label "Asunto" fill "Prueba del navegador" >/dev/null 2>&1
+agent-browser find label "Mensaje" fill "Hola desde QA." >/dev/null 2>&1
+sleep 2
 agent-browser find label "Destinatario" fill "jefe@atarama.dev" >/dev/null 2>&1
 agent-browser find label "Asunto" fill "Prueba del navegador" >/dev/null 2>&1
 agent-browser find label "Mensaje" fill "Hola desde QA." >/dev/null 2>&1

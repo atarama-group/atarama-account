@@ -371,8 +371,169 @@ done
 echo "$BURST" | rg -q 429 && ok "fase C: ráfaga de códigos erróneos → 429 ($BURST)" \
   || bad "fase C: sin 429 en la ráfaga ($BURST)"
 
+# ══ FASE D: STEP-UP — acciones sensibles que exigen el segundo factor ═══════
+# Política de docs/2fa-acciones-sensibles.md: con 2FA activa, cambiar
+# contraseña/correo, cerrar sesiones ajenas, borrar historial y las acciones
+# staff (editar cuentas, revisar depósitos, cortar sesiones) piden código
+# TOTP o de recuperación. Sin 2FA, todo pasa sin código.
+# El tier usuario corre sobre user_up (2FA recién dada de alta): el estado de
+# qa_2fa depende de las fases A-C y aquí no es fiable.
+PWD2='Nv3!StepUp$Segura9'
+USU="user_up"
+
+cleanup_staff() {
+  bun -e '
+import fs from "fs";
+const url = fs.readFileSync(".env","utf8").match(/DATABASE_URL=(.*)/)[1].trim().replace(/^"|"$/g,"");
+const { Client } = require("pg");
+const c = new Client({ connectionString: url });
+try {
+  await c.connect();
+  await c.query(`DELETE FROM "DepositTicket"`);
+  await c.query(`DELETE FROM "CreditTransaction"`);
+  await c.query(`DELETE FROM "CreditAccount"`);
+  const us = ["user_up","ad_up","su_up","ad2_up"];
+  await c.query(`DELETE FROM "Session" WHERE "userId" IN (SELECT id FROM "User" WHERE username = ANY($1))`, [us]);
+  await c.query(`DELETE FROM "ActivityLog" WHERE "userId" IN (SELECT id FROM "User" WHERE username = ANY($1))`, [us]);
+  await c.query(`DELETE FROM "RecoveryCode" WHERE "userId" IN (SELECT id FROM "User" WHERE username = ANY($1))`, [us]);
+  await c.query(`DELETE FROM "User" WHERE username = ANY($1)`, [us]);
+  await c.end();
+} catch (e) { console.log("cleanup_staff:", e.message); await c.end().catch(()=>{}); }
+'
+}
+cleanup_staff   # pre-limpieza: restos de una corrida anterior muerta a mitad
+
+# ── D0. user_up con 2FA propia ──────────────────────────────────────────────
+JARU="$JAR.u"
+curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$USU\",\"password\":\"$PWDQ\"}" -c "$JARU"
+SECU=$(jq_get "$(curl -s -X POST -b "$JARU" "$BASE/api/auth/2fa/setup")" secret)
+TU=$(totp "$SECU")
+EN2=$(curl -s -X POST -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/2fa/enable" -d "{\"code\":\"$TU\"}")
+RCU=$(jq_get "$EN2" "recoveryCodes[0]")
+LEFT2=$(jq_get "$(curl -s -b "$JARU" "$BASE/api/auth/2fa/status")" recoveryCodesLeft)
+[ "$LEFT2" = "10" ] && ok "fase D: user_up con 2FA activa y 10 códigos" || bad "fase D enable: $EN2"
+
+# ── D1. Cambiar contraseña: contraseña actual + segundo factor ──────────────
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/change-password" -d "{\"currentPassword\":\"$PWDQ\",\"newPassword\":\"$PWD2\"}")
+[ "$C" = 403 ] && ok "D1a cambiar contraseña SIN código → 403" || bad "D1a: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/change-password" -d "{\"currentPassword\":\"$PWDQ\",\"newPassword\":\"$PWD2\",\"code\":\"000004\"}")
+[ "$C" = 403 ] && ok "D1b código erróneo → 403" || bad "D1b: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/change-password" -d "{\"currentPassword\":\"$PWDQ\",\"newPassword\":\"$PWD2\",\"code\":\"$TU\"}")
+[ "$C" = 200 ] && ok "D1c contraseña actual + TOTP → 200 (sesión viva)" || bad "D1c: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X POST -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/change-password" -d "{\"currentPassword\":\"$PWD2\",\"newPassword\":\"$PWDQ\",\"code\":\"$RCU\"}")
+[ "$C" = 200 ] && ok "D1d con CÓDIGO DE RECUPERACIÓN → 200 (y se gasta)" || bad "D1d: $C"
+LEFT3=$(jq_get "$(curl -s -b "$JARU" "$BASE/api/auth/2fa/status")" recoveryCodesLeft)
+[ "$LEFT3" = "9" ] && ok "D1e quedan 9 códigos (el de recuperación se gastó)" || bad "D1e: $LEFT3"
+
+# ── D2. Cerrar sesiones ajenas / borrar historial / cambiar correo ───────────
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/sessions" -d '{"all":true}')
+[ "$C" = 403 ] && ok "D2a cerrar las demás sesiones SIN código → 403" || bad "D2a: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/sessions" -d "{\"all\":true,\"code\":\"$TU\"}")
+[ "$C" = 200 ] && ok "D2b con TOTP → 200 (mismo código reutilizado: sin anti-replay, decisión documentada)" || bad "D2b: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/activity" -d '{"all":true}')
+[ "$C" = 403 ] && ok "D2c vaciar historial SIN código → 403" || bad "D2c: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/activity" -d "{\"all\":true,\"code\":\"$TU\"}")
+[ "$C" = 200 ] && ok "D2d vaciar historial con TOTP → 200" || bad "D2d: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/profile" -d '{"email":"user-up@example.com"}')
+[ "$C" = 403 ] && ok "D2e cambiar correo SIN código → 403" || bad "D2e: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/profile" -d "{\"email\":\"user-up@example.com\",\"code\":\"$TU\"}")
+[ "$C" = 200 ] && ok "D2f cambiar correo con TOTP → 200" || bad "D2f: $C"
+
+# ── D3. Tier STAFF: cuentas de prueba (admin con 2FA, owner, admin sin 2FA) ─
+ADU="ad_up" SUU="su_up" AD2="ad2_up"
+for v in "$ADU" "$SUU" "$AD2"; do
+  curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$v\",\"password\":\"$PWDQ\"}"
+done
+dbval "UPDATE \"User\" SET role='admin' WHERE username='$ADU'" >/dev/null
+dbval "UPDATE \"User\" SET role='admin' WHERE username='$AD2'" >/dev/null
+TIDU=$(dbval "SELECT id FROM \"User\" WHERE username='$SUU'")
+JAR2="$JAR.a2"; JAR3="$JAR.a3"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$ADU\",\"password\":\"$PWDQ\"}" -c "$JAR2"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$SUU\",\"password\":\"$PWDQ\"}" -c "$JAR3"
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$AD2\",\"password\":\"$PWDQ\"}" -c "$JAR.b2"
+
+SETUP3=$(curl -s -X POST -b "$JAR2" "$BASE/api/auth/2fa/setup")
+SEC3=$(jq_get "$SETUP3" secret)
+T3=$(totp "$SEC3")
+curl -s -o /dev/null -X POST -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/2fa/enable" -d "{\"code\":\"$T3\"}"
+
+# ── D4. Admin CON 2FA edita una cuenta ──────────────────────────────────────
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/users/$TIDU" -d '{"role":"support"}')
+[ "$C" = 403 ] && ok "D4a admin con 2FA: cambiar rol SIN código → 403" || bad "D4a: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/users/$TIDU" -d "{\"role\":\"support\",\"code\":\"$T3\"}")
+[ "$C" = 200 ] && ok "D4b con TOTP → 200" || bad "D4b: $C"
+# El cambio de rol CIERRA las sesiones del afectado (diseño): su_up vuelve a
+# entrar antes de subir el comprobante de D6.
+curl -s -o /dev/null -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$SUU\",\"password\":\"$PWDQ\"}" -c "$JAR3"
+
+# ── D5. Owner con 2FA ajusta saldo (DINERO) ──────────────────────────────────
+dbval "UPDATE \"User\" SET role='owner' WHERE username='$ADU'" >/dev/null
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/users/$TIDU" -d '{"balanceCents":-500}')
+[ "$C" = 403 ] && ok "D5a saldo SIN código → 403" || bad "D5a: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/users/$TIDU" -d "{\"balanceCents\":300,\"code\":\"$T3\"}")
+[ "$C" = 200 ] && ok "D5b saldo +S/ 3 con TOTP → 200" || bad "D5b: $C"
+BAL=$(dbval "SELECT \"balanceCents\" FROM \"CreditAccount\" WHERE \"userId\"='$TIDU'")
+[ "$BAL" = "300" ] && ok "D5c el saldo real quedó en 300" || bad "D5c: $BAL"
+
+# ── D6. Owner con 2FA revisa un DEPÓSITO externo ─────────────────────────────
+PNG2=/tmp/qa-2fa-dep.png
+printf 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d > "$PNG2"
+DC=$(curl -s -o /tmp/qa2fa-dep.json -w '%{http_code}' -X POST "$BASE/api/credits/deposits" -b "$JAR3" \
+  -F "image=@$PNG2" -F "description=fase D")
+[ "$DC" = 201 ] && ok "D6a la víctima subió su comprobante" || bad "D6a (código $DC): $(head -c 120 /tmp/qa2fa-dep.json)"
+DPT=$(dbval "SELECT id FROM \"DepositTicket\" WHERE \"userId\"='$TIDU' ORDER BY \"createdAt\" DESC LIMIT 1")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/deposits/$DPT" -d '{"decision":"accept","amountCents":300}')
+[ "$C" = 403 ] && ok "D6b aceptar depósito SIN código → 403" || bad "D6b: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/deposits/$DPT" -d "{\"decision\":\"accept\",\"amountCents\":300,\"code\":\"$T3\"}")
+[ "$C" = 200 ] && ok "D6c aceptar con TOTP → 200" || bad "D6c: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/users/$TIDU/sessions" -d '{"all":true}')
+[ "$C" = 403 ] && ok "D6d cortar sesiones de una cuenta SIN código → 403" || bad "D6d: $C"
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JAR2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/users/$TIDU/sessions" -d "{\"all\":true,\"code\":\"$T3\"}")
+[ "$C" = 200 ] && ok "D6e cortar sesiones con TOTP → 200" || bad "D6e: $C"
+
+# ── D7. Admin SIN 2FA: las mismas acciones pasan sin código (política actual:
+#      el step-up se activa al activar el 2FA; el doc recomienda activarlo) ──
+C=$(curl -s -o /dev/null -w '%{http_code}' -X PATCH -b "$JAR.b2" -H 'Content-Type: application/json' \
+  "$BASE/api/admin/users/$TIDU" -d '{"email":"sin2fa@example.com"}')
+[ "$C" = 200 ] && ok "D7 admin SIN 2FA edita sin código → 200 (política actual)" || bad "D7: $C"
+
+# ── D8. Logout de la sesión ACTUAL: sin código (salir no es tocar seguridad) ─
+CUR=$(dbval "SELECT id FROM \"Session\" WHERE \"userId\"=(SELECT id FROM \"User\" WHERE username='$USU') LIMIT 1")
+C=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -b "$JARU" -H 'Content-Type: application/json' \
+  "$BASE/api/auth/sessions" -d "{\"sessionId\":\"$CUR\"}")
+[ "$C" = 200 ] && ok "D8 cerrar la sesión PROPIA (logout) sin código → 200" || bad "D8: $C"
+
+rm -f "$PNG2" /tmp/qa2fa-dep.json
+
 # ── Limpieza ─────────────────────────────────────────────────────────────────
 cleanup_user
+cleanup_staff
 ab close >/dev/null 2>&1
 pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null
 

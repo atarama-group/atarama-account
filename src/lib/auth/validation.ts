@@ -85,12 +85,20 @@ export const twoFaVerifySchema = z
     path: ['code'],
   });
 
+// ── Step-up (confirmación sensible con el segundo factor) ───────────────────
+// Campo OPCIONAL en las acciones que lo piden (ver docs/2fa-acciones-sensibles.md):
+// los 6 dígitos TOTP o un código de recuperación. SOLO es obligatorio en la
+// práctica si la cuenta del ACTOR tiene 2FA — eso lo decide verifyStepUp()
+// en la ruta; si la cuenta no tiene 2FA, el campo se ignora.
+export const stepUpCodeSchema = codeOrRecoverySchema.optional();
+
 // Cambiar contraseña desde el panel (Seguridad): la nueva vale las mismas reglas
 // que en el registro; la regla del username se comprueba en la ruta (necesita
 // el username real de la BD, no el del formulario).
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Escribe tu contraseña actual').max(128),
   newPassword: passwordSchema,
+  code: stepUpCodeSchema, // step-up si la cuenta tiene 2FA
 });
 
 // Correo de una cuenta: normalizado (trim + minúsculas). El índice único de la
@@ -122,6 +130,9 @@ export const adminEditSchema = z
     // el owner — la puerta de rol vive en la ruta PATCH, no aquí. Límites:
     // ±S/ 10 000, saldo puede quedar negativo (deuda que bloquea el gasto).
     balanceCents: z.number().int().min(-1_000_000).max(1_000_000).optional(),
+    // Step-up del ACTOR (owner/admin con 2FA): tocar credenciales, rol,
+    // suspensión o saldo de OTRA cuenta exige su segundo factor.
+    code: stepUpCodeSchema,
   })
   .refine(
     (v) =>
@@ -141,6 +152,8 @@ export const depositReviewSchema = z
   .strictObject({
     decision: z.enum(['accept', 'reject']),
     amountCents: z.number().int().min(1).max(500_000).optional(),
+    // Step-up del ACTOR: acreditar o rechazar dinero con 2FA activa pide código.
+    code: stepUpCodeSchema,
   })
   .refine((v) => v.decision === 'reject' || v.amountCents !== undefined, {
     message: 'Para aceptar, escribe el monto a acreditar en céntimos.',
@@ -155,6 +168,8 @@ export const depositReviewSchema = z
 export const profileUpdateSchema = z
   .object({
     email: z.union([emailSchema, z.literal('')]).optional(),
+    // Step-up: el correo ancla identidad y recuperación — con 2FA, código.
+    code: stepUpCodeSchema,
   })
   .refine((v) => v.email !== undefined, {
     message: 'Nada que cambiar.',

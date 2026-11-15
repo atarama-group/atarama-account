@@ -4,6 +4,7 @@
 // El propio dueño solo puede tocar sus sesiones: userId sale de la cookie.
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth/session';
+import { db } from '@/lib/db';
 import {
   listActiveSessions,
   revokeDbSession,
@@ -12,6 +13,7 @@ import {
 import { logActivity, activityDetail } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { verifyStepUp } from '@/lib/stepup';
 import { z } from 'zod';
 
 const LIMIT = 20; // anti abuso del listado
@@ -21,6 +23,10 @@ const revokeSchema = z
   .object({
     sessionId: z.string().min(10).max(64).optional(),
     all: z.boolean().optional(),
+    // Step-up: cerrar OTRAS sesiones con 2FA activa exige el segundo factor
+    // (un ladrón de sesión no puede purgar las sesiones legítimas). Cerrar la
+    // sesión ACTUAL es un logout: sin código.
+    code: z.string().trim().max(24).optional(),
   })
   .refine((v) => v.all === true || typeof v.sessionId === 'string', {
     message: 'Indica sessionId o all:true',
@@ -57,6 +63,21 @@ export async function DELETE(request: NextRequest) {
 
   const body = await parseBody(request, revokeSchema);
   if (body instanceof NextResponse) return body;
+
+  // Step-up salvo para el logout de la sesión ACTUAL (ese es salir, no tocar
+  // la seguridad de la cuenta): cubre cerrar UNA ajena y cerrar TODAS las
+  // demás. Con 2FA: TOTP o código de recuperación.
+  const isLogout = !body.all && body.sessionId === session.jti;
+  if (!isLogout) {
+    const me = await db.user.findUnique({
+      where: { id: session.userId },
+      select: { id: true, twoFactorEnabled: true, twoFactorSecret: true },
+    });
+    if (me) {
+      const stepUp = await verifyStepUp(me, body.code);
+      if (!stepUp.ok) return jsonError(403, stepUp.error);
+    }
+  }
 
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';

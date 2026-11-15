@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StepUpField, useActorTwoFa } from './step-up-field';
 import { describeUserAgent } from '@/lib/user-agent';
 import { useToast } from '@/hooks/use-toast';
 
@@ -44,6 +45,8 @@ export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [code, setCode] = useState(''); // step-up (solo si el actor tiene 2FA)
+  const twoFa = useActorTwoFa(open);
   const { toast } = useToast();
 
   const load = useCallback(async () => {
@@ -63,6 +66,7 @@ export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
   useEffect(() => {
     if (open) {
       setSessions(null);
+      setCode('');
       void load();
     }
   }, [open, load]);
@@ -74,7 +78,12 @@ export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
       const res = await fetch('/api/auth/sessions', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sessionId ? { sessionId } : { all: true }),
+        body: JSON.stringify({
+          ...(sessionId ? { sessionId } : { all: true }),
+          // El servidor lo exige para las sesiones AJENAS (el logout propio no
+          // lleva código); enviarlo de más no hace daño.
+          ...(twoFa === true && code.trim() ? { code: code.trim() } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -119,6 +128,20 @@ export function SessionsModal({ open, onOpenChange }: SessionsModalProps) {
             Dónde está tu cuenta abierta ahora mismo. Cierra con un clic la que no reconozcas.
           </DialogDescription>
         </DialogHeader>
+
+        {/* Step-up: cerrar OTRAS sesiones con 2FA activa exige el segundo
+            factor (cortar el acceso es acción sensible). Cerrar la sesión
+            actual —salir— nunca pide código. */}
+        {twoFa === true && (
+          <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3">
+            <StepUpField
+              id="stepup-sessions"
+              value={code}
+              onChange={setCode}
+              context="Para cerrar sesiones en otros dispositivos"
+            />
+          </div>
+        )}
 
         {sessions && sessions.length > 1 && (
           <Button

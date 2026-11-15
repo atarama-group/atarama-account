@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StepUpField, useActorTwoFa } from './step-up-field';
 import { useToast } from '@/hooks/use-toast';
 import type { ActivityEvent } from './activity-meta';
 import { ActivityRow } from './activity-row';
@@ -36,6 +37,8 @@ export function ActivityModal({ open, onOpenChange }: ActivityModalProps) {
   const [page, setPage] = useState(1);
   const [error, setError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [code, setCode] = useState(''); // step-up (solo si el actor tiene 2FA)
+  const twoFa = useActorTwoFa(open);
 
   const load = useCallback(async (target: number) => {
     setError(false);
@@ -61,6 +64,7 @@ export function ActivityModal({ open, onOpenChange }: ActivityModalProps) {
   useEffect(() => {
     if (open) {
       setEvents(null);
+      setCode('');
       void load(1);
     }
   }, [open, load]);
@@ -71,12 +75,16 @@ export function ActivityModal({ open, onOpenChange }: ActivityModalProps) {
       const res = await fetch('/api/auth/activity', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({
+          id,
+          ...(twoFa === true && code.trim() ? { code: code.trim() } : {}),
+        }),
       });
       if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
         toast({
           title: 'No se pudo eliminar',
-          description: 'Inténtalo de nuevo.',
+          description: data.error ?? 'Inténtalo de nuevo.',
           variant: 'destructive',
         });
         return;
@@ -127,6 +135,18 @@ export function ActivityModal({ open, onOpenChange }: ActivityModalProps) {
             <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
               Todavía no hay actividad registrada.
             </p>
+          )}
+
+          {/* Step-up: borrar historia es anti-forense — con 2FA, código */}
+          {twoFa === true && (
+            <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3">
+              <StepUpField
+                id="stepup-activity"
+                value={code}
+                onChange={setCode}
+                context="Para borrar eventos de tu historial"
+              />
+            </div>
           )}
 
           {events?.map((event) => (

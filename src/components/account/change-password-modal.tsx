@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { GeneratedPassword } from '@/components/auth/generated-password';
 import { ManualPassword } from '@/components/auth/manual-password';
+import { StepUpField, useActorTwoFa } from './step-up-field';
 import { failedRules } from '@/lib/auth/password-strength';
 import { useToast } from '@/hooks/use-toast';
 
@@ -37,6 +38,8 @@ export function ChangePasswordModal({ username, open, onOpenChange }: ChangePass
   const [mode, setMode] = useState<PasswordMode>('manual');
   const [submitting, setSubmitting] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [code, setCode] = useState(''); // step-up (solo si el actor tiene 2FA)
+  const twoFa = useActorTwoFa(open);
   const { toast } = useToast();
 
   // Al cerrar se olvida todo: si se reabre, empieza limpio y la contraseña
@@ -47,13 +50,16 @@ export function ChangePasswordModal({ username, open, onOpenChange }: ChangePass
       setNext('');
       setMode('manual');
       setVisible(false);
+      setCode('');
     }
   }, [open]);
 
   // Misma regla en cliente que en el servidor (password-strength.ts).
   const nextValid = next.length > 0 && failedRules(next, username).length === 0;
   const different = current.length > 0 && next.length > 0 && next !== current;
-  const canSubmit = nextValid && different && !submitting;
+  // Con 2FA activa, el código es parte del envío (mínimo 6 caracteres).
+  const codeOk = twoFa !== true || code.trim().length >= 6;
+  const canSubmit = nextValid && different && codeOk && !submitting;
 
   const switchMode = (nextMode: PasswordMode) => {
     if (nextMode === mode) return;
@@ -68,7 +74,11 @@ export function ChangePasswordModal({ username, open, onOpenChange }: ChangePass
       const res = await fetch('/api/auth/change-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+        body: JSON.stringify({
+          currentPassword: current,
+          newPassword: next,
+          ...(twoFa === true && code.trim() ? { code: code.trim() } : {}),
+        }),
       });
       const data = await res.json();
 
@@ -180,6 +190,16 @@ export function ChangePasswordModal({ username, open, onOpenChange }: ChangePass
             <p className="text-xs text-amber-600">
               La contraseña nueva debe ser distinta de la actual.
             </p>
+          )}
+
+          {/* Step-up: con 2FA activada, la contraseña sola no basta */}
+          {twoFa === true && (
+            <StepUpField
+              id="stepup-password"
+              value={code}
+              onChange={setCode}
+              context="Para cambiar tu contraseña"
+            />
           )}
 
           <Button type="submit" className="w-full" disabled={!canSubmit}>

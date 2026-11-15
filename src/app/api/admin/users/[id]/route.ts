@@ -32,6 +32,7 @@ import {
 } from '@/lib/auth/roles';
 import { hashPassword } from '@/lib/auth/password';
 import { passesRule } from '@/lib/auth/password-strength';
+import { verifyStepUp } from '@/lib/stepup';
 import { adminEditSchema, RESERVED_USERNAMES } from '@/lib/auth/validation';
 import { logActivity } from '@/lib/auth/activity';
 import { revokeAllDbSessions, revokeOtherDbSessions } from '@/lib/auth/db-session';
@@ -63,7 +64,7 @@ export async function PATCH(
 
   const actor = await db.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, username: true, role: true },
+    select: { id: true, username: true, role: true, twoFactorEnabled: true, twoFactorSecret: true },
   });
   if (!actor) return jsonError(401, 'Sin sesión activa.');
   if (!canManageUsers(actor.role)) {
@@ -90,6 +91,14 @@ export async function PATCH(
   if (body.balanceCents !== undefined && actor.role !== 'owner') {
     return fieldError(403, 'balanceCents', 'Solo el owner puede ajustar el saldo de créditos.');
   }
+
+  // ── Step-up del ACTOR (política de 2FA) ────────────────────────────────────
+  // Tocar credenciales, identidad, rol, suspensión o DINERO de otra cuenta
+  // vuelve a pedir el segundo factor del staff: una sesión de owner/admin
+  // robada NO basta para tomar cuentas ajenas. (Sin 2FA la acción pasa —
+  // ver docs/2fa-acciones-sensibles.md.)
+  const stepUp = await verifyStepUp(actor, body.code);
+  if (!stepUp.ok) return jsonError(403, stepUp.error);
 
   const data: {
     username?: string;

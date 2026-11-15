@@ -10,6 +10,7 @@ import { Loader2, Save, UserRoundCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { StepUpField, useActorTwoFa } from './step-up-field';
 import { useToast } from '@/hooks/use-toast';
 
 interface ProfileDataCardProps {
@@ -24,6 +25,8 @@ export function ProfileDataCard({ email, onSaved }: ProfileDataCardProps) {
   const [emailValue, setEmailValue] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [fieldError, setFieldError] = useState<{ email?: string } | null>(null);
+  const [code, setCode] = useState(''); // step-up (solo si el actor tiene 2FA)
+  const twoFa = useActorTwoFa(true); // tarjeta siempre visible
   const { toast } = useToast();
 
   // Precarga los valores actuales y se resincroniza tras cada guardado.
@@ -34,7 +37,8 @@ export function ProfileDataCard({ email, onSaved }: ProfileDataCardProps) {
   const emailTrim = emailValue.trim();
   const emailValid = emailTrim === '' || EMAIL_RE.test(emailTrim);
   const dirty = emailTrim !== (email ?? '');
-  const canSubmit = dirty && emailValid && !submitting;
+  const codeOk = twoFa !== true || code.trim().length >= 6;
+  const canSubmit = dirty && emailValid && codeOk && !submitting;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -44,7 +48,10 @@ export function ProfileDataCard({ email, onSaved }: ProfileDataCardProps) {
       const res = await fetch('/api/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: emailTrim }),
+        body: JSON.stringify({
+          email: emailTrim,
+          ...(twoFa === true && code.trim() ? { code: code.trim() } : {}),
+        }),
       });
       const result = await res.json();
       if (!res.ok) {
@@ -100,6 +107,16 @@ export function ProfileDataCard({ email, onSaved }: ProfileDataCardProps) {
             <p className="text-xs font-medium text-destructive">{fieldError.email}</p>
           )}
         </div>
+
+        {/* Step-up: el correo ancla identidad y recuperación — con 2FA, código */}
+        {twoFa === true && (
+          <StepUpField
+            id="stepup-profile"
+            value={code}
+            onChange={setCode}
+            context="Para cambiar el correo de la cuenta"
+          />
+        )}
 
         <Button type="submit" className="mt-auto w-full" disabled={!canSubmit}>
           {submitting ? (

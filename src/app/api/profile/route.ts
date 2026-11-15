@@ -8,6 +8,7 @@ import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { profileUpdateSchema } from '@/lib/auth/validation';
 import { logActivity } from '@/lib/auth/activity';
+import { verifyStepUp } from '@/lib/stepup';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
 const LIMIT = 20; // anti abuso
@@ -27,7 +28,12 @@ export async function PATCH(request: NextRequest) {
 
   const me = await db.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, email: true },
+    select: {
+      id: true,
+      email: true,
+      twoFactorEnabled: true,
+      twoFactorSecret: true,
+    },
   });
   if (!me) return jsonError(401, 'Sin sesión activa.');
 
@@ -57,6 +63,11 @@ export async function PATCH(request: NextRequest) {
   if (changed.length === 0) {
     return NextResponse.json({ ok: true, user: { email: me.email } });
   }
+
+  // Step-up: el correo ancla la identidad y la recuperación de la cuenta —
+  // con 2FA activada, cambiarlo exige el segundo factor (TOTP o recuperación).
+  const stepUp = await verifyStepUp(me, body.code);
+  if (!stepUp.ok) return jsonError(403, stepUp.error);
 
   // Carrera: el índice único decide. P2002 → 409 claro por campo, nunca 500.
   let updated: { email: string | null };

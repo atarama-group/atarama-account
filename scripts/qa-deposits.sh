@@ -24,6 +24,9 @@ PNG=/tmp/qa-dep.png TXT=/tmp/qa-dep.txt BIG=/tmp/qa-dep-big.png
 echo "== 0. Entorno: postgres + servidor standalone con YAPE_PHONE =="
 bash scripts/postgres.sh start >/dev/null 2>&1 || true
 sleep 2
+# Auto-reparación del esquema: si el sandbox recicló la BD embebida, puede
+# faltar DepositTicket — el push es aditivo e idempotente.
+bunx prisma db push --skip-generate >/dev/null 2>&1 || true
 pkill -f "standalone/server.js" 2>/dev/null
 # Espera a que el viejo SUELTE el :3000 (un sleep de 1 s no basta: el nuevo
 # arrancaría, chocaría con el puerto y seguiría respondiendo el viejo).

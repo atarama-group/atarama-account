@@ -20,6 +20,7 @@ import {
 import { logActivity } from '@/lib/auth/activity';
 import { describeUserAgent } from '@/lib/user-agent';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { verifyStepUp } from '@/lib/stepup';
 
 const LIMIT = 20; // anti abuso del listado y del cierre
 const WINDOW_MS = 60 * 1000;
@@ -28,6 +29,7 @@ const revokeSchema = z
   .object({
     sessionId: z.string().min(10).max(64).optional(),
     all: z.boolean().optional(),
+    code: z.string().trim().max(24).optional(), // step-up del actor (2FA)
   })
   .refine((v) => v.all === true || typeof v.sessionId === 'string', {
     message: 'Indica sessionId o all:true',
@@ -40,7 +42,7 @@ async function authorize(targetId: string) {
 
   const actor = await db.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, username: true, role: true },
+    select: { id: true, username: true, role: true, twoFactorEnabled: true, twoFactorSecret: true },
   });
   if (!actor) return { error: jsonError(401, 'Sin sesión activa.') } as const;
   if (!canManageUsers(actor.role)) {
@@ -100,6 +102,12 @@ export async function DELETE(
   if (body instanceof NextResponse) return body;
 
   const { session, actor, target } = auth;
+
+  // Step-up del ACTOR: cerrar sesiones de una cuenta (la tuya u otra) con 2FA
+  // activa pide el segundo factor — cortar el acceso es acción sensible.
+  const stepUp = await verifyStepUp(actor, body.code);
+  if (!stepUp.ok) return jsonError(403, stepUp.error);
+
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   // Autoría visible en el historial del afectado (si no es él mismo).

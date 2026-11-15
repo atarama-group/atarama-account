@@ -23,6 +23,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
+import { StepUpField, useActorTwoFa } from '@/components/account/step-up-field';
 import { RoleBadge } from '@/components/account/role-badge';
 
 interface DepositRow {
@@ -67,6 +68,8 @@ export function AdminDepositsView() {
   const [error, setError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({}); // ticket → soles
+  const [code, setCode] = useState(''); // step-up (solo si el ACTOR tiene 2FA)
+  const twoFa = useActorTwoFa(true); // vista siempre montada
 
   const load = useCallback(async () => {
     setError(false);
@@ -98,6 +101,19 @@ export function AdminDepositsView() {
       payload.amountCents = cents;
     } else if (!window.confirm('¿Rechazar este comprobante? El usuario lo verá rechazado y no se acredita nada.')) {
       return;
+    }
+    // Step-up del actor: mover dinero con 2FA activa exige el segundo factor.
+    if (twoFa === true) {
+      if (code.trim().length < 6) {
+        toast({
+          title: 'Falta el código de verificación',
+          description:
+            'Tu cuenta tiene 2FA: escribe los 6 dígitos de tu app autenticadora (o un código de recuperación).',
+          variant: 'destructive',
+        });
+        return;
+      }
+      payload.code = code.trim();
     }
     setBusyId(row.id);
     try {
@@ -176,6 +192,17 @@ export function AdminDepositsView() {
         <h2 className="pb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground/70">
           En revisión — del que más espera al más nuevo
         </h2>
+        {/* Step-up: acreditar o rechazar dinero con 2FA activa pide código */}
+        {twoFa === true && pending.length > 0 && (
+          <div className="mb-3 rounded-lg border border-sky-200 bg-sky-50/50 p-3">
+            <StepUpField
+              id="stepup-deposits"
+              value={code}
+              onChange={setCode}
+              context="Para acreditar o rechazar comprobantes"
+            />
+          </div>
+        )}
         {data === null && !error &&
           [0, 1].map((i) => <Skeleton key={i} className="mb-2 h-24 rounded-lg" />)}
         {error && data === null && (

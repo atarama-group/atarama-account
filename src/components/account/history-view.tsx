@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
+import { StepUpField, useActorTwoFa } from './step-up-field';
 import { type ActivityEvent } from './activity-meta';
 import { ActivityRow } from './activity-row';
 
@@ -40,6 +41,8 @@ export function HistoryView() {
   const [purging, setPurging] = useState(false); // borrado total en curso
   const [confirmAll, setConfirmAll] = useState(false); // diálogo "¿todo?"
   const [downloading, setDownloading] = useState(false);
+  const [code, setCode] = useState(''); // step-up (solo si el actor tiene 2FA)
+  const twoFa = useActorTwoFa(true); // pestaña abierta = abierto
 
   const load = useCallback(async (target: number) => {
     setError(false);
@@ -70,10 +73,18 @@ export function HistoryView() {
       const res = await fetch('/api/auth/activity', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({
+          id,
+          ...(twoFa === true && code.trim() ? { code: code.trim() } : {}),
+        }),
       });
       if (!res.ok) {
-        toast({ title: 'No se pudo eliminar', description: 'Inténtalo de nuevo.' });
+        const data = await res.json().catch(() => ({}));
+        toast({
+          title: 'No se pudo eliminar',
+          description: data.error ?? 'Inténtalo de nuevo.',
+          variant: 'destructive',
+        });
         return;
       }
       toast({ title: 'Evento eliminado', description: 'Salió de tu historial.' });
@@ -89,11 +100,19 @@ export function HistoryView() {
       const res = await fetch('/api/auth/activity', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ all: true }),
+        body: JSON.stringify({
+          all: true,
+          ...(twoFa === true && code.trim() ? { code: code.trim() } : {}),
+        }),
       });
       setConfirmAll(false);
       if (!res.ok) {
-        toast({ title: 'No se pudo borrar el historial', description: 'Inténtalo de nuevo.' });
+        const data = await res.json().catch(() => ({}));
+        toast({
+          title: 'No se pudo borrar el historial',
+          description: data.error ?? 'Inténtalo de nuevo.',
+          variant: 'destructive',
+        });
         return;
       }
       toast({ title: 'Historial borrado', description: 'Solo queda registrada esta limpieza.' });
@@ -150,6 +169,17 @@ export function HistoryView() {
             <Download className="size-4" aria-hidden />
             Descargar copia (JSON)
           </Button>
+          {/* Step-up: borrar historia es anti-forense — con 2FA, código */}
+          {twoFa === true && (
+            <div className="w-full rounded-lg border border-sky-200 bg-sky-50/50 p-3">
+              <StepUpField
+                id="stepup-history"
+                value={code}
+                onChange={setCode}
+                context="Para borrar eventos de tu historial"
+              />
+            </div>
+          )}
           <Button
             variant="destructive"
             size="sm"

@@ -16,6 +16,7 @@ import { db } from '@/lib/db';
 import { canManageUsers } from '@/lib/auth/roles';
 import { depositReviewSchema } from '@/lib/auth/validation';
 import { reviewDeposit } from '@/lib/deposits';
+import { verifyStepUp } from '@/lib/stepup';
 
 const LIMIT = 60; // anti abuso: margen para revisar en serie
 const WINDOW_MS = 60 * 1000;
@@ -31,7 +32,7 @@ export async function PATCH(
   if (!session) return jsonError(401, 'Sin sesión activa.');
   const actor = await db.user.findUnique({
     where: { id: session.userId },
-    select: { id: true, username: true, role: true },
+    select: { id: true, username: true, role: true, twoFactorEnabled: true, twoFactorSecret: true },
   });
   if (!actor) return jsonError(401, 'Sin sesión activa.');
   if (!canManageUsers(actor.role)) {
@@ -40,6 +41,11 @@ export async function PATCH(
 
   const body = await parseBody(request, depositReviewSchema);
   if (body instanceof NextResponse) return body;
+
+  // Step-up del ACTOR: acreditar o rechazar DINERO con 2FA activa vuelve a
+  // pedir el segundo factor (una sesión de staff robada no mueve saldos).
+  const stepUp = await verifyStepUp(actor, body.code);
+  if (!stepUp.ok) return jsonError(403, stepUp.error);
 
   const { id } = await params;
   const result = await reviewDeposit(
