@@ -27,19 +27,36 @@ export async function GET() {
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
   const cfg = await externalDepositConfig();
-  const deposits = await db.depositTicket.findMany({
-    where: { userId: session.userId },
-    orderBy: { createdAt: 'desc' },
-    take: 20,
-    select: {
-      id: true,
-      status: true,
-      amountCents: true,
-      description: true,
-      createdAt: true,
-      reviewedAt: true,
-    },
-  });
+  // Resiliente: si la tabla de tickets aún no existe en la BD de este
+  // despliegue (o la conexión falla un instante, típico de serverless), el
+  // GET NO puede morir en 500 — la vista oculta la sección entera cuando la
+  // respuesta no es ok y el usuario nunca vería el botón de subir el
+  // comprobante. Peor caso: lista vacía, la subida avisa por sí sola.
+  let deposits: {
+    id: string;
+    status: string;
+    amountCents: number | null;
+    description: string;
+    createdAt: Date;
+    reviewedAt: Date | null;
+  }[] = [];
+  try {
+    deposits = await db.depositTicket.findMany({
+      where: { userId: session.userId },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: {
+        id: true,
+        status: true,
+        amountCents: true,
+        description: true,
+        createdAt: true,
+        reviewedAt: true,
+      },
+    });
+  } catch (err) {
+    console.error('[deposits GET] no se pudieron leer los tickets:', err);
+  }
   return NextResponse.json({ ...cfg, deposits });
 }
 
@@ -101,10 +118,21 @@ export async function POST(request: NextRequest) {
     return jsonError(400, 'La foto debe ser un JPG, PNG o WEBP real y legible.');
   }
 
-  const ticket = await db.depositTicket.create({
-    data: { userId: me.id, image: buf, mimeType: mime, description },
-    select: { id: true, status: true, createdAt: true },
-  });
+  let ticket;
+  try {
+    ticket = await db.depositTicket.create({
+      data: { userId: me.id, image: buf, mimeType: mime, description },
+      select: { id: true, status: true, createdAt: true },
+    });
+  } catch (err) {
+    // P2021 = tabla inexistente (despliegue con BD sin sincronizar); lo demás
+    // es caída transitoria de conexión. Mensaje accionable, no un 500 ciego.
+    console.error('[deposits POST] no se pudo crear el ticket:', err);
+    return jsonError(
+      503,
+      'El servicio de comprobantes no está disponible en este momento. Si persiste, avísanos: puede ser un ajuste pendiente del despliegue.',
+    );
+  }
   await logActivity({
     userId: me.id,
     type: 'credit_deposit',
