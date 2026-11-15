@@ -47,6 +47,10 @@ echo "   cookie de sesión: $SETC"
 echo "$SETC" | grep -q "__Host-" && ok "cookie __Host- en producción" || bad "cookie sin prefijo __Host-"
 
 echo "== 5. Navegador real: el botón Entrar aparece (hidratación) =="
+# Sin limpiar cookies, una sesión de una suite anterior deja al visitante
+# logueado: la landing muestra «Ir al panel» y el botón Entrar nunca aparece
+# (hallazgo de la auditoría v6.1). Un visitante NUEVO no trae cookies.
+agent-browser cookies clear >/dev/null 2>&1
 agent-browser open http://localhost:3000 >/dev/null 2>&1
 sleep 2
 if agent-browser wait --text "Entrar" --timeout 15000 >/dev/null 2>&1; then

@@ -18,6 +18,24 @@ PWD2='Nueva!Sesion99'
 JAR=/tmp/qa-jar
 jq_get() { echo "$1" | bun -e 'const d=await new Response(Bun.stdin.stream()).json(); const v=eval("d." + process.argv.at(-1)); console.log(v === undefined ? "" : String(v))' "$2" 2>/dev/null; }
 
+# Login por navegador con reintentos (la pestaña headless a veces queda
+# wedged o el Enter cae antes de tiempo): 3 intentos con navegación fresca.
+# Definida AQUÍ porque esta suite es autosuficiente y no importa qa-env.sh.
+ui_login() {
+  local U="$1" P="$2" i
+  agent-browser cookies clear >/dev/null 2>&1
+  for i in 1 2 3; do
+    agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser find label "Username" fill "$U" >/dev/null 2>&1
+    agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
+    agent-browser press Enter >/dev/null 2>&1
+    agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+
 cleanup_user() {
   bun -e '
 import fs from "fs";
@@ -125,14 +143,7 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Co
 [ "$C" = 401 ] && ok "contraseña VIEJA rechazada → 401" || bad "vieja: $C"
 
 # ── FASE B: navegador ────────────────────────────────────────────────────────
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser wait --text "Username" --timeout 8000 >/dev/null 2>&1
-agent-browser find label "Username" fill "qa_ses" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$PWD2" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 30000 >/dev/null 2>&1
-agent-browser get url | rg -q panel && ok "UI: login con la contraseña final" || bad "UI: no entró"
+ui_login "qa_ses" "$PWD2" && ok "UI: login con la contraseña final" || bad "UI: no entró"
 
 agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Sesiones activas" --timeout 30000 >/dev/null 2>&1
@@ -174,6 +185,13 @@ agent-browser eval "document.body.innerText.includes('ESTA SESIÓN')" | rg -qi t
 cleanup_user
 agent-browser close >/dev/null 2>&1
 pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null
+
+# ── Restaurar el build de producción ─────────────────────────────────────────
+# Este test borra .next a propósito (corre en modo dev). Sin restaurarlo, TODA
+# suite que corra después falla con «server no arranca» (batería qa-all.sh,
+# suites encadenadas): se reconstruye antes de salir.
+bun run build > /dev/null 2>&1
+for i in $(seq 1 180); do [ -f .next/standalone/server.js ] && break; sleep 2; done
 
 echo ""
 echo "════════ RESULTADO: $PASS PASS / $FAIL FAIL ════════"

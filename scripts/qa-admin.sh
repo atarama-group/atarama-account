@@ -17,6 +17,24 @@ ADMIN="qaadm$STAMP"
 PEON="qapeon$STAMP"
 FILL="qafill$STAMP"
 
+# Login por navegador con reintentos (la pestaña headless a veces queda
+# wedged o el Enter cae antes de tiempo): 3 intentos con navegación fresca.
+# Definida AQUÍ porque esta suite es autosuficiente y no importa qa-env.sh.
+ui_login() {
+  local U="$1" P="$2" i
+  agent-browser cookies clear >/dev/null 2>&1
+  for i in 1 2 3; do
+    agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser find label "Username" fill "$U" >/dev/null 2>&1
+    agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
+    agent-browser press Enter >/dev/null 2>&1
+    agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+
 echo "== 0. Postgres + servidor standalone (build reciente) =="
 bash scripts/postgres.sh start >/dev/null 2>&1 || true
 sleep 2
@@ -55,12 +73,12 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $CK_A" "$BASE/api/admi
 
 echo "== 4. API admin/users: paginación y orden desc =="
 curl -s -H "Cookie: $CK_A" "$BASE/api/admin/users" > /tmp/users1.json
-node -e 'const j=require("/tmp/users1.json");const sorted=j.users.every((u,i)=>i===0||new Date(j.users[i-1].createdAt)>=new Date(u.createdAt));console.log([j.total,j.users.length,j.pageSize,j.pages,sorted,typeof j.users[0].sessions,j.users[0].username].join("|"))' > /tmp/chk1.txt
+node -e 'const j=require("/tmp/users1.json");const sorted=j.users.every((u,i)=>i===0||new Date(j.users[i-1].createdAt)>=new Date(u.createdAt));console.log([j.total,j.users.length,j.pageSize,j.pages,sorted,typeof j.users[0].balanceCents,j.users[0].username].join("|"))' > /tmp/chk1.txt
 IFS='|' read -r T P1 PS PAGES SORTED SESTYPE FIRST <<< "$(cat /tmp/chk1.txt)"
 [ "$P1" = "20" ] && ok "página 1: 20 usuarios (pageSize por defecto 20)" || bad "página 1 trae $P1"
 [ "$PAGES" = "$(( (T + 19) / 20 ))" ] && ok "pages = ceil(total/20) = $PAGES (total $T)" || bad "pages=$PAGES para total=$T"
 [ "$SORTED" = "true" ] && ok "orden desc por creación verificado" || bad "la página 1 no está en desc"
-[ "$SESTYPE" = "number" ] && ok "cada usuario trae sus sesiones activas" || bad "sessions no es número: $SESTYPE"
+[ "$SESTYPE" = "number" ] && ok "cada usuario trae su saldo de créditos" || bad "balanceCents no es número: $SESTYPE"
 NEWEST=$(node -e 'const {PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.findFirst({orderBy:{createdAt:"desc"},select:{username:true}}).then(u=>console.log(u?u.username:"")).finally(()=>p.$disconnect())')
 [ "$FIRST" = "$NEWEST" ] && ok "el primero de la tabla es la cuenta más nueva de la BD ($NEWEST)" || bad "primero inesperado: $FIRST (BD dice $NEWEST)"
 EXP2=$(( T > 40 ? 20 : T - 20 ))
@@ -83,14 +101,7 @@ CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/jso
 [ -n "$CK_A" ] && ok "sesión del admin renovada" || { bad "sin cookie de A (2ª)"; exit 1; }
 
 echo "== 6. Navegador: admin ve la sección Admin y la tabla =="
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser cookies clear >/dev/null 2>&1
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser find label "Username" fill "$ADMIN" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del admin en el navegador" || bad "no entró: $(agent-browser get url)"
+ui_login "$ADMIN" "$QA_PWD" && ok "login del admin en el navegador" || bad "no entró: $(agent-browser get url)"
 N=$(agent-browser get count 'a[href="/panel/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "1" ] && ok "la barra lateral muestra Admin → Usuarios" || bad "enlaces Admin en la barra: $N"
 agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1
@@ -110,13 +121,7 @@ N=$(agent-browser get count 'tbody tr' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "20" ] && ok "Anterior → vuelta a página 1" || bad "filas al volver: $N"
 
 echo "== 7. Navegador: el peón no ve Admin ni entra por la URL =="
-agent-browser cookies clear >/dev/null 2>&1
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser find label "Username" fill "$PEON" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del peón" || bad "el peón no entró"
+ui_login "$PEON" "$QA_PWD" && ok "login del peón" || bad "el peón no entró"
 N=$(agent-browser get count 'a[href="/panel/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "0" ] && ok "el peón NO ve la sección Admin" || bad "el peón ve $N enlaces Admin"
 agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1

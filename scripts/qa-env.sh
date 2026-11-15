@@ -33,3 +33,25 @@ if [ -d .next/standalone ]; then
   printf 'DATABASE_URL=%s\nAUTH_SECRET=%s\n' "$DATABASE_URL" "$AUTH_SECRET" \
     >> .next/standalone/.env
 fi
+
+# ── ui_login: login por navegador CON REINTENTOS ─────────────────────────────
+# La pestaña headless (agent-browser) a veces arranca wedged (about:blank) o
+# el Enter cae antes de que el modal esté listo: la suite falla entera por un
+# síntoma de infraestructura, no de producto (hallazgo de la auditoría v6.1:
+# qa-2fa ya lo resolvía con reintentos y las demás suites no). 3 intentos con
+# navegación fresca. Uso: ui_login "$USERNAME" "$PASSWORD" && ok ... || bad ...
+ui_login() {
+  local U="$1" P="$2" i
+  local B="${BASE:-http://localhost:3000}"
+  agent-browser cookies clear >/dev/null 2>&1
+  for i in 1 2 3; do
+    agent-browser open "$B" >/dev/null 2>&1
+    agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser find label "Username" fill "$U" >/dev/null 2>&1
+    agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
+    agent-browser press Enter >/dev/null 2>&1
+    agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}

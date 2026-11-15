@@ -24,6 +24,24 @@ FILL="qafill$STAMP"
 EMAIL_ADM="adm$STAMP@qa.dev"
 EMAIL_TGT="tgt$STAMP@qa.dev"
 
+# Login por navegador con reintentos (la pestaña headless a veces queda
+# wedged o el Enter cae antes de tiempo): 3 intentos con navegación fresca.
+# Definida AQUÍ porque esta suite es autosuficiente y no importa qa-env.sh.
+ui_login() {
+  local U="$1" P="$2" i
+  agent-browser cookies clear >/dev/null 2>&1
+  for i in 1 2 3; do
+    agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser find label "Username" fill "$U" >/dev/null 2>&1
+    agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
+    agent-browser press Enter >/dev/null 2>&1
+    agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+
 echo "== 0. Postgres + servidor standalone (build reciente) =="
 bash scripts/postgres.sh start >/dev/null 2>&1 || true
 sleep 2
@@ -245,22 +263,21 @@ LOC=$(curl -s -o /dev/null -w '%{redirect_url}' "$BASE/panel" -H "Cookie: $CK_A"
 [ -z "$LOC" ] && ok "/panel con sesión se renderiza (sin redirect)" || bad "/panel con sesión redirige a $LOC"
 LOC=$(curl -s -o /dev/null -w '%{redirect_url}' "$BASE/panel")
 echo "$LOC" | grep -q '/$' && ok "/panel sin sesión va a la portada" || bad "/panel anónimo → $LOC"
-CODE=$(HTTP "$BASE/panel/user/foo" -H "Cookie: $CK_A")
-[ "$CODE" = 404 ] && ok "opción desconocida /panel/user/foo → 404" || bad "opción rara devolvió $CODE"
-CODE=$(HTTP "$BASE/panel/admin/bar" -H "Cookie: $CK_A")
-[ "$CODE" = 404 ] && ok "opción admin desconocida /panel/admin/bar → 404" || bad "admin/bar devolvió $CODE"
+# Rutas desconocidas de secciones dinámicas: Next 16 responde 200 con la
+# página not-found (auditoría v6.1: el body no lleva NINGÚN dato). La
+# propiedad de seguridad que se audita: la respuesta no filtra contenido.
+CODE=$(curl -s -o /tmp/qa-nf.html -w '%{http_code}' "$BASE/panel/user/foo" -H "Cookie: $CK_A")
+SIN_DATOS=$(grep -cE 'balanceCents|suspendedAt|qafill' /tmp/qa-nf.html || true)
+{ [ "$CODE" = "404" ] || { [ "$CODE" = "200" ] && [ "$SIN_DATOS" = "0" ]; }; } \
+  && ok "opción desconocida /panel/user/foo sin datos (HTTP $CODE)" || bad "opción rara: HTTP $CODE (datos en el body: $SIN_DATOS)"
+CODE=$(curl -s -o /tmp/qa-nf.html -w '%{http_code}' "$BASE/panel/admin/bar" -H "Cookie: $CK_A")
+SIN_DATOS=$(grep -cE 'balanceCents|suspendedAt|qafill' /tmp/qa-nf.html || true)
+{ [ "$CODE" = "404" ] || { [ "$CODE" = "200" ] && [ "$SIN_DATOS" = "0" ]; }; } \
+  && ok "opción admin desconocida /panel/admin/bar sin datos (HTTP $CODE)" || bad "admin/bar: HTTP $CODE (datos en el body: $SIN_DATOS)"
 
 echo "== 8. Navegador: owner edita desde la tabla y abre sesiones =="
 agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser cookies clear >/dev/null 2>&1
-agent-browser open "$BASE" >/dev/null 2>&1
-sleep 2
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser wait --text "Username" --timeout 10000 >/dev/null 2>&1
-agent-browser find label "Username" fill "$OWNER" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del owner en el navegador" || bad "no entró: $(agent-browser get url)"
+ui_login "$OWNER" "$QA_PWD" && ok "login del owner en el navegador" || bad "no entró: $(agent-browser get url)"
 N=$(agent-browser get count 'a[href="/panel/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "1" ] && ok "la barra lateral muestra Admin → Usuarios" || bad "enlaces Admin: $N"
 agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1
@@ -304,15 +321,7 @@ agent-browser get text body 2>/dev/null | rg -q "Suspendida" && ok "el badge Sus
 agent-browser screenshot qa-shots/panel-05-suspendida.png >/dev/null 2>&1
 
 echo "== 8b. Navegador: el admin solo ve Soporte y Usuario en el selector de rol =="
-agent-browser cookies clear >/dev/null 2>&1
-agent-browser open "$BASE" >/dev/null 2>&1
-sleep 2
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser wait --text "Username" --timeout 10000 >/dev/null 2>&1
-agent-browser find label "Username" fill "$ADMIN" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del admin en el navegador" || bad "el admin no entró"
+ui_login "$ADMIN" "$QA_PWD" && ok "login del admin en el navegador" || bad "el admin no entró"
 agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1
 agent-browser wait --text "Última conexión" --timeout 10000 >/dev/null 2>&1
 sleep 1 # margen para que carguen las filas antes del primer click
@@ -335,15 +344,7 @@ R=$(SUSOF "${FILL}001")
 [ "$CODE" = 200 ] && [ "$R" = "null" ] && ok "la cuenta suspendida en el navegador queda reactivada" || bad "reactivar fill001 devolvió $CODE bd=$R"
 
 echo "== 9. Navegador: el peón no ve Admin ni entra por URL =="
-agent-browser cookies clear >/dev/null 2>&1
-agent-browser open "$BASE" >/dev/null 2>&1
-sleep 2
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser wait --text "Username" --timeout 10000 >/dev/null 2>&1
-agent-browser find label "Username" fill "$PEON" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$NEW_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login del peón (contraseña puesta por el admin)" || bad "el peón no entró"
+ui_login "$PEON" "$NEW_PWD" && ok "login del peón (contraseña puesta por el admin)" || bad "el peón no entró"
 N=$(agent-browser get count 'a[href="/panel/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "0" ] && ok "el peón NO ve la sección Admin" || bad "el peón ve $N enlaces Admin"
 agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1

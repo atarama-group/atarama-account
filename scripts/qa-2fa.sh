@@ -537,6 +537,13 @@ cleanup_staff
 ab close >/dev/null 2>&1
 pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null
 
+# ── Restaurar el build de producción ─────────────────────────────────────────
+# Este test borra .next a propósito (corre en modo dev). Sin restaurarlo, TODA
+# suite que corra después falla con «server no arranca» (batería qa-all.sh,
+# suites encadenadas): se reconstruye antes de salir.
+bun run build > /dev/null 2>&1
+for i in $(seq 1 180); do [ -f .next/standalone/server.js ] && break; sleep 2; done
+
 echo ""
 echo "════════ RESULTADO: $PASS PASS / $FAIL FAIL ════════"
 exit $FAIL
