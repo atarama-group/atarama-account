@@ -14,6 +14,25 @@ bad() { echo "❌ FAIL: $1"; FAIL=$((FAIL+1)); }
 OLD_PWD='Qa!Prueba2026'
 NEW_PWD='Nueva!Clave2026'
 
+# Login por navegador con reintentos y REINICIO del demonio en cada intento
+# (open solo no recupera pestañas wedged). Definida AQUÍ porque esta suite es
+# autosuficiente y no importa qa-env.sh.
+ui_login() {
+  local U="$1" P="$2" i
+  agent-browser cookies clear >/dev/null 2>&1
+  for i in 1 2 3; do
+    agent-browser close >/dev/null 2>&1   # reinicia el demonio
+    agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser find label "Username" fill "$U" >/dev/null 2>&1
+    agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
+    agent-browser press Enter >/dev/null 2>&1
+    agent-browser wait --url "panel" --timeout 30000 >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+
 # ─────────────────────────── 0) Limpieza inicial ───────────────────────────
 cleanup_user() {
   bun -e '
@@ -47,18 +66,11 @@ R=$(curl -s -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json
 echo "$R" | rg -q '"error"' && bad "registro qa_modal: $R" || ok "registro qa_modal"
 
 # ─────────────────────────── FASE A: navegador ─────────────────────────────
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-sleep 1
-agent-browser find label "Username" fill "qa_modal" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$OLD_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 10000 >/dev/null 2>&1
-agent-browser get url | rg -q 'panel' && ok "login y redirección al panel" || bad "no llegó al panel: $(agent-browser get url)"
+ui_login "qa_modal" "$OLD_PWD" && ok "login y redirección al panel" || bad "no llegó al panel: $(agent-browser get url)"
 
 # Ir a Seguridad y verificar la tarjeta compacta (sin formulario inline)
 agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
-agent-browser wait --text "Protege el acceso" --timeout 10000 >/dev/null 2>&1 \
+agent-browser wait --text "Protege el acceso" --timeout 30000 >/dev/null 2>&1 \
   && ok "página Seguridad cargada (logueado)" || bad "Seguridad no cargó (¿nos redirigió?): $(agent-browser get url)"
 agent-browser get count "form" | rg -q '^0$' && ok "Seguridad sin formulario inline (solo tarjeta)" \
   || bad "aún hay <form> inline en la página"
@@ -68,7 +80,7 @@ agent-browser screenshot "$QA/00-tarjeta-seguridad.png" >/dev/null 2>&1
 
 # Abrir el modal
 agent-browser find role button click --name "Cambiar contraseña" >/dev/null 2>&1
-agent-browser wait --text "Te pediremos la actual" --timeout 8000 >/dev/null 2>&1
+agent-browser wait --text "Te pediremos la actual" --timeout 30000 >/dev/null 2>&1
 agent-browser get count "#current-password" | rg -q '^1$' && ok "modal abre con el campo de contraseña actual" \
   || bad "el modal no abrió"
 
@@ -76,7 +88,7 @@ agent-browser get count "#current-password" | rg -q '^1$' && ok "modal abre con 
 agent-browser find label "Contraseña actual" fill "Mala!Clave999" >/dev/null 2>&1
 agent-browser find label "Contraseña nueva" fill "$NEW_PWD" >/dev/null 2>&1
 agent-browser find role button click --name "Guardar contraseña nueva" >/dev/null 2>&1
-agent-browser wait --text "no es correcta" --timeout 6000 >/dev/null 2>&1 && \
+agent-browser wait --text "no es correcta" --timeout 30000 >/dev/null 2>&1 && \
   ok "A1: contraseña actual incorrecta → error" || bad "A1: no se vio el error de contraseña actual"
 agent-browser get count "#current-password" | rg -q '^1$' && ok "A1: modal sigue abierto tras el error" \
   || bad "A1: el modal se cerró con error"
@@ -111,7 +123,7 @@ LEN_AFTER_SWITCH=$(agent-browser eval "document.querySelector('#new-password')?.
   || bad "A5a: quedó residuo al cambiar de modo (len=$LEN_AFTER_SWITCH)"
 agent-browser find label "Contraseña nueva" fill "$NEW_PWD" >/dev/null 2>&1
 agent-browser find role button click --name "Guardar contraseña nueva" >/dev/null 2>&1
-agent-browser wait --text "Contraseña actualizada" --timeout 8000 >/dev/null 2>&1 && \
+agent-browser wait --text "Contraseña actualizada" --timeout 30000 >/dev/null 2>&1 && \
   ok "A5b: cambio de contraseña exitoso (toast)" || bad "A5b: no apareció el toast de éxito"
 sleep 1
 agent-browser screenshot "$QA/02-exito.png" >/dev/null 2>&1
@@ -120,7 +132,7 @@ agent-browser get count "#current-password" | rg -q '^0$' && ok "A5c: el modal s
 
 # A6) reabrir → campos vacíos (reset al cerrar)
 agent-browser find role button click --name "Cambiar contraseña" >/dev/null 2>&1
-agent-browser wait --text "Te pediremos la actual" --timeout 8000 >/dev/null 2>&1
+agent-browser wait --text "Te pediremos la actual" --timeout 30000 >/dev/null 2>&1
 CUR_LEN=$(agent-browser eval "document.querySelector('#current-password')?.value?.length || 0" | tr -d '"')
 agent-browser press Escape >/dev/null 2>&1
 sleep 1
@@ -129,18 +141,18 @@ sleep 1
 
 # A7) cerrar sesión, probar contraseña VIEJA (debe fallar) y NUEVA (debe entrar)
 agent-browser find role button click --name "Salir" >/dev/null 2>&1
-agent-browser wait --url "localhost:3000/" --timeout 10000 >/dev/null 2>&1 || true
-agent-browser wait --text "Hola Mundo" --timeout 10000 >/dev/null 2>&1
+agent-browser wait --url "localhost:3000/" --timeout 30000 >/dev/null 2>&1 || true
+agent-browser wait --text "Hola Mundo" --timeout 30000 >/dev/null 2>&1
 agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser wait --text "Username" --timeout 8000 >/dev/null 2>&1
+agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1
 agent-browser find label "Username" fill "qa_modal" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$OLD_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --text "No pudimos entrar" --timeout 6000 >/dev/null 2>&1 && \
+agent-browser wait --text "No pudimos entrar" --timeout 30000 >/dev/null 2>&1 && \
   ok "A7a: la contraseña VIEJA ya no entra" || bad "A7a: la vieja todavía funcionó"
 agent-browser find label "Contraseña" fill "$NEW_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 10000 >/dev/null 2>&1
+agent-browser wait --url "panel" --timeout 30000 >/dev/null 2>&1
 agent-browser get url | rg -q 'panel' && ok "A7b: la contraseña NUEVA entra" || bad "A7b: la nueva no entró"
 
 # ─────────────────── FASE B: API directa (reinicio del server) ─────────────

@@ -5,7 +5,8 @@
   "scripts": {
     "predev": "bash scripts/env-local.sh && (grep -q '@localhost' .env 2>/dev/null && bash scripts/postgres.sh start || true)",
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
-    "build": "prisma generate && prisma db push --skip-generate && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
+    "build": "prisma generate && bash scripts/sync-schema.sh && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
+    "prestart": "bash scripts/ensure-start-ready.sh",
     "start": "set -a; [ -f .env ] && . ./.env; set +a; NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "db:start": "bash scripts/postgres.sh start",

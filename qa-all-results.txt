@@ -1,4 +1,7 @@
-[qa-all] construyendo .next de producción...
+[qa-all] 1/3: levantando postgres de QA...
+[qa-all] postgres listo tras 1s
+[qa-all] 2/3: build de producción con esquema sincronizado...
+[qa-all] 3/3: corriendo las suites...
 ──────────────────────────────────────────────
 SUITE: smoke-test.sh
 ──────────────────────────────────────────────
@@ -7,13 +10,13 @@ SUITE: smoke-test.sh
 {"ok":true,"database":"up","schema":"ok"}
 == landing: GET / ==
 HTTP 200 (esperado 200)
-== register: POST /api/auth/register (smoketest25981) ==
-HTTP 201 {"username":"smoketest25981","role":"user"}
+== register: POST /api/auth/register (smoketest9819) ==
+HTTP 201 {"username":"smoketest9819","role":"user"}
 == me con cookie: GET /api/auth/me (rol esperado: user) ==
-{"username":"smoketest25981","role":"user","createdAt":"2026-11-15T09:33:31.226Z"}
+{"username":"smoketest9819","role":"user","createdAt":"2026-11-15T12:25:40.248Z"}
 HTTP 200
 == login: POST /api/auth/login ==
-{"username":"smoketest25981"}
+{"username":"smoketest9819"}
 200
 == logout: POST /api/auth/logout ==
 {"ok":true}
@@ -110,7 +113,7 @@ OK  - /privacidad enlaza el libro en su pie
 OK  - /cookies enlaza el libro en su pie
 == 2. Presentación pública (sin sesión) ==
 OK  - presentación válida: 201 (201)
-OK  - constancia con código correlativo (LR-13)
+OK  - constancia con código correlativo (LR-9)
 OK  - plazo del reclamo: 30 días calendario (30)
 OK  - documento inválido: 400 (400)
 OK  - el 400 explica el problema del documento
@@ -179,7 +182,7 @@ OK  - opt-out sin sesión (401)
 OK  - peón registrado y con sesión
 OK  - owner registrado
 OK  - promovido a owner
-OK  - peón con correo peon35251@qa.test
+OK  - peón con correo peon45582@qa.test
 == 3. Export con sesión: ZIP válido y datos.json REAL ==
 OK  - export con sesión (200)
 OK  - el cuerpo es un ZIP (magic PK)
@@ -265,16 +268,16 @@ OK  - 10.4 el saldo NO se duplicó (1500)
 ok
 OK  - 11.1 owner acepta S/ 25 → 200 (200)
 OK  - 11.2 saldo acumulado 4000 (4000)
-FAIL- 12.1 sin .env: enabled=false, sin número (esperado false/, obtenido true/951213845)
-FAIL- 12.2 subida apagada → 403 (esperado 403, obtenido 201)
+OK  - 12.1 sin .env: enabled=false, sin número (false/)
+OK  - 12.2 subida apagada → 403 (403)
 OK  - 13.1 número vacío apaga la función (false)
 OK  - 13.2 el usuario deja de ver la tarjeta (env sin YAPE, BD vacía) (false/)
 OK  - 13.3 guardar número → normalizado y activo (true/951213845)
 OK  - 13.4 el usuario vuelve a ver el número SIN tocar el .env (true/951213845)
 OK  - 13.5 un soporte no guarda el número → 403 (403)
 
-════════ RESULTADO: 2 FALLOS ════════
-== VEREDICTO qa-deposits.sh: FAIL
+════════ RESULTADO: TODO EN ORDEN ════════
+== VEREDICTO qa-deposits.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-credits.sh
 ──────────────────────────────────────────────
@@ -392,7 +395,7 @@ OK  - .env del standalone sin restos de proveedores
 
 == 1. Registro: la app nace con SU clave de cobro (atpa_) ==
 ok
-OK  - alta devuelve paymentKey (UNA vez): atpa_jjIoVx-P…
+OK  - alta devuelve paymentKey (UNA vez): atpa_kxvbRa3K…
 OK  - alta sigue devolviendo emailKey
 OK  - GET apps sin clave de cobro cruda
 OK  - GET apps muestra el prefijo atpa_ de la clave
@@ -500,17 +503,17 @@ OK  - el evento retrodatado desapareció físicamente
 OK  - login en el navegador
 OK  - la tarjeta de datos carga en el Perfil
 OK  - el campo Cargo ya no existe en el perfil
-FAIL- el guardado falló
-FAIL- el correo no se ve en el perfil
-FAIL- sin nota de retención en el Historial
-== RESULTADO: HAY-FALLOS ==
-== VEREDICTO qa-profile.sh: FAIL
+OK  - guardado con toast de confirmación
+OK  - el correo aparece visible en la tarjeta de identidad
+OK  - la nota de retención (últimos 7 días) se ve en el Historial
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-profile.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-historial.sh
 ──────────────────────────────────────────────
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
-== 1. Usuarios QA (A=qaact5385, B=qaactb5385) ==
+== 1. Usuarios QA (A=qaact5655, B=qaactb5655) ==
 OK  - usuario A registrado
 OK  - sesión A capturada
 OK  - usuario B registrado con sesión
@@ -530,32 +533,32 @@ OK  - total se mantiene en 16 (borra 1, registra la limpieza)
 OK  - el borrado quedó registrado (activity_deleted)
 OK  - reborrar el mismo id: 404
 == 5. Navegador: tiles de Seguridad y modal de actividad ==
-FAIL- no entró: http://localhost:3000/
-FAIL- Seguridad no carga
-OK  - total actual de A: 16 eventos
+OK  - login en el navegador
+OK  - Seguridad carga
+OK  - total actual de A: 17 eventos
 OK  - sin pulsar nada, ninguna tarjeta muestra eventos
 OK  - no hay botón suelto Activar (todo es tile)
-FAIL- el tile 2FA no abrió el modal
-FAIL- el modal no abrió
-FAIL- filas en el modal: 0
-FAIL- filas modal página 2: 0 (esperaba 6)
-FAIL- filas al volver en el modal: 0
-FAIL- no navegó al historial: http://localhost:3000/
+OK  - el tile del 2FA abre el modal de alta
+OK  - el tile del Historial abre el MODAL de actividad
+OK  - modal página 1: 10 eventos con su papelera
+OK  - modal Siguiente → 7 restantes
+OK  - modal Anterior → página 1 otra vez
+OK  - desde el modal se va a la pestaña Historial
 == 6. Navegador: pestaña Historial con paginación ==
-FAIL- filas en página 1: 0
-FAIL- filas en página 2: 0 (esperaba 6)
-FAIL- filas al volver: 0
+OK  - página 1: 10 filas con su botón de borrado
+OK  - Siguiente → página 2 con las 7 restantes
+OK  - Anterior → vuelta a página 1
 == 7. Navegador: borrado total con confirmación ==
-FAIL- no hay confirmación
-OK  - Cancelar no borra nada (total 16 intacto)
-FAIL- el borrado total no se reflejó
-FAIL- filas tras purga: 0
-FAIL- API tras purga UI: 16|activity_deleted
+OK  - diálogo de confirmación abre
+OK  - Cancelar no borra nada (total 17 intacto)
+OK  - tras borrar todo queda solo la limpieza registrada
+OK  - queda 1 única fila (la purga)
+OK  - el API confirma la purga hecha desde la UI
 == 8. Cierre: B purga desde la API ==
 OK  - B borra todo su historial
 OK  - a B solo le queda el evento de la purga
-== RESULTADO: HAY-FALLOS ==
-== VEREDICTO qa-historial.sh: FAIL
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-historial.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-sesiones.sh
 ──────────────────────────────────────────────
@@ -565,7 +568,7 @@ qa_ses no existia
 ✅ PASS: login fallido → 401 (y quedará en el historial)
 ✅ PASS: A: 2 sesiones (registro + login)
 ✅ PASS: A: ve 3 sesiones activas
-✅ PASS: B_ID localizado (1d2cd099-b544-4207-b849-2c6aec127369)
+✅ PASS: B_ID localizado (d01fc1ad-350d-417a-96cd-e3ed0797f736)
 ✅ PASS: A revoca la sesión de B → 200
 ✅ PASS: B: sesión revocada → /me 401
 ✅ PASS: A: lista vuelve a 2 sesiones

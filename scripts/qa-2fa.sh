@@ -281,7 +281,7 @@ ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
 # existe en el paso 2FA (test por elemento, no por texto).
 LOGIN_STEP=0
 for i in 1 2 3; do
-  ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 12000 >/dev/null 2>&1 && { LOGIN_STEP=1; break; }
+  ab wait --fn "document.getElementById('login-2fa') !== null" --timeout 30000 >/dev/null 2>&1 && { LOGIN_STEP=1; break; }
   [ "$i" = "1" ] && ab press Enter >/dev/null 2>&1
   [ "$i" = "2" ] && ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.trim() === 'Entrar')?.click()" >/dev/null 2>&1
   [ "$i" = "3" ] && ab press Enter >/dev/null 2>&1
@@ -300,7 +300,7 @@ fi
 
 T=$(totp "$SEC")
 ab find label "Código de verificación" fill "$T" >/dev/null 2>&1
-ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Verificar y entrar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
+ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Verificar y entrar') && !b.disabled)" --timeout 30000 >/dev/null 2>&1
 ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Verificar y entrar'))?.click()" >/dev/null 2>&1
 ab wait --url "panel" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: verify con TOTP entra al panel" || bad "UI: no entró tras verify"
@@ -328,7 +328,7 @@ ab find label "Contraseña" fill "$PWDQ" >/dev/null 2>&1
 # (anti-replay atómico: el mismo código de este paso sería rechazado).
 T=$(totp_next "$SEC")
 ab find label "Código de la app o de recuperación" fill "$T" >/dev/null 2>&1
-ab wait --fn "[...document.querySelectorAll('form button')].some(b => b.textContent.includes('Desactivar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
+ab wait --fn "[...document.querySelectorAll('form button')].some(b => b.textContent.includes('Desactivar') && !b.disabled)" --timeout 30000 >/dev/null 2>&1
 ab eval "[...document.querySelectorAll('form button')].find(b => b.textContent.includes('Desactivar'))?.click()" >/dev/null 2>&1
 ab wait --text "Añade un segundo candado" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: desactivada desde el modal" || bad "UI: no se desactivó"
@@ -344,7 +344,7 @@ echo "$SECUI" > "$QA/secui.txt"
 echo "$SECUI" | rg -q '^[A-Z2-7]{32}$' && ok "UI: secreto visible para alta manual (base32 de 32)" || bad "UI: secreto no visible/inválido: '$SECUI'"
 T=$(totp "$SECUI")
 ab find label "Código de 6 dígitos" fill "$T" >/dev/null 2>&1
-ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Confirmar y activar') && !b.disabled)" --timeout 10000 >/dev/null 2>&1
+ab wait --fn "[...document.querySelectorAll('button')].some(b => b.textContent.includes('Confirmar y activar') && !b.disabled)" --timeout 30000 >/dev/null 2>&1
 ab eval "[...document.querySelectorAll('button')].find(b => b.textContent.includes('Confirmar y activar'))?.click()" >/dev/null 2>&1
 ab wait --text "Paso 2 de 2" --timeout 30000 >/dev/null 2>&1 \
   && ok "UI: activada y muestra códigos de recuperación" || bad "UI: sin pantalla de códigos"

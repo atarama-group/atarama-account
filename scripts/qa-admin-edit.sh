@@ -31,6 +31,7 @@ ui_login() {
   local U="$1" P="$2" i
   agent-browser cookies clear >/dev/null 2>&1
   for i in 1 2 3; do
+    agent-browser close >/dev/null 2>&1   # reinicia el demonio: open solo no recupera pestañas wedged
     agent-browser open "$BASE" >/dev/null 2>&1
     agent-browser find role button click --name "Entrar" >/dev/null 2>&1
     agent-browser find label "Username" fill "$U" >/dev/null 2>&1

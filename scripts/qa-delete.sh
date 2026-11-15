@@ -60,6 +60,12 @@ pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/nul
 for i in $(seq 1 30); do curl -sf --max-time 1 "$BASE/api" >/dev/null 2>&1 || break; sleep 0.5; done
 set -a; . ./.env; set +a
 . scripts/qa-env.sh
+# La recarga externa (Yape) se activa con YAPE_PHONE en el entorno del
+# SERVIDOR: sin ella el endpoint de depósitos responde 403 «La recarga
+# externa no está disponible» y el escenario del comprobante es imposible.
+# El sandbox puede reescribir el .env raíz sin esta variable (hallazgo v5.5),
+# así que la suite se la da a sí misma — el mismo teléfono de qa-deposits.
+export YAPE_PHONE=951213845
 export NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 setsid nohup bun .next/standalone/server.js > server.log 2>&1 &
 READY=0

@@ -19,6 +19,25 @@ QA_PWD='Hr8#KwTz!4Nm$Lq9Vb2&'
 A="qaact$(date +%s | tail -c 5)"
 B="qaactb$(date +%s | tail -c 5)"
 
+# Login por navegador con reintentos (la pestaña headless a veces queda
+# wedged o el Enter cae antes de tiempo): 3 intentos con navegación fresca.
+# Definida AQUÍ porque esta suite es autosuficiente y no importa qa-env.sh.
+ui_login() {
+  local U="$1" P="$2" i
+  agent-browser cookies clear >/dev/null 2>&1
+  for i in 1 2 3; do
+    agent-browser close >/dev/null 2>&1   # reinicia el demonio: open solo no recupera pestañas wedged
+    agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser find label "Username" fill "$U" >/dev/null 2>&1
+    agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
+    agent-browser press Enter >/dev/null 2>&1
+    agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+
 echo "== 0. Postgres + servidor standalone (build reciente) =="
 bash scripts/postgres.sh start >/dev/null 2>&1 || true
 sleep 2
@@ -39,7 +58,9 @@ CK_A=$(curl -si -X POST "$BASE/api/auth/login" -H 'Content-Type: application/jso
 [ -n "$CK_A" ] && ok "sesión A capturada" || { bad "sin cookie de A"; exit 1; }
 CK_B=$(curl -si -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' -d "{\"username\":\"$B\",\"password\":\"$QA_PWD\",\"acepta_terminos\":true}" | grep -i '^set-cookie' | head -1 | sed 's/^[Ss]et-[Cc]ookie: //' | cut -d';' -f1)
 [ -n "$CK_B" ] && ok "usuario B registrado con sesión" || { bad "sin cookie de B"; exit 1; }
-node scripts/qa-insert-events.mjs "$A" 14 >/dev/null 2>&1 && ok "14 eventos sintéticos insertados para A"
+node scripts/qa-insert-events.mjs "$A" 14 > /tmp/qa-hist-insert.log 2>&1 \
+  && ok "14 eventos sintéticos insertados para A" \
+  || bad "insert sintético falló: $(tail -1 /tmp/qa-hist-insert.log 2>/dev/null)"
 
 echo "== 2. API: paginación =="
 TOTAL=$(curl -s -H "Cookie: $CK_A" "$BASE/api/auth/activity?pageSize=10" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const j=JSON.parse(d);console.log(j.total+"|"+j.events.length)})')
@@ -72,14 +93,7 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/auth/activity
 [ "$CODE" = 404 ] && ok "reborrar el mismo id: 404" || bad "reborrar devolvió $CODE"
 
 echo "== 5. Navegador: tiles de Seguridad y modal de actividad =="
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser cookies clear >/dev/null 2>&1   # el navegador puede traer sesión de otro QA
-agent-browser open "$BASE" >/dev/null 2>&1
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-agent-browser find label "Username" fill "$A" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$QA_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --url "panel" --timeout 15000 >/dev/null 2>&1 && ok "login en el navegador" || bad "no entró: $(agent-browser get url)"
+ui_login "$A" "$QA_PWD" && ok "login en el navegador" || bad "no entró: $(agent-browser get url)"
 agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Verificación en dos pasos" --timeout 10000 >/dev/null 2>&1 && ok "Seguridad carga" || bad "Seguridad no carga"
 # El login del navegador acaba de añadir un evento: total dinámico, no fijo.

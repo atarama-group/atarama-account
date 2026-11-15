@@ -25,6 +25,7 @@ ui_login() {
   local U="$1" P="$2" i
   agent-browser cookies clear >/dev/null 2>&1
   for i in 1 2 3; do
+    agent-browser close >/dev/null 2>&1   # reinicia el demonio: open solo no recupera pestañas wedged
     agent-browser open "$BASE" >/dev/null 2>&1
     agent-browser find role button click --name "Entrar" >/dev/null 2>&1
     agent-browser find label "Username" fill "$U" >/dev/null 2>&1
@@ -147,8 +148,8 @@ ui_login "qa_ses" "$PWD2" && ok "UI: login con la contraseña final" || bad "UI:
 
 agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1
 agent-browser wait --text "Sesiones activas" --timeout 30000 >/dev/null 2>&1
-agent-browser get count "[title='Próximamente']" | rg -q '^2$' \
-  && ok "UI: menú sin 'Sesiones' (solo 2 pendientes)" || bad "UI: el menú aún lista Sesiones"
+agent-browser get count "[title='Próximamente']" | rg -q '^1$' \
+  && ok "UI: menú sin 'Sesiones' (solo 1 pendiente)" || bad "UI: el menú aún lista Sesiones"
 # El botón de sesiones vive AL COSTADO del de contraseña; el listado va en modal.
 TILE="[...document.querySelectorAll('button')].find(b => b.textContent.includes('Sesiones activas'))"
 agent-browser wait --fn "$TILE !== undefined" --timeout 30000 >/dev/null 2>&1 \

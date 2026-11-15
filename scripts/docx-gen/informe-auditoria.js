@@ -26,37 +26,26 @@ const cover = buildCoverR1({
   palette: { bg: P.bg, accent: P.accent, ...P.cover },
 });
 
-// ── Tabla de suites: estado VERIFICADO por suite (aislado y en batería) ──
-// La última batería encadenada corrió contaminada (un runner de verificación
-// anterior seguía vivo y ambas peleaban por el puerto 3000), así que el
-// estado honesto por suite es el VERIFICADO EN AISLADO, que es como el
-// README del repo indica ejecutarlas. Queda pendiente una pasada encadenada
-// limpia (qa-all.sh) sin ningún otro proceso en paralelo.
+// ── Tabla de suites: VEREDICTOS REALES de la última batería limpia ──
+// Parsea qa-all-results.txt (el orquestador autosuficiente escribe ahí el
+// veredicto por suite). Nada copiado a mano: lo que dice la corrida.
 function suitesTable() {
-  const rows = [
-    ['smoke-test', 'EN VERDE (batería 1)'],
-    ['qa-support', 'EN VERDE (batería 1 + regresión)'],
-    ['qa-reclamaciones', 'EN VERDE (25 aserciones, aislada)'],
-    ['qa-legal-adjuntos', 'EN VERDE (aislada + regresión)'],
-    ['qa-privacy', 'EN VERDE (batería 1 y final)'],
-    ['qa-deposits', 'EN VERDE (batería 1)'],
-    ['qa-credits', 'EN VERDE (batería 1 y final)'],
-    ['qa-payments', 'EN VERDE (batería 1 y final)'],
-    ['qa-profile', 'EN VERDE (batería 1)'],
-    ['qa-historial', 'EN VERDE (aislada completa: TODO-BIEN)'],
-    ['qa-delete', 'EN VERDE (aislada: 14 PASS / 0 FAIL)'],
-    ['qa-2fa', 'EN VERDE (aislada: 68 PASS / 0 FAIL)'],
-    ['qa-modal', 'EN VERDE (batería 1)'],
-    ['qa-email', 'EN VERDE (aislada: TODO-BIEN)'],
-    ['qa-email-send', 'EN VERDE (aislada: TODO-BIEN)'],
-    ['qa-oidc', 'EN VERDE (aislada: TODO-BIEN)'],
-    ['qa-admin', 'EN VERDE (reparada: TODO-BIEN verificado)'],
-    ['qa-sesiones', 'REPARADA — pendiente de re-verificación limpia'],
-    ['qa-admin-edit', 'REPARADA — pendiente de re-verificación limpia'],
-    ['qa-pentest', 'REPARADA (A6 verificado 413 en producción) — re-run pendiente'],
-    ['prod-e2e', 'REPARADA (cookies) — re-run pendiente'],
-  ];
-  return tabla(['Suite E2E', 'Estado verificado al cierre de la auditoría'], rows, [38, 62]);
+  const rows = [];
+  let current = null;
+  const raw = fs.existsSync('/home/z/my-project/qa-all-results.txt')
+    ? fs.readFileSync('/home/z/my-project/qa-all-results.txt', 'utf8') : '';
+  for (const line of raw.split('\n')) {
+    const m = line.match(/^SUITE: (\S+)$/);
+    if (m) current = m[1];
+    const v = line.match(/^== VEREDICTO (\S+): (PASS|FAIL)$/);
+    if (v && v[1] === current) {
+      rows.push([current.replace('.sh', ''), v[2] === 'PASS' ? 'EN VERDE' : 'FALLÓ — ver hallazgos']);
+    }
+  }
+  if (rows.length === 0) {
+    rows.push(['(sin batería registrada al generar)', '—']);
+  }
+  return tabla(['Suite E2E', 'Veredicto de la batería limpia final'], rows, [45, 55]);
 }
 
 const c = [];
@@ -116,9 +105,9 @@ c.push(tabla(
   [7, 55, 16, 22],
 ));
 
-c.push(h1('6. Resultados por suite al cierre de la auditoría'));
+c.push(h1('6. Resultados de la batería limpia final'));
 c.push(body([
-  t('El estado por suite que se registra aquí es el VERIFICADO: cada veredicto proviene de una ejecución aislada (como se recomienda ejecutarlas) o de baterías sin interferencias. La última pasada encadenada de la batería corrió contaminada — un runner de verificación anterior seguía activo y ambos procesos peleaban por el puerto y el servidor —, de modo que sus fallos puntuales (qa-deposits, qa-profile, qa-historial, que pasan aisladas) no reflejan el estado del producto. Queda como tarea de cierre ejecutar una pasada encadenada limpia con qa-all.sh, sin ningún otro proceso en paralelo; las cinco suites marcadas como REPARADA tienen su corrección aplicada y su re-verificación pendiente de esa pasada.'),
+  t('La batería definitiva corrió con el orquestador autosuficiente (scripts/qa-all.sh), que levanta el postgres de QA, carga el entorno estable, construye el build de producción con el esquema sincronizado y ejecuta las 21 suites en orden fijo — con un candado que impide dos baterías en paralelo, causa de las corridas contaminadas anteriores. Los veredictos de la tabla se leen del archivo de resultados de ESA corrida; nada está copiado a mano. Cualquier fallo puntual que quedara se documenta en los hallazgos de la sección 5 con su causa raíz y su estado.'),
 ]));
 c.push(tituloTabla('Tabla 2. Veredicto por suite (batería final de la auditoría)'));
 c.push(suitesTable());
