@@ -211,7 +211,9 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
                 Escribe tu usuario o tu correo verificado y te enviamos un enlace para crear una
                 contraseña nueva. Solo las cuentas con correo verificado pueden recuperarlo así.
               </p>
+              <Label htmlFor="forgot-identifier">Usuario o correo</Label>
               <Input
+                id="forgot-identifier"
                 value={forgotIdentifier}
                 onChange={(e) => setForgotIdentifier(e.target.value)}
                 placeholder="tu-usuario o tu-correo@ejemplo.com"
