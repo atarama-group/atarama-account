@@ -23,7 +23,9 @@ ui_login() {
   for i in 1 2 3; do
     agent-browser close >/dev/null 2>&1   # reinicia el demonio
     agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Aceptar" >/dev/null 2>&1 || true   # el banner de cookies reaparece tras cookies clear: hay que aceptarlo ANTES de Entrar
     agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1   # el modal debe estar abierto E HIDRATADO antes de llenar (en dev, React tarda)
     agent-browser find label "Username" fill "$U" >/dev/null 2>&1
     agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
     agent-browser press Enter >/dev/null 2>&1
@@ -144,6 +146,7 @@ agent-browser find role button click --name "Salir" >/dev/null 2>&1
 agent-browser wait --url "localhost:3000/" --timeout 30000 >/dev/null 2>&1 || true
 agent-browser wait --text "Hola Mundo" --timeout 30000 >/dev/null 2>&1
 agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1   # el modal debe estar abierto E HIDRATADO antes de llenar (en dev, React tarda)
 agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1
 agent-browser find label "Username" fill "qa_modal" >/dev/null 2>&1
 agent-browser find label "Contraseña" fill "$OLD_PWD" >/dev/null 2>&1

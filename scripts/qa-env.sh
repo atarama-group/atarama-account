@@ -24,6 +24,28 @@ else
 fi
 export AUTH_SECRET
 
+# ── Repara TAMBIÉN el .env RAÍZ ──────────────────────────────────────────────
+# Hallazgo v6.2: el sandbox reescribe el .env raíz en CUALQUIER momento con
+# DATABASE_URL=file: (SQLite, inválida para esta app) y SIN AUTH_SECRET. Las
+# suites que lo fuentean directamente (smoke-test, qa-historial, qa-modal...)
+# arrancaban un server con la BD rota → register 500 / «database: down»
+# intermitentes según el momento de la reescritura. Con esto, cualquier suite
+# que importe qa-env deja el .env raíz sano además de exportar las variables.
+if [ -f .env ] && { grep -q '^DATABASE_URL=file:' .env || ! grep -q '^AUTH_SECRET=' .env; }; then
+  QA_URL_REPAIR="$DATABASE_URL" QA_SECRET_REPAIR="$AUTH_SECRET" node -e '
+const fs = require("fs");
+const lines = fs.readFileSync(".env", "utf8").split("\n").filter(l => l.trim() !== "");
+const put = (key, val) => {
+  const i = lines.findIndex(l => l.startsWith(key + "="));
+  if (i >= 0) lines[i] = key + "=" + val; else lines.push(key + "=" + val);
+};
+put("DATABASE_URL", process.env.QA_URL_REPAIR);
+put("AUTH_SECRET", process.env.QA_SECRET_REPAIR);
+fs.writeFileSync(".env", lines.join("\n") + "\n");
+console.log("[qa-env] .env raíz reparado (DATABASE_URL + AUTH_SECRET restaurados)");
+'
+fi
+
 if [ -d .next/standalone ]; then
   # Las DEMÁS variables del .env raíz (p. ej. YAPE_PHONE) se PRESERVAN: si se
   # borraran, cualquier arranque desde .next/standalone tras una suite dejaría
@@ -47,7 +69,9 @@ ui_login() {
   for i in 1 2 3; do
     agent-browser close >/dev/null 2>&1   # reinicia el demonio: open solo no recupera pestañas wedged
     agent-browser open "$B" >/dev/null 2>&1
+    agent-browser find role button click --name "Aceptar" >/dev/null 2>&1 || true   # el banner de cookies reaparece tras cookies clear: hay que aceptarlo ANTES de Entrar
     agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1   # el modal debe estar abierto E HIDRATADO antes de llenar (en dev, React tarda)
     agent-browser find label "Username" fill "$U" >/dev/null 2>&1
     agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
     agent-browser press Enter >/dev/null 2>&1

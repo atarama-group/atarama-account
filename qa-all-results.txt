@@ -10,13 +10,13 @@ SUITE: smoke-test.sh
 {"ok":true,"database":"up","schema":"ok"}
 == landing: GET / ==
 HTTP 200 (esperado 200)
-== register: POST /api/auth/register (smoketest9819) ==
-HTTP 201 {"username":"smoketest9819","role":"user"}
+== register: POST /api/auth/register (smoketest12722) ==
+HTTP 201 {"username":"smoketest12722","role":"user"}
 == me con cookie: GET /api/auth/me (rol esperado: user) ==
-{"username":"smoketest9819","role":"user","createdAt":"2026-11-15T12:25:40.248Z"}
+{"username":"smoketest12722","role":"user","createdAt":"2026-11-16T00:22:26.128Z"}
 HTTP 200
 == login: POST /api/auth/login ==
-{"username":"smoketest9819"}
+{"username":"smoketest12722"}
 200
 == logout: POST /api/auth/logout ==
 {"ok":true}
@@ -182,7 +182,7 @@ OK  - opt-out sin sesión (401)
 OK  - peón registrado y con sesión
 OK  - owner registrado
 OK  - promovido a owner
-OK  - peón con correo peon45582@qa.test
+OK  - peón con correo peon88607@qa.test
 == 3. Export con sesión: ZIP válido y datos.json REAL ==
 OK  - export con sesión (200)
 OK  - el cuerpo es un ZIP (magic PK)
@@ -395,7 +395,7 @@ OK  - .env del standalone sin restos de proveedores
 
 == 1. Registro: la app nace con SU clave de cobro (atpa_) ==
 ok
-OK  - alta devuelve paymentKey (UNA vez): atpa_kxvbRa3K…
+OK  - alta devuelve paymentKey (UNA vez): atpa_MoxNRLV6…
 OK  - alta sigue devolviendo emailKey
 OK  - GET apps sin clave de cobro cruda
 OK  - GET apps muestra el prefijo atpa_ de la clave
@@ -441,7 +441,7 @@ OK  - borrar de nuevo → 404 (404)
 
 == 6. Límite por clave: 20/min ==
 OK  - la 21ª petición en el minuto → 429 (429)
-OK  - Retry-After presente (57 s)
+OK  - Retry-After presente (55 s)
 
 == 7. El .env también sirve: MERCADOPAGO_ACCESS_TOKEN y RESEND_API_KEY ==
 OK  - GET detecta el token del entorno
@@ -513,7 +513,7 @@ SUITE: qa-historial.sh
 ──────────────────────────────────────────────
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
-== 1. Usuarios QA (A=qaact5655, B=qaactb5655) ==
+== 1. Usuarios QA (A=qaact8729, B=qaactb8729) ==
 OK  - usuario A registrado
 OK  - sesión A capturada
 OK  - usuario B registrado con sesión
@@ -568,7 +568,7 @@ qa_ses no existia
 ✅ PASS: login fallido → 401 (y quedará en el historial)
 ✅ PASS: A: 2 sesiones (registro + login)
 ✅ PASS: A: ve 3 sesiones activas
-✅ PASS: B_ID localizado (d01fc1ad-350d-417a-96cd-e3ed0797f736)
+✅ PASS: B_ID localizado (fe128849-407d-4c3e-87dc-dbec1ca457f8)
 ✅ PASS: A revoca la sesión de B → 200
 ✅ PASS: B: sesión revocada → /me 401
 ✅ PASS: A: lista vuelve a 2 sesiones
@@ -590,3 +590,733 @@ qa_ses no existia
 ❌ FAIL: UI: el menú aún lista Sesiones
 ❌ FAIL: UI: falta el botón de sesiones
 ❌ FAIL: UI: falta el botón de contraseña
+❌ FAIL: UI: el modal no muestra la sesión actual
+❌ FAIL: UI: historial vacío
+❌ FAIL: UI: sin toast de cierre
+❌ FAIL: la sesión ajena sigue viva: 200
+❌ FAIL: UI: la ficha propia desapareció
+qa_ses eliminado (con sesiones y actividad)
+
+════════ RESULTADO: 23 PASS / 9 FAIL ════════
+== VEREDICTO qa-sesiones.sh: FAIL
+──────────────────────────────────────────────
+SUITE: qa-delete.sh
+──────────────────────────────────────────────
+== 0. Entorno: postgres + servidor standalone ==
+OK  - server arriba
+OK  - escenario: saldo + libro + comprobante pendiente
+OK  - escenario: 1 ticket en BD
+OK  - sin contraseña → 400 (cuerpo inválido)
+OK  - contraseña errónea → 400
+OK  - un admin NO puede eliminar su cuenta desde el panel → 403
+OK  - cuenta con 2FA: eliminar SIN código → 403
+OK  - código erróneo → 403
+OK  - contraseña + TOTP → eliminada
+OK  - borrado total: User/Sesiones/Actividad/Recovery/Créditos/Libro/Tickets/OIDC = 0 filas
+OK  - la cookie del eliminado ya no sirve → 401
+OK  - el username queda libre para re-registro
+OK  - sin 2FA: contraseña sola → eliminada
+OK  - el comprobante con imagen desapareció de la BD
+
+════════ RESULTADO: 14 PASS / 0 FAIL ════════
+== VEREDICTO qa-delete.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-2fa.sh
+──────────────────────────────────────────────
+qa_2fa no existía
+✅ PASS: servidor arriba + schema ok
+✅ PASS: registro qa_2fa
+✅ PASS: estado inicial: desactivada, 0 códigos
+✅ PASS: setup: secreto base32 + URI otpauth correcta
+✅ PASS: enable con código erróneo → 400
+✅ PASS: enable: 10 códigos de recuperación formato XXXX-XXXX
+✅ PASS: estado: activada con 10 códigos
+✅ PASS: secreto TOTP cifrado en BD (prefijo v1:, sin base32 en claro)
+✅ PASS: login: pide segundo paso (twoFactorRequired + reto)
+✅ PASS: login 2FA: aún no hay sesión (sin cookie)
+✅ PASS: /me con solo contraseña → 401
+✅ PASS: reto manipulado → 401
+✅ PASS: código TOTP erróneo → 401
+✅ PASS: verify con TOTP correcto → entra
+✅ PASS: /me tras verify → 200
+✅ PASS: anti-replay: el mismo código de 30 s → 401
+✅ PASS: anti-replay: código del paso siguiente → entra
+✅ PASS: recuperación: 1er uso entra
+✅ PASS: recuperación: reutilización → 401 (un solo uso)
+✅ PASS: recuperación: otro código distinto entra
+✅ PASS: contador: quedan 8 códigos
+✅ PASS: desactivar con contraseña errónea → 400
+✅ PASS: desactivar con código erróneo → 400
+✅ PASS: desactivar: contraseña + TOTP → ok
+✅ PASS: estado tras desactivar: sin 2FA y 0 códigos
+✅ PASS: sin 2FA el login entra directo (sin reto)
+✅ PASS: regenerar: 10 códigos nuevos
+✅ PASS: los códigos ANTIGUOS ya no valen → 401
+✅ PASS: los códigos NUEVOS valen
+✅ PASS: historial registra '2fa_enabled'
+✅ PASS: historial registra '2fa_disabled'
+✅ PASS: historial registra '2fa_recovery_regenerated'
+✅ PASS: historial: login con 2FA queda detallado
+✅ PASS: UI: tras credenciales aparece el paso 2FA
+✅ PASS: UI: verify con TOTP entra al panel
+✅ PASS: UI: tarjeta muestra 2FA activada
+✅ PASS: UI: modal de opciones de 2FA abierto
+✅ PASS: UI: desactivada desde el modal
+✅ PASS: UI: modal de alta con QR abierto
+✅ PASS: UI: secreto visible para alta manual (base32 de 32)
+✅ PASS: UI: activada y muestra códigos de recuperación
+✅ PASS: UI: 10 códigos de recuperación en el grid
+✅ PASS: UI: tras el alta queda activada con contador
+✅ PASS: fase C: ráfaga de códigos erróneos → 429 ( 401 401 401 401 401 401 401 401 401 429 429 429)
+✅ PASS: fase D: user_up con 2FA activa y 10 códigos
+✅ PASS: D1a cambiar contraseña SIN código → 403
+✅ PASS: D1b código erróneo → 403
+✅ PASS: D1c contraseña actual + TOTP → 200 (sesión viva)
+✅ PASS: D1d con CÓDIGO DE RECUPERACIÓN → 200 (y se gasta)
+✅ PASS: D1e quedan 9 códigos (el de recuperación se gastó)
+✅ PASS: D2a cerrar las demás sesiones SIN código → 403
+✅ PASS: D2b con TOTP → 200 (mismo código reutilizado: sin anti-replay, decisión documentada)
+✅ PASS: D2c vaciar historial SIN código → 403
+✅ PASS: D2d vaciar historial con TOTP → 200
+✅ PASS: D2e cambiar correo SIN código → 403
+✅ PASS: D2f cambiar correo con TOTP → 200
+✅ PASS: D4a admin con 2FA: cambiar rol SIN código → 403
+✅ PASS: D4b con TOTP → 200
+✅ PASS: D5a saldo SIN código → 403
+✅ PASS: D5b saldo +S/ 3 con TOTP → 200
+✅ PASS: D5c el saldo real quedó en 300
+❌ FAIL: D6a (código 403): {"error":"La recarga externa no está disponible."}
+❌ FAIL: D6b: 308
+❌ FAIL: D6c: 308
+✅ PASS: D6d cortar sesiones de una cuenta SIN código → 403
+✅ PASS: D6e cortar sesiones con TOTP → 200
+✅ PASS: D7 admin SIN 2FA edita sin código → 200 (política actual)
+✅ PASS: D8 cerrar la sesión PROPIA (logout) sin código → 200
+qa_2fa eliminado (con sesiones, actividad y códigos)
+
+════════ RESULTADO: 65 PASS / 3 FAIL ════════
+== VEREDICTO qa-2fa.sh: FAIL
+──────────────────────────────────────────────
+SUITE: qa-modal.sh
+──────────────────────────────────────────────
+qa_modal no existia
+✅ PASS: servidor arriba
+✅ PASS: health: schema ok
+✅ PASS: registro qa_modal
+✅ PASS: login y redirección al panel
+✅ PASS: página Seguridad cargada (logueado)
+✅ PASS: Seguridad sin formulario inline (solo tarjeta)
+✅ PASS: no hay #current-password hasta abrir el modal
+✅ PASS: modal abre con el campo de contraseña actual
+✅ PASS: A1: contraseña actual incorrecta → error
+✅ PASS: A1: modal sigue abierto tras el error
+✅ PASS: A2: contraseña débil → botón deshabilitado
+✅ PASS: A3: nueva igual a actual → aviso + botón off
+✅ PASS: A4: generador crea contraseña de 16 caracteres
+✅ PASS: A5a: al cambiar de modo la nueva se limpia
+✅ PASS: A5b: cambio de contraseña exitoso (toast)
+✅ PASS: A5c: el modal se cerró al guardar
+✅ PASS: A6: al reabrir, campos vacíos (reset)
+✅ PASS: A7a: la contraseña VIEJA ya no entra
+✅ PASS: A7b: la contraseña NUEVA entra
+✅ PASS: login API con cookie jar
+✅ PASS: B1: current incorrecta → 400
+✅ PASS: B2: nueva igual a actual → 400
+✅ PASS: B3: nueva débil → 400 (zod)
+✅ PASS: B4: cambio válido → 200
+✅ PASS: B5: rate limit → 429 al sexto intento
+qa_modal eliminado
+
+════════ RESULTADO: 25 PASS / 0 FAIL ════════
+== VEREDICTO qa-modal.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-admin.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone (build reciente) ==
+OK  - server listo
+== 1. Usuarios: admin (A=qaadm89299) y peón sin permisos (B=qapeon89299) ==
+OK  - admin registrado
+OK  - promovido a admin en la BD
+OK  - sesión del admin capturada
+OK  - peón registrado
+OK  - sesión del peón capturada
+== 2. Relleno: 24 cuentas sintéticas para probar la paginación ==
+OK  - 24 cuentas insertadas
+== 3. API admin/users: permisos ==
+OK  - sin sesión: 401
+OK  - cuenta user: 403 (no ve el panel)
+OK  - page=0 rechazado (400)
+== 4. API admin/users: paginación y orden desc ==
+OK  - página 1: 20 usuarios (pageSize por defecto 20)
+OK  - pages = ceil(total/20) = 8 (total 155)
+OK  - orden desc por creación verificado
+OK  - cada usuario trae su saldo de créditos
+OK  - el primero de la tabla es la cuenta más nueva de la BD (qafill89299001)
+OK  - página 2: 20 usuarios
+OK  - pageSize=999 se fija al máximo 50
+OK  - última página (8) tiene contenido
+== 5. API sesiones: cerrar la sesión propia ==
+OK  - jti de la sesión propia obtenido
+OK  - DELETE de la sesión propia → currentClosed
+OK  - tras cerrarla, la cookie ya no vale (401)
+OK  - sesión del admin renovada
+== 6. Navegador: admin ve la sección Admin y la tabla ==
+OK  - login del admin en el navegador
+OK  - la barra lateral muestra Admin → Usuarios
+OK  - la tabla de usuarios carga
+OK  - tabla página 1: 20 filas
+OK  - Siguiente → página 2 con 20 filas
+OK  - Anterior → vuelta a página 1
+== 7. Navegador: el peón no ve Admin ni entra por la URL ==
+OK  - login del peón
+OK  - el peón NO ve la sección Admin
+OK  - por URL lo devuelve al panel (http://localhost:3000/panel)
+== 8. Navegador: cerrar la sesión propia desde el modal de sesiones ==
+OK  - el modal de sesiones abre
+OK  - la sesión propia tiene su botón Cerrar y salir
+OK  - cerrarse a sí mismo devuelve a la portada
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-admin.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-admin-edit.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone (build reciente) ==
+OK  - server listo
+== 1. Cuentas de prueba (admin, owner, peón, soporte y objetivo) ==
+OK  - admin registrado y con sesión
+OK  - promovido a admin
+OK  - owner registrado y con sesión
+OK  - promovido a owner
+OK  - peón registrado
+OK  - cuenta objetivo registrada
+OK  - soporte registrado
+OK  - promovido a soporte
+OK  - 17 cuentas de relleno (la página 1 queda llena)
+== 2. GET /api/admin/users: permisos y canEdit por fila ==
+OK  - sin sesión: 401
+OK  - cuenta user: 403
+OK  - el soporte ve la tabla sin botones (canEdit=false en todas)
+OK  - un admin NO puede editar a un owner (canEdit=false)
+OK  - un admin SÍ puede editar cuentas normales (canEdit=true)
+OK  - un owner SÍ puede editar a otro owner (canEdit=true)
+OK  - un owner SÍ puede editar a un admin (canEdit=true)
+OK  - lastLoginAt sellado en el registro (última conexión real)
+== 3. PATCH: permisos por rol ==
+OK  - PATCH sin sesión: 401
+OK  - el peón (user) no puede editar: 403
+OK  - el soporte tampoco puede editar: 403
+OK  - el admin NO puede editar a un owner: 403
+OK  - el owner SÍ edita a un admin (correo puesto): 200
+== 4. PATCH: unicidad y validación ==
+OK  - username repetido: 409 con campo
+OK  - username reservado: 409
+OK  - correo repetido en otra cuenta: 409 con campo
+OK  - correo mal formado: 400
+OK  - sin cambios que aplicar: 400
+== 5. PATCH: cambios reales (username, correo y contraseña) ==
+OK  - username + correo cambiados: 200
+OK  - correo vacío lo quita de la cuenta: 200
+OK  - la cuenta queda sin correo en la BD
+OK  - contraseña puesta por el admin: 200 con 2 sesión(es) cerradas
+OK  - la sesión vieja del peón quedó revocada (401)
+OK  - el peón entra con la contraseña nueva
+OK  - contraseña que contiene el username: 400 con campo
+== 5b. PATCH: gestión de roles (admin jamás asigna admin ni owner) ==
+OK  - el admin baja a una cuenta user a Soporte: 200
+OK  - la BD refleja el rol support
+OK  - el admin NO asigna Admin: 403 con campo
+OK  - el admin NO asigna Owner: 403
+OK  - rol desconocido del escalafón: 400
+OK  - el owner SÍ asigna Admin: 200
+OK  - la BD refleja admin
+OK  - el owner SÍ crea otro owner (soporte→owner): 200
+OK  - la BD refleja el owner nuevo
+OK  - el soporte vuelve a su sitio (directo en BD)
+OK  - el owner no cambia SU propio rol: 403 con campo
+OK  - el admin tampoco (a sí mismo): 403
+OK  - la cuenta objetivo entra (rol admin vigente)
+OK  - cambiar el rol cierra las sesiones de la cuenta (1)
+OK  - la sesión de la cuenta editada quedó revocada (401)
+OK  - role_changed en el historial de la cuenta editada
+== 5c. PATCH: suspensión de cuentas (los admins no se suspenden entre ellos) ==
+OK  - el owner suspende una cuenta user: 200 con 1 sesión(es) cerradas
+OK  - la BD marca suspendedAt
+OK  - las sesiones de la suspendida murieron (401)
+OK  - la cuenta suspendida no entra: 403 con mensaje claro
+OK  - el owner reactiva la cuenta: 200 y BD limpia
+OK  - el objetivo promovido a admin (para probar admin→admin)
+OK  - un admin NO suspende a otro admin: 403 con campo
+OK  - el owner SÍ suspende a un admin: 200
+OK  - soporte promovido a owner (para probar owner→owner)
+OK  - las cuentas owner NO se suspenden (ni por el owner): 403
+OK  - el soporte vuelve a su sitio (directo en BD)
+OK  - nadie suspende su PROPIA cuenta (owner): 403
+OK  - nadie suspende su PROPIA cuenta (admin): 403
+OK  - el admin-suspendido reactivado: 200
+OK  - el objetivo vuelve a user (limpieza)
+OK  - account_suspended y account_unsuspended en el historial
+== 6. Sesiones de un usuario (GET/DELETE) ==
+OK  - GET sesiones sin sesión: 401
+OK  - un peón no gestiona sesiones ajenas: 403
+OK  - el admin ve las sesiones vivas del peón
+OK  - el admin cierra UNA sesión del peón
+OK  - el peón quedó fuera tras el cierre (401)
+OK  - la cuenta objetivo entra con su username nuevo
+OK  - cerrar TODAS las sesiones del objetivo (2)
+OK  - el admin NO toca las sesiones de un owner: 403
+== 7. Rutas: redirects y 404 limpio ==
+OK  - /my-account redirige a /panel
+OK  - /my-account/admin/usuarios → /panel/admin/usuarios
+OK  - /panel con sesión se renderiza (sin redirect)
+OK  - /panel sin sesión va a la portada
+OK  - opción desconocida /panel/user/foo sin datos (HTTP 200)
+OK  - opción admin desconocida /panel/admin/bar sin datos (HTTP 200)
+== 8. Navegador: owner edita desde la tabla y abre sesiones ==
+OK  - login del owner en el navegador
+OK  - la barra lateral muestra Admin → Usuarios
+OK  - la tabla de usuarios carga con las 3 columnas
+OK  - 4 cabeceras: usuario, última conexión, creación y acciones
+FAIL- filas: 5
+FAIL- botones Editar: 0
+OK  - el modal de edición abre
+OK  - el owner ve las 4 opciones de rol en el modal
+OK  - el modal apilado de sesiones abre
+OK  - hay botones para cerrar sesiones (1)
+OK  - guardado con toast de confirmación
+OK  - el badge del rol nuevo se ve en la tabla
+OK  - el badge Suspendida se ve en la tabla
+== 8b. Navegador: el admin solo ve Soporte y Usuario en el selector de rol ==
+OK  - login del admin en el navegador
+OK  - el modal de edición abre para el admin
+OK  - el admin ve SOLO 2 opciones de rol (Soporte y Usuario)
+OK  - el admin ve el aviso de suspensión en el modal
+== 8c. Reactivación desde el API (limpieza del primer toggle) ==
+OK  - la cuenta suspendida en el navegador queda reactivada
+== 9. Navegador: el peón no ve Admin ni entra por URL ==
+OK  - login del peón (contraseña puesta por el admin)
+OK  - el peón NO ve la sección Admin
+OK  - por URL lo devuelve al panel (http://localhost:3000/panel)
+== RESULTADO: HAY-FALLOS ==
+== VEREDICTO qa-admin-edit.sh: FAIL
+──────────────────────────────────────────────
+SUITE: qa-email.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone (build reciente) ==
+OK  - server listo
+OK  - EmailConfig limpia al empezar
+== 1. Cuentas de prueba (owner, admin, soporte y peón) ==
+OK  - owner registrado y con sesión
+OK  - promovido a owner
+OK  - admin registrado y promovido
+OK  - soporte registrado y promovido
+OK  - peón registrado (cuenta user)
+== 2. Permisos: solo owner/admin tocan el Email ==
+OK  - sin sesión: 401
+OK  - el peón (user): 403
+OK  - el soporte: 403 (no configura infraestructura)
+OK  - el admin: 200
+OK  - el peón NO puede guardar: 403
+== 3. Estado inicial: tres proveedores, ninguno configurado ==
+OK  - 3 proveedores sin configurar
+OK  - orden de las tarjetas: Resend, Brevo, SMTP
+== 4. Guardar Resend: validación y cifrado ==
+OK  - sin API key: 400
+OK  - API key sin prefijo re_: 400
+OK  - Resend guardado: 200
+OK  - GET muestra resumen enmascarado con el remitente
+OK  - la API key NUNCA vuelve en la respuesta
+OK  - en BD está cifrado (v1:, nada en claro)
+== 5. Activación exclusiva: solo UN servicio envía ==
+OK  - activar sin configuración: 400
+OK  - Brevo guardado
+OK  - Resend activo
+OK  - activar Brevo apaga a Resend (exclusivo)
+== 6. Fusión: API key vacía = conservar la guardada ==
+OK  - guardado con key vacía: 200
+OK  - misma key enmascarada + fromEmail/fromName actualizados
+== 7. Borrar configuración ==
+OK  - DELETE resend: 200
+OK  - Resend vuelve a estar sin configurar
+OK  - DELETE sin configuración: 404
+== 8. Historial: los cambios de email quedan registrados ==
+OK  - email_config en el historial del owner
+== 9. Navegador: tiles, modal y badge ==
+OK  - login del owner en el navegador
+OK  - la barra lateral del owner muestra Email
+OK  - las tarjetas de proveedores cargan
+OK  - el click en la flecha abre el modal de variables
+OK  - guardado con toast de confirmación
+OK  - activado con toast
+OK  - el tile muestra el badge Activo
+OK  - y en la API: Resend configurado y activo
+OK  - el soporte NO ve Email en su barra lateral
+OK  - por URL al soporte lo devuelve al panel (http://localhost:3000/panel)
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-email.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-email-send.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone (build reciente) ==
+OK  - server listo
+OK  - EmailConfig, claves de email/cobro y OIDC limpios
+== 1. Cuentas y proveedor activo (Resend con key de prueba) ==
+OK  - owner registrado y con sesión
+OK  - promovido a owner
+OK  - peón registrado (cuenta user)
+OK  - Resend configurado (key de prueba)
+OK  - Resend activo
+== 2. Aplicaciones: registrar una app = client_id + clave email ==
+OK  - sin sesión: 401
+OK  - el peón no ve claves: 403
+OK  - crear claves en Email ya NO existe: 405 (solo listado)
+OK  - app registrada: client_id app_ + client_secret + emailKey atma_, UNA vez
+OK  - nombre duplicado: 400
+OK  - redirect_uri http FUERA de localhost: 400
+OK  - nombre con acentos y ñ aceptado
+OK  - tercera app creada (CRM)
+OK  - listado: 3 claves, SIN la cruda, prefijo visible, sin uso
+OK  - en BD solo vive el SHA-256 de la clave
+OK  - peón promovido a admin
+OK  - admin no ve Aplicaciones: 403
+OK  - admin no registra apps: 403
+OK  - admin NO escribe credenciales de email (owner-only)
+OK  - peón devuelto a user
+OK  - app CRM revocada (y su clave email con ella)
+== 3. Endpoint de apps: autenticación ==
+OK  - sin Authorization: 401
+OK  - clave desconocida: mismo 401 (sin pistas)
+OK  - clave REVOCADA: mismo 401
+OK  - esquema 'bearer' en minúsculas autentica (RFC 7235)
+== 4. Endpoint de apps: cuerpo estricto (con clave válida) ==
+OK  - sin to/subject/cuerpo: 400
+OK  - to inválido: 400
+OK  - 26 destinos: 400 (máx. 25)
+OK  - asunto vacío: 400
+OK  - asunto en blanco (solo espacios): 400
+OK  - sin text ni html: 400
+OK  - campo 'from' desconocido: 400 (nadie suplanta al remitente)
+OK  - html > 60 KB: 400
+OK  - cuerpo > 128 KB: 413
+== 5. Envío real: la petición llega AL PROVEEDOR (key falsa → rechazo limpio) ==
+OK  - 502 con error del proveedor, SIN filtrar la API key
+== 6. Límite por clave: 20/min ==
+OK  - app RateTest creada (con su clave)
+OK  - la 21ª petición en un minuto: 429 con Retry-After
+== 7. Envío manual de Admin · Email ==
+OK  - manual sin sesión: 401
+OK  - manual peón: 403
+OK  - manual to inválido: 400
+OK  - manual llega al proveedor (502 con key falsa)
+== 8. Auditoría en el historial ==
+OK  - email_send (manual Y de apps, sin userId) y oidc_app registrados
+== 9. Navegador: Email read-only + Aplicaciones con registro ==
+OK  - login del owner
+OK  - listado de claves visible
+OK  - la clave de la app registrada se lista (solo prefijo)
+OK  - el botón 'Generar clave' ya no existe en Email
+OK  - sección Aplicaciones del owner visible
+OK  - los 3 secretos se muestran una sola vez
+OK  - client_id, secreto y clave email visibles con botón de copiar
+OK  - la app queda listada
+OK  - el envío manual muestra el resultado real del proveedor
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-email-send.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-oidc.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone (build reciente) ==
+OK  - server listo
+OK  - tablas OIDC limpias
+== 1. Cuentas, registro de app, discovery y JWKS ==
+OK  - owner registrado y con sesión
+OK  - promovido a owner
+OK  - usuario normal registrado
+OK  - admin registrado
+OK  - promovido a admin
+OK  - app registrada: client_id + client_secret + emailKey, UNA vez
+OK  - admin NO ve Aplicaciones: 403 (owner-only)
+OK  - admin NO registra apps: 403
+OK  - discovery OIDC completo (issuer, endpoints, RS256)
+OK  - JWKS público con kid/RS256 (firma verificable sin secretos)
+== 2. authorize: validaciones de la petición ==
+OK  - sin sesión: redirige a /?next= (SSO tras el login)
+OK  - con sesión: redirige al consentimiento /autorizar
+OK  - consentimiento renderiza app y usuario
+OK  - client_id desconocido: 400 SIN redirect
+OK  - redirect_uri no registrado: 400 SIN redirect
+OK  - response_type malo: error OIDC EN EL redirect_uri
+OK  - scope desconocido: error=invalid_scope
+OK  - PKCE plain rechazado (solo S256)
+== 3. Consentimiento: POST authorize ==
+OK  - consent sin sesión: 401
+OK  - código emitido y de vuelta a la app con state intacto
+OK  - código de 32 bytes (base64url)
+== 4. token: canje del código por tokens ==
+OK  - sin client_secret: 401 invalid_client
+OK  - client_secret erróneo: 401
+OK  - redirect_uri distinto al del código: 400 invalid_grant
+OK  - token emitido
+OK  - access_token + id_token + expires_in=3600 + scope
+OK  - id_token RS256 firmado y VERIFICADO contra el JWKS (iss/aud/sub/name/role)
+OK  - código REUTILIZADO: 400 (un solo uso, atómico)
+== 5. userinfo y picture firmada ==
+OK  - userinfo sin token: 401
+OK  - userinfo con token inventado: 401
+OK  - userinfo: id, nombre, imagen y rol — nada más
+OK  - picture con firma forjada: 404
+== 6. PKCE S256 completo (con usuario que TIENE foto) ==
+OK  - el usuario sube su foto (para el claim picture)
+OK  - authorize con PKCE S256 aceptado
+OK  - consent del usuario con challenge guardado
+OK  - token SIN code_verifier cuando hubo challenge: 400
+OK  - code_verifier incorrecto: 400
+OK  - code_verifier correcto: token emitido
+OK  - id_token con nonce íntegro, rol del usuario y picture firmada
+OK  - picture firmada sirve la foto (image/png)
+== 7. Código expirado (5 min) ==
+OK  - código caducado: 400 invalid_grant
+== 8. Cuenta suspendida no autoriza ==
+OK  - cuenta suspendida: consent 401
+OK  - reactivada: su access_token sigue vivo (1 h)
+== 9. App revocada: cliente + clave + tokens mueren ==
+OK  - owner revoca la app
+OK  - authorize con cliente revocado: 400
+OK  - los access tokens vivos de la app quedan revocados: 401
+OK  - la clave email de la app revocada: 401
+== 10. Auditoría del login federado ==
+OK  - oidc_login (consentimientos) y oidc_app (gestión) en el historial
+OK  - el usuario ve en SU historial: «Autorizaste «App Login QA»»
+== 11. Navegador: flujo completo de inicio federado ==
+OK  - tras el login: consentimiento de la app (SSO real)
+OK  - de vuelta en la app: /cb?code=…&state=st11 (capturado por el callback)
+OK  - el código del navegador canjea tokens (fin del flujo federado)
+OK  - id_token del flujo de navegador verificado (usuario, rol, nonce)
+== 12. Aplicaciones conectadas: consentimiento → SSO silencioso → desconectar ==
+OK  - primera vez: consentimiento y tokens
+OK  - lista de conectadas: app + fechas
+OK  - SSO silencioso: código directo sin consentimiento
+OK  - el código silencioso canjea (autorización renovada)
+OK  - desconectar: 200
+OK  - «App Conectadas» fuera de la lista
+OK  - los tokens de la app desconectada: 401
+OK  - tras desconectar: consentimiento de nuevo
+OK  - oidc_disconnect en el historial
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-oidc.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-pentest.sh
+──────────────────────────────────────────────
+== 0. Entorno: postgres + servidor standalone ==
+OK  - server listo
+OK  - AUTH_SECRET de QA estable
+OK  - pre-limpieza de restos anteriores
+
+== A. Pre-autenticación: enumeración, timing y falsificaciones ==
+OK  - A1 enum: código igual existente/inexistente (401/401)
+OK  - A1 enum: mensaje idéntico ({"error":"Usuario o contraseña incorrectos."})
+OK  - A2 timing: ratio existente/inexistente = 1.01 (<1.8)
+OK  - A3 rotación de IP → throttle por CUENTA (429)
+OK  - A3b límite por IP → 429 (429)
+OK  - A3c Retry-After presente (298 s)
+OK  - A4a JWT alg:none rechazado (401)
+OK  - A4b firma con secreto falso rechazada (401)
+OK  - A4c payload manipulado rechazado (401)
+OK  - A5a username duplicado no se registra
+OK  - A5b username con espacio rechazado
+OK  - A5c owner-claim documentado: registrar owner → 201 (sembrar antes de exponer) (201)
+OK  - A6 cuerpo de 70 KB → 413 (413)
+OK  - A7 Content-Length mentiroso → rechazado sin reservar (HTTP/1.1 400 Bad Request)
+OK  - A8a GET a login → 405 (405)
+OK  - A8b ruta inexistente → 404 (404)
+OK  - A8c 404 sin stack traces
+
+== B. OIDC: replay, PKCE, redirecciones y suplantación de firmas ==
+ok
+ok
+ok
+ok
+OK  - B0 app registrada (app_a3Fd_bGW1-wPEVHqD-Y_hV_s)
+OK  - B1 sin sesión → 302 a /?next= (302)
+OK  - B1b redirige a portada con next
+OK  - B2 redirect_uri variante rechazada
+OK  - B3 redirect_uri con fragmento rechazada
+OK  - B4 consentimiento mostrado
+OK  - B4b código emitido
+OK  - B4c state devuelto intacto (6trhddj4HJOJEy4Y)
+OK  - B5 canje legítimo → 200 (200)
+OK  - B5b access_token + id_token emitidos
+OK  - B6 replay del código rechazado (400)
+OK  - B6b error RFC (invalid_grant)
+OK  - B7 redirect_uri distinta en canje → rechazo (invalid_grant)
+OK  - B8a canje sin code_verifier → rechazo (invalid_grant)
+OK  - B8b verifier equivocado → rechazo (invalid_grant)
+OK  - B9a secret erróneo → 401 (401)
+OK  - B9b client desconocido → 401 (igual de genérico) (401)
+OK  - B10a JWKS expone RS256
+OK  - B10b issuer correcto
+OK  - B10c id_token: firma+iss+aud+nonce válidos
+OK  - B11 SSO silencioso: código directo (ya autorizada)
+OK  - B11b desconexión por el usuario → 200 (200)
+OK  - B11c tras desconectar: consentimiento de nuevo
+OK  - B12a userinfo con access_token fresco → 200 (200)
+OK  - B12b foto con firma inventada NO se sirve
+OK  - B12c foto con exp vencida NO se sirve
+OK  - B13 token de cuenta suspendida → 401 (no sobrevive) (401)
+
+== C. Con sesión de usuario: IDOR, foto y sesiones ajenas ==
+OK  - C1 admin/users → 403 sin ser staff
+OK  - C1 admin/email → 403 sin ser staff
+OK  - C1 admin/email/keys → 403 sin ser staff
+OK  - C1 admin/aplicaciones → 403 sin ser staff
+OK  - C2 PATCH admin/users como usuario → 403 (403)
+OK  - C3 revocar sesión ajena rechazado (404)
+OK  - C3b la sesión ajena sigue viva (200)
+OK  - C4 GIF disfrazado de PNG → 415 (415)
+OK  - C4b PNG real (por magia) aceptado (200)
+OK  - C5a contraseña actual errónea → 400 (400)
+OK  - C5b nueva débil → 400 (400)
+OK  - C6 historial solo propio
+
+== D. Escalada de rol y abuso de privilegios de staff ==
+OK  - D1a admin suspende a owner → 403 (403)
+OK  - D1b admin cambia password de owner → 403 (403)
+OK  - D1c admin ve sesiones de owner → 403 (403)
+OK  - D2a admin asigna admin a soporte → 403 (403)
+OK  - D2b admin suspende a otro admin → 403 (403)
+OK  - D2c admin asigna owner → 403 (403)
+OK  - D3a support lista usuarios (solo lectura) → 200 (200)
+OK  - D3b support envía email → 403 (403)
+OK  - D4 admin registra app → 403 (403)
+OK  - D5 sesión de admin suspendido → 401 inmediato (401)
+
+== E. Owner: secretos de apps, configuración de email y claves ==
+OK  - E1 GET apps sin claves crudas
+OK  - E1b GET apps sin client_secret
+OK  - E2a GET config → 200 (200)
+OK  - E3a revocar app → 200 (200)
+OK  - E3b clave tras revocar app → 401 (401)
+OK  - E3c access_token tras revocar app → 401 (401)
+OK  - E4 asunto con CRLF rechazado sin detalle interno
+OK  - E4b el Bcc inyectado no pasó como envío válido
+OK  - E5a campo from desconocido → 400 (400)
+
+== F. Owner-operacional: logs, rotación de secreto y resiliencia ==
+OK  - F1 logs sin claves de API
+OK  - F1b logs sin client_secret
+OK  - F2 health → 200 (200)
+OK  - F2b health reporta base de datos
+OK  - F3a tras rotar: sesión vieja → 401 (401)
+OK  - F3b tras rotar: login funciona (200)
+OK  - F3c sesión nueva válida tras rotación (200)
+OK  - F3d servidor restaurado con secreto original (200)
+
+== PM. Pagos: claves de cobro, roles, importes y exfiltración ==
+OK  - PM0 el alta entrega la clave de cobro (una sola vez)
+OK  - PM1 cobro sin clave → 401 (401)
+OK  - PM2 clave truncada → 401 (401)
+OK  - PM3 clave de EMAIL en el endpoint de COBRO → 401 (401)
+OK  - PM4 usuario corriente lee la config de pagos → 403 (403)
+OK  - PM5 soporte intenta ESCRIBIR credenciales de cobro → 403 (403)
+OK  - PM6 admin crea enlace de prueba → 403 (solo owner) (403)
+OK  - PM7 soporte lista las claves de cobro → 403 (403)
+OK  - PM8 importe 1e999 (Overflow de JSON) → 400 (400)
+OK  - PM9 importe NEGATIVO → 400 (400)
+OK  - PM10 cambio de divisa por campo extra → 400 (cuerpo estricto) (400)
+OK  - PM11 backUrl javascript: → 400 (400)
+OK  - PM12 importe válido 19.99 pasa el filtro (regresión coma flotante) → 503 (503)
+OK  - PM13 token MALFORMADO rechazado → 400 (400)
+OK  - PM14 token válido se guarda → 200 (200)
+OK  - PM15 el GET no devuelve el token (solo enmascarado)
+OK  - PM16 cobro con token falso llega AL PROVEEDOR → 502 (502)
+OK  - PM17 error del proveedor truncado y sin secretos
+OK  - PM18 restaurar: config borrada → 200 (200)
+OK  - PM19 revocar la app víctima → 200 (200)
+OK  - PM20 la clave de cobro muere con la app → 401 (401)
+
+== CS. Créditos: simulador cerrado, claves y cuerpos hostiles ==
+OK  - CS0 app registrada con clave de cobro
+OK  - CS1 simulate SIN CREDITS_SIM → 404 (no existe) (404)
+OK  - CS2 webhook forjado sin proveedor → 503 (MP reintenta; nada se abona) (503)
+OK  - CS3 webhook sin data.id → 400 (400)
+OK  - CS4 gasto de créditos sin clave → 401 (401)
+OK  - CS5 clave de cobro truncada → 401 (401)
+OK  - CS6 clave de EMAIL gastando CRÉDITOS → 401 (401)
+OK  - CS7 sesión de USUARIO en el endpoint de apps → 401 (401)
+OK  - CS8 gasto sobre usuario inexistente → 404 (404)
+OK  - CS9 créditos sin sesión → 401 (401)
+OK  - CS10 recarga sin sesión → 401 (401)
+OK  - CS11 balance sin userId (con clave válida) → 400 (400)
+OK  - CS12 balance de usuario inexistente → 404 (404)
+
+== X. Transversal v5: homoglifos, coerción, reembolsos y cookie ==
+OK  - X-UN1 'admın' (i sin punto U+0131) → 400 (charset) (400)
+OK  - X-UN2 'аdmin' (a cirílica U+0430) → 400 (400)
+OK  - X-UN3 'admin' con espacio de ancho cero U+200B → 400 (400)
+OK  - X-UN4 'OWNER' en mayúsculas (reservado tras lowercase) → 409 (409)
+OK  - X-TC1 userId como ARRAY → 400 (400)
+OK  - X-TC2 amount como STRING → 400 (400)
+OK  - X-TC3 amount INFINITO (1e309) → 400 (400)
+OK  - X-TC4 username como OBJETO → 400 (nada de noSQL) (400)
+OK  - X-TC5 transactionId como OBJETO → 400 (400)
+OK  - X-CR0 proveedor falso configurado → 200 (200)
+OK  - X-CR1 webhook de reembolso FORJADO → 200 sin efectos (200)
+OK  - X-CR2 payment.updated de pago inexistente → 200 sin efectos (200)
+OK  - X-CR3 webhook con JSON roto → 400 (cuerpo inservible) (400)
+OK  - X-CR4 limpieza del proveedor → 200 (200)
+OK  - X-CK0 login de usuario válido → 200 (200)
+OK  - X-CK1 la cookie de sesión es HttpOnly
+OK  - X-CK2 la cookie es SameSite=Lax (CSRF cortado)
+OK  - X-CK3 la cookie es Secure en producción
+OK  - X-AD1 ADMIN envía saldo → 403 (solo el owner) (403)
+OK  - X-AD2 SOPORTE envía saldo → 403 (403)
+OK  - X-AD3 saldo mezclado con campos válidos → 403 (rechazo en bloque) (403)
+OK  - X-AD4 OWNER ajusta el saldo a S/ 20 → 200 (200)
+OK  - X-AD5 el saldo de la víctima es EXACTAMENTE 2000 (2000)
+OK  - X-AD6 owner DEJA EL SALDO NEGATIVO a propósito → 200 (200)
+OK  - X-AD7 gasto con saldo negativo → 402 (la deuda bloquea) (402)
+OK  - X-AD8 saldo con decimales de céntimo → 400 (400)
+OK  - X-AD9 saldo fuera del rango ±S/ 10 000 → 400 (400)
+OK  - X-AD10 saldo restaurado a 0 → 200 (200)
+OK  - X-AD11 el libro guarda EXACTAMENTE 3 filas type=adjust (+20, −25, +25) (3)
+OK  - X-AD12 la lista de usuarios expone balanceCents para el modal (saldo en la lista)
+OK  - X-DE1 subida SIN sesión → 401 (401)
+OK  - X-DE2 la víctima sube su comprobante → 201 (201)
+OK  - X-DE3 la víctima NO ve la cola admin → 403 (403)
+OK  - X-DE4 ni re-descargar su PROPIA foto → 403 (403)
+OK  - X-DE5 el admin sí descarga la foto → 200 (200)
+OK  - X-DE6 la foto baja con bytes PNG reales (bytea) (89504e47)
+OK  - X-DE7 aceptar SIN monto → 400 (400)
+OK  - X-DE8 el admin acepta S/ 12.50 → 200 (200)
+OK  - X-DE9 el owner RE-revisa → 409 (idempotente entre staff) (409)
+OK  - X-DE10 el saldo de la víctima es EXACTAMENTE 1250 (sin duplicar) (1250)
+OK  - cuentas de prueba eliminadas
+
+════════ PENTEST TODO-RECHAZADO: ningún ataque tuvo éxito ════════
+== VEREDICTO qa-pentest.sh: PASS
+──────────────────────────────────────────────
+SUITE: prod-e2e.sh
+──────────────────────────────────────────────
+== 1. PostgreSQL ==
+OK  - postgres vivo
+== 2. Servidor standalone (NODE_ENV=production, puerto 3000) ==
+   (pid 6194)
+OK  - server listo tras 2s
+== 3. Cabeceras de / ==
+X-Frame-Options: DENY
+Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-R/jwfW9b8vfNnEFASuU0uQ==' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'sel
+== 4. Registro de usuario QA por API (qaprod9449) ==
+   HTTP 201: {"username":"qaprod9449","role":"user"}
+OK  - registro 201
+   cookie de sesión: set-cookie: __Host-atarama_session
+OK  - cookie __Host- en producción
+== 5. Navegador real: el botón Entrar aparece (hidratación) ==
+OK  - botón ENTRAR visible tras hidratar (el bug reportado está muerto)
+== 6. Login completo hasta /panel ==
+OK  - login OK → http://localhost:3000/panel
+== 7. Página 404 (informativo) ==
+1
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO prod-e2e.sh: PASS
+
+══════════ RESUMEN FINAL: 18/21 suites en verde ══════════
+Suites con fallos: qa-sesiones.sh qa-2fa.sh qa-admin-edit.sh (detalle completo arriba)

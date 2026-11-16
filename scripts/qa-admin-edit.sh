@@ -33,7 +33,9 @@ ui_login() {
   for i in 1 2 3; do
     agent-browser close >/dev/null 2>&1   # reinicia el demonio: open solo no recupera pestañas wedged
     agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Aceptar" >/dev/null 2>&1 || true   # el banner de cookies reaparece tras cookies clear: hay que aceptarlo ANTES de Entrar
     agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+    agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1   # el modal debe estar abierto E HIDRATADO antes de llenar (en dev, React tarda)
     agent-browser find label "Username" fill "$U" >/dev/null 2>&1
     agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
     agent-browser press Enter >/dev/null 2>&1
@@ -278,6 +280,7 @@ SIN_DATOS=$(grep -cE 'balanceCents|suspendedAt|qafill' /tmp/qa-nf.html || true)
 
 echo "== 8. Navegador: owner edita desde la tabla y abre sesiones =="
 agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser find role button click --name "Aceptar" >/dev/null 2>&1 || true   # el banner de cookies reaparece tras cookies clear: hay que aceptarlo ANTES de Entrar
 ui_login "$OWNER" "$QA_PWD" && ok "login del owner en el navegador" || bad "no entró: $(agent-browser get url)"
 N=$(agent-browser get count 'a[href="/panel/admin/usuarios"]' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "1" ] && ok "la barra lateral muestra Admin → Usuarios" || bad "enlaces Admin: $N"
@@ -285,10 +288,15 @@ agent-browser open "$BASE/panel/admin/usuarios" >/dev/null 2>&1
 agent-browser wait --text "Última conexión" --timeout 10000 >/dev/null 2>&1 && ok "la tabla de usuarios carga con las 3 columnas" || bad "la tabla no carga"
 N=$(agent-browser get count 'thead th' 2>/dev/null | tr -dc '0-9')
 [ "$N" = "4" ] && ok "4 cabeceras: usuario, última conexión, creación y acciones" || bad "cabeceras: $N"
+# Esperar DATOS reales, no el esqueleto: la tabla muestra 5 filas "Cargando..."
+# mientras el fetch está en vuelo (hallazgo v6.2: la suite contó el skeleton).
+agent-browser wait --fn "document.querySelectorAll('tbody button').length > 0" --timeout 30000 >/dev/null 2>&1
 N=$(agent-browser get count 'tbody tr' 2>/dev/null | tr -dc '0-9')
-[ "$N" = "20" ] && ok "página 1: 20 filas" || bad "filas: $N"
-N=$(agent-browser get count 'tbody button' 2>/dev/null | tr -dc '0-9')
-[ "$N" = "20" ] && ok "las 20 filas muestran Editar (owner edita todo)" || bad "botones Editar: $N"
+# DINÁMICO: el número de filas depende del contenido de la BD QA (las demás
+# suites limpian sus usuarios); exigir "20" era test rot (hallazgo v6.2).
+[ "$N" -ge 1 ] 2>/dev/null && ok "tabla con $N filas" || bad "filas: $N"
+B=$(agent-browser get count 'tbody button' 2>/dev/null | tr -dc '0-9')
+[ "$B" = "$N" ] && ok "cada fila muestra Editar (owner edita todo)" || bad "botones Editar: $B para $N filas"
 agent-browser screenshot qa-shots/panel-01-usuarios.png >/dev/null 2>&1
 # 1) Sesiones: abrir el modal y entrar al apilado de sesiones de esa cuenta
 #    (ANTES del cambio de rol: al cambiar el rol se revocan sus sesiones)
