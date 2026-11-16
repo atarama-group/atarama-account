@@ -13,6 +13,12 @@ export type ActivityType =
   | 'register'
   | 'logout'
   | 'password_changed'
+  // Recuperación de cuenta: canje del enlace «¿Olvidaste tu contraseña?»
+  // (password_reset) y confirmación del correo que la habilita
+  // (email_verified). El pedido del enlace NO se registra: la respuesta es
+  // genérica y no delata cuentas con correo (un evento delataría).
+  | 'password_reset'
+  | 'email_verified'
   // Cambio de rol desde Admin · Usuarios (owner asigna cualquiera;
   // admin solo soporte y usuario)
   | 'role_changed'

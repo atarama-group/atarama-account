@@ -129,6 +129,35 @@ const DDL = [
     ON "public"."RecoveryCode"("codeHash")`,
   `CREATE INDEX IF NOT EXISTS "RecoveryCode_userId_idx"
     ON "public"."RecoveryCode"("userId")`,
+  // Tokens de recuperación de contraseña (¿Olvidaste tu contraseña?): un solo
+  // uso, 30 minutos, SOLO el hash SHA-256 del token.
+  `CREATE TABLE IF NOT EXISTS "public"."PasswordResetToken" (
+    "id"        TEXT NOT NULL,
+    "userId"    TEXT NOT NULL,
+    "tokenHash" VARCHAR(64) NOT NULL,
+    "usedAt"    TIMESTAMP(3),
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "PasswordResetToken_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "PasswordResetToken_tokenHash_key"
+    ON "public"."PasswordResetToken"("tokenHash")`,
+  `CREATE INDEX IF NOT EXISTS "PasswordResetToken_userId_idx"
+    ON "public"."PasswordResetToken"("userId")`,
+  // Códigos de verificación de correo (6 dígitos, 10 min): el usuario confirma
+  // su dirección antes de que habilite la recuperación de la cuenta.
+  `CREATE TABLE IF NOT EXISTS "public"."EmailVerificationToken" (
+    "id"        TEXT NOT NULL,
+    "userId"    TEXT NOT NULL,
+    "email"     VARCHAR(254) NOT NULL,
+    "codeHash"  VARCHAR(64) NOT NULL,
+    "usedAt"    TIMESTAMP(3),
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "EmailVerificationToken_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "EmailVerificationToken_userId_email_idx"
+    ON "public"."EmailVerificationToken"("userId", "email")`,
   // La clave de email de una app hermana enlaza con su cliente OIDC
   // (Admin · Aplicaciones): null = clave huérfana de versiones anteriores.
   `ALTER TABLE "public"."EmailAppKey" ADD COLUMN IF NOT EXISTS "oidcClientId" VARCHAR(48)`,

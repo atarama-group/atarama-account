@@ -10,7 +10,16 @@ export async function GET() {
 
   const user = await db.user.findUnique({
     where: { id: userId },
-    select: { username: true, role: true, createdAt: true }, // nunca exponemos el hash
+    // nunca exponemos el hash; el estado del correo alimenta el recordatorio
+    // de «agrega tu correo» en Seguridad (solo si no lo marcó como opt-out).
+    select: {
+      username: true,
+      role: true,
+      createdAt: true,
+      email: true,
+      emailVerifiedAt: true,
+      emailOptOut: true,
+    },
   });
   if (!user) return jsonError(401, 'Sin sesión activa.');
 

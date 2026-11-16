@@ -58,6 +58,11 @@ model User {
   // (send.ts) — ninguna ruta lo puede saltar. Marca de tiempo para auditoría.
   emailOptOut   Boolean   @default(false)
   emailOptOutAt DateTime?
+  // Cuándo el usuario CONFIRMÓ su correo con el código de verificación de 6
+  // dígitos (Seguridad → Recuperación de cuenta): solo un correo verificado
+  // recibe enlaces de recuperación (un correo mal escrito no secuestra la
+  // cuenta). null = sin verificar: el staff lo asignó o aún no se confirma.
+  emailVerifiedAt DateTime?
   // Prueba del consentimiento informado (Ley N.º 29733, art. 5): CUÁNDO y QUÉ
   // versión de los Términos y la Política de Privacidad aceptó al crear la
   // cuenta. El registro la exige (checkbox obligatorio en el modal) y la
@@ -96,13 +101,49 @@ model Session {
 model ActivityLog {
   id        String   @id @default(cuid())
   userId    String?
-  type      String // login | login_failed | register | logout | password_changed | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send | oidc_login | oidc_app | payment_config | payment_create
+  type      String // login | login_failed | register | logout | password_changed | password_reset | password_reset_requested | email_verified | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send | oidc_login | oidc_app | payment_config | payment_create
   detail    String   @default("")
   ip        String   @default("")
   userAgent String   @default("")
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// Tokens de RECUPERACIÓN DE CONTRASEÑA (el usuario la pidió desde
+// «¿Olvidaste tu contraseña?»): se guardan SOLO como hash SHA-256 del token
+// de un solo uso — si roban la BD no obtienen enlaces válidos —, expiran a los
+// 30 minutos y usedAt marca el canje (null = vivo). Solo se crea si la cuenta
+// tiene correo VERIFICADO. Sin FK a User, igual que RecoveryCode/Session:
+// el bootstrap idempotente (db-bootstrap.ts) la crea con DDL plana.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(64)
+  usedAt    DateTime?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// Códigos de VERIFICACIÓN DE CORREO (6 dígitos, 10 min): el usuario añade su
+// correo desde Seguridad y confirma el código que llegó a esa dirección; solo
+// entonces el correo queda verificado (emailVerifiedAt) y habilita la
+// recuperación de cuenta. `email` guarda el correo CANDIDATO (normalizado)
+// para que el código valide exactamente la dirección a la que se envió — un
+// código pedido para un correo no vale para otro. Hash SHA-256, un solo uso,
+// sin FK a User: DDL plana en db-bootstrap.ts.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  email     String    @db.VarChar(254)
+  codeHash  String    @db.VarChar(64)
+  usedAt    DateTime?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([userId, email])
 }
 
 // Códigos de recuperación de 2FA: un solo uso cada uno. Se guardan SOLO como

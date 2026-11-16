@@ -10,6 +10,8 @@ import { profileUpdateSchema } from '@/lib/auth/validation';
 import { logActivity } from '@/lib/auth/activity';
 import { verifyStepUp } from '@/lib/stepup';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { newVerifyCode, VERIFY_TTL_MS } from '@/lib/auth/recovery';
+import { sendEmail } from '@/lib/email/send';
 
 const LIMIT = 20; // anti abuso
 const WINDOW_MS = 60 * 1000;
@@ -40,7 +42,7 @@ export async function PATCH(request: NextRequest) {
   const body = await parseBody(request, profileUpdateSchema);
   if (body instanceof NextResponse) return body;
 
-  const data: { email?: string | null } = {};
+  const data: { email?: string | null; emailVerifiedAt?: Date | null } = {};
   const changed: string[] = [];
 
   // ── Correo: '' = quitarlo; si se pone, único entre las demás cuentas ──────
@@ -55,6 +57,9 @@ export async function PATCH(request: NextRequest) {
         if (taken) return fieldError(409, 'email', 'Ese correo ya está en otra cuenta.');
       }
       data.email = email;
+      // Quitar el correo quita también su verificación; fijar uno nuevo la
+      // invalida y arranca el flujo de verificación (más abajo).
+      data.emailVerifiedAt = null;
       changed.push('correo');
     }
   }
@@ -84,6 +89,35 @@ export async function PATCH(request: NextRequest) {
     throw error;
   }
 
+  // ── Verificación del correo: sin ella no hay recuperación de cuenta ────────
+  // Al FIJAR un correo (no al quitarlo) se invalida cualquier verificación
+  // anterior y se envía un código de 6 dígitos a ESA dirección: la cuenta solo
+  // queda recuperable cuando el usuario lo confirma (POST /api/profile/email/verify).
+  // El código es un correo transaccional que el usuario acaba de pedir: sale
+  // aunque tenga el opt-out activo (send.ts, bandera transactional).
+  let codeSent = false;
+  if (updated.email) {
+    await db.user.update({ where: { id: me.id }, data: { emailVerifiedAt: null } });
+    await db.emailVerificationToken.deleteMany({ where: { userId: me.id } });
+    const { raw, hash } = newVerifyCode();
+    await db.emailVerificationToken.create({
+      data: {
+        userId: me.id,
+        email: updated.email,
+        codeHash: hash,
+        expiresAt: new Date(Date.now() + VERIFY_TTL_MS),
+      },
+    });
+    const sent = await sendEmail({
+      to: [updated.email],
+      subject: 'Tu código de verificación de Atarama Account',
+      text: `Tu código de verificación es: ${raw}\n\nVence en 10 minutos. Confírmalo en Seguridad → Recuperación de cuenta. Si no fuiste tú, ignora este mensaje.`,
+      html: `<p>Tu código de verificación es: <strong style="font-size:20px;letter-spacing:3px">${raw}</strong></p><p style="color:#6b7280">Vence en 10 minutos. Confírmalo en Seguridad → Recuperación de cuenta. Si no fuiste tú, ignora este mensaje.</p>`,
+      transactional: true,
+    });
+    codeSent = sent.ok;
+  }
+
   await logActivity({
     userId: me.id,
     type: 'profile_updated',
@@ -92,5 +126,5 @@ export async function PATCH(request: NextRequest) {
     userAgent: request.headers.get('user-agent') ?? '',
   });
 
-  return NextResponse.json({ ok: true, user: updated, changed });
+  return NextResponse.json({ ok: true, user: updated, changed, codeSent });
 }

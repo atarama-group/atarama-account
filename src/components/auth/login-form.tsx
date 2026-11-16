@@ -21,6 +21,12 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
   const [code, setCode] = useState('');
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // «¿Olvidaste tu contraseña?»: mini-flujo embebido en el mismo modal. La
+  // respuesta del endpoint es genérica (no delata si la cuenta tiene correo).
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotMsg, setForgotMsg] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
   const { toast } = useToast();
 
   // Al salir del paso 2 (o reentrar) se limpia el código escrito.
@@ -80,6 +86,24 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
       toast({ title: 'Error de conexión', description: 'Inténtalo de nuevo.', variant: 'destructive' });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const sendForgot = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setForgotBusy(true);
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: forgotIdentifier }),
+      });
+      const data = await res.json();
+      setForgotMsg(data.message ?? data.error ?? 'Si tu cuenta tiene un correo verificado, te enviamos un enlace.');
+    } catch {
+      setForgotMsg('Error de conexión. Inténtalo de nuevo.');
+    } finally {
+      setForgotBusy(false);
     }
   };
 
@@ -165,6 +189,43 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
         {submitting ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
         {submitting ? 'Entrando…' : 'Entrar'}
       </Button>
+      <div className="text-center">
+        <button
+          type="button"
+          className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          onClick={() => {
+            setForgotOpen((v) => !v);
+            setForgotMsg('');
+          }}
+        >
+          ¿Olvidaste tu contraseña?
+        </button>
+      </div>
+      {forgotOpen && (
+        <div className="rounded-lg border bg-muted/40 p-3 space-y-2">
+          {forgotMsg ? (
+            <p className="text-sm text-muted-foreground">{forgotMsg}</p>
+          ) : (
+            <form onSubmit={sendForgot} className="space-y-2">
+              <p className="text-sm text-muted-foreground">
+                Escribe tu usuario o tu correo verificado y te enviamos un enlace para crear una
+                contraseña nueva. Solo las cuentas con correo verificado pueden recuperarlo así.
+              </p>
+              <Input
+                value={forgotIdentifier}
+                onChange={(e) => setForgotIdentifier(e.target.value)}
+                placeholder="tu-usuario o tu-correo@ejemplo.com"
+                autoComplete="username"
+                required
+              />
+              <Button type="submit" variant="secondary" className="w-full" disabled={forgotBusy}>
+                {forgotBusy ? <Loader2 className="size-4 animate-spin" /> : <KeySquare className="size-4" />}
+                {forgotBusy ? 'Enviando…' : 'Enviarme el enlace'}
+              </Button>
+            </form>
+          )}
+        </div>
+      )}
     </form>
   );
 }

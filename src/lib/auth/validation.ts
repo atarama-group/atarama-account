@@ -190,6 +190,27 @@ export const accountDeleteSchema = z.object({
   code: stepUpCodeSchema,
 });
 
+// ── Recuperación de cuenta («¿Olvidaste tu contraseña?» + verificación) ─────
+// El identificador puede ser el username O el propio correo. La respuesta del
+// endpoint es genérica SIEMPRE (no delata si la cuenta existe o tiene correo
+// verificado): la validación de abajo es solo un tope de tamaño/sanidad.
+export const forgotPasswordSchema = z.object({
+  identifier: z.string().trim().min(1, 'Escribe tu usuario o correo').max(254),
+});
+
+// Canjear el token del enlace de recuperación por una contraseña nueva: la
+// nueva vale las mismas reglas que en el registro (la del username la aplica
+// la ruta contra la cuenta real).
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(20, 'Enlace incompleto').max(120),
+  newPassword: passwordSchema,
+});
+
+// Confirmar el código de verificación del correo (6 dígitos).
+export const emailVerifySchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'El código son 6 dígitos'),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

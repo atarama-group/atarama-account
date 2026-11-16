@@ -27,6 +27,13 @@ export interface SendEmailInput {
   text?: string;
   html?: string;
   replyTo?: string;
+  /** Correos que el PROPIO usuario acaba de pedir: el enlace de recuperación
+   *  de contraseña y el código que verifica su propio correo. El opt-out
+   *  silencia avisos y correos de las apps hermanas — no una acción que el
+   *  usuario mismo solicitó (bloquear su reset sería bloquearlo a él).
+   *  Documentado en docs/ y en el informe: el filtro sigue siendo único; esta
+   *  bandera lo salta SOLO para estas dos plantillas del sistema. */
+  transactional?: boolean;
 }
 
 export type SendEmailResult =
@@ -165,28 +172,32 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   // Este es el ÚNICO punto de paso de todo el correo del sistema: aquí se
   // quitan las direcciones de usuarios con emailOptOut ANTES de tocar el
   // proveedor. Ninguna ruta (ni las apps hermanas, ni el botón del staff)
-  // puede saltárselo. Si TODOS los destinatarios están en opt-out, ni se
-  // consulta el proveedor: se rechaza con un error reconocible y la respuesta
-  // lleva `skippedOptOut` para que quien llamó sepa a quién no se escribió.
-  const toLower = input.to.map((e) => e.toLowerCase());
-  const optedOut = new Set(
-    (
-      await db.user.findMany({
-        where: { email: { in: toLower }, emailOptOut: true },
-        select: { email: true },
-      })
-    ).map((u) => u.email ?? ''),
-  );
-  const skippedOptOut = input.to.filter((e, i) => e !== '' && optedOut.has(toLower[i]));
-  if (input.to.length > 0 && skippedOptOut.length === input.to.length) {
-    return {
-      ok: false,
-      provider: '',
-      error: 'El destinatario tiene los correos desactivados (opt-out del usuario).',
-      skippedOptOut,
-    };
+  // puede saltárselo — EXCEPTO los correos TRANSACCIONALES que el propio
+  // usuario pidió (bandera `transactional`: reset de contraseña y código de
+  // verificación de su correo; ver comentario en SendEmailInput).
+  let to = input.to;
+  const skippedOptOut: string[] = [];
+  if (!input.transactional) {
+    const toLower = input.to.map((e) => e.toLowerCase());
+    const optedOut = new Set(
+      (
+        await db.user.findMany({
+          where: { email: { in: toLower }, emailOptOut: true },
+          select: { email: true },
+        })
+      ).map((u) => u.email ?? ''),
+    );
+    skippedOptOut.push(...input.to.filter((e, i) => e !== '' && optedOut.has(toLower[i])));
+    if (input.to.length > 0 && skippedOptOut.length === input.to.length) {
+      return {
+        ok: false,
+        provider: '',
+        error: 'El destinatario tiene los correos desactivados (opt-out del usuario).',
+        skippedOptOut,
+      };
+    }
+    to = input.to.filter((e, i) => !optedOut.has(toLower[i]));
   }
-  const to: string[] = input.to.filter((e, i) => !optedOut.has(toLower[i]));
 
   const active = await activeProvider();
   if (!active) return { ok: false, provider: '', error: NO_PROVIDER_ERROR, skippedOptOut };

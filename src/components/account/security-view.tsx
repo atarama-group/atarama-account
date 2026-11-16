@@ -9,6 +9,7 @@
 import { useState } from 'react';
 import { KeyRound, MonitorSmartphone } from 'lucide-react';
 import { ActionTile } from './action-tile';
+import { EmailRecoveryCard } from './email-recovery-card';
 import { ChangePasswordModal } from './change-password-modal';
 import { TwoFactorCard } from './two-factor-card';
 import { SessionsModal } from './sessions-modal';
@@ -31,6 +32,10 @@ export function SecurityView({ username }: SecurityViewProps) {
           Protege el acceso a tu cuenta de Atarama.
         </p>
       </div>
+
+      {/* Recuperación: el correo verificado es la vía para volver a entrar.
+          Recordatorio solo si NO tiene correo y NO pidió no recibir mensajes. */}
+      <EmailRecoveryCard />
 
       {/* Las 4 tarjetas en cuadrícula; cada tile estira a la altura de su vecino */}
       <div className="grid gap-3 sm:grid-cols-2">
