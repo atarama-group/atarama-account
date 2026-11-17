@@ -12,6 +12,7 @@ import { verifyStepUp } from '@/lib/stepup';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 import { newVerifyCode, VERIFY_TTL_MS } from '@/lib/auth/recovery';
 import { sendEmail } from '@/lib/email/send';
+import { corporateEmail } from '@/lib/email/templates';
 
 const LIMIT = 20; // anti abuso
 const WINDOW_MS = 60 * 1000;
@@ -111,8 +112,15 @@ export async function PATCH(request: NextRequest) {
     const sent = await sendEmail({
       to: [updated.email],
       subject: 'Tu código de verificación de Atarama Account',
-      text: `Tu código de verificación es: ${raw}\n\nVence en 10 minutos. Confírmalo en Seguridad → Recuperación de cuenta. Si no fuiste tú, ignora este mensaje.`,
-      html: `<p>Tu código de verificación es: <strong style="font-size:20px;letter-spacing:3px">${raw}</strong></p><p style="color:#6b7280">Vence en 10 minutos. Confírmalo en Seguridad → Recuperación de cuenta. Si no fuiste tú, ignora este mensaje.</p>`,
+      ...corporateEmail({
+        title: 'Verifica tu correo electrónico',
+        intro:
+          'Usa este código para confirmar tu correo y activar la recuperación de tu cuenta. Confírmalo en el panel, en Seguridad → Recuperación de cuenta:',
+        code: raw,
+        note: 'El código vence en 10 minutos y funciona una sola vez.',
+        footer:
+          'Si no fuiste tú, ignora este mensaje: tu correo no se verificará y puedes cambiarlo desde el panel cuando quieras.',
+      }),
       transactional: true,
     });
     codeSent = sent.ok;

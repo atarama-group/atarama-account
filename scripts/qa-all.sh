@@ -67,6 +67,7 @@ SUITES=(
   qa-profile.sh
   qa-historial.sh
   qa-recuperacion.sh
+  qa-e2e-recuperacion.sh
   qa-sesiones.sh
   qa-delete.sh
   qa-2fa.sh

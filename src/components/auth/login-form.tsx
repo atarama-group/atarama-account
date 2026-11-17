@@ -160,47 +160,53 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     );
   }
 
+  // El mini-form de olvido es un <form> HERMANO, no anidado: los formularios
+  // anidados son HTML inválido y el navegador puede enviar el form EXTERNO
+  // (submit nativo + recarga) aunque React monte el interno. Estructura:
+  // <div> <form login/> … <form olvido/> </div>.
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="login-username">Username</Label>
-        <Input
-          id="login-username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="tu-usuario"
-          autoComplete="username"
-          required
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="login-password">Contraseña</Label>
-        <Input
-          id="login-password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="La que te creamos al registrarte"
-          autoComplete="current-password"
-          required
-        />
-      </div>
-      <Button type="submit" className="w-full" disabled={submitting}>
-        {submitting ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
-        {submitting ? 'Entrando…' : 'Entrar'}
-      </Button>
-      <div className="text-center">
-        <button
-          type="button"
-          className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
-          onClick={() => {
-            setForgotOpen((v) => !v);
-            setForgotMsg('');
-          }}
-        >
-          ¿Olvidaste tu contraseña?
-        </button>
-      </div>
+    <div className="space-y-4">
+      <form onSubmit={submit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="login-username">Username</Label>
+          <Input
+            id="login-username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="tu-usuario"
+            autoComplete="username"
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="login-password">Contraseña</Label>
+          <Input
+            id="login-password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="La que te creamos al registrarte"
+            autoComplete="current-password"
+            required
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={submitting}>
+          {submitting ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
+          {submitting ? 'Entrando…' : 'Entrar'}
+        </Button>
+        <div className="text-center">
+          <button
+            type="button"
+            className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            onClick={() => {
+              setForgotOpen((v) => !v);
+              setForgotMsg('');
+            }}
+          >
+            ¿Olvidaste tu contraseña?
+          </button>
+        </div>
+      </form>
       {forgotOpen && (
         <div className="rounded-lg border bg-muted/40 p-3 space-y-2">
           {forgotMsg ? (
@@ -228,6 +234,6 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
           )}
         </div>
       )}
-    </form>
+    </div>
   );
 }

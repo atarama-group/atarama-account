@@ -12,6 +12,7 @@ import { resetPasswordSchema } from '@/lib/auth/validation';
 import { guardApi, parseBody, jsonError } from '@/lib/auth/guard';
 import { sha256 } from '@/lib/auth/recovery';
 import { hashPassword } from '@/lib/auth/password';
+import { passesRule } from '@/lib/auth/password-strength';
 import { logActivity } from '@/lib/auth/activity';
 import { clearAccountAttempts } from '@/lib/auth/rate-limit';
 
@@ -45,6 +46,13 @@ export async function POST(request: NextRequest) {
     select: { username: true },
   });
   if (!user) return jsonError(400, BAD_TOKEN);
+
+  // Misma regla que registro y cambio de contraseña (auditoría v6.4): la nueva
+  // no puede contener el username. Sin ella, el enlace de recuperación permitía
+  // fijar «juan123» como contraseña de la cuenta juan123.
+  if (!passesRule('username', body.newPassword, user.username)) {
+    return jsonError(400, 'La contraseña nueva no puede contener tu username.');
+  }
 
   const passwordHash = await hashPassword(body.newPassword);
   await db.$transaction([

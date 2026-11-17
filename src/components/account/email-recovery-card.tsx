@@ -147,6 +147,7 @@ export function EmailRecoveryCard() {
                 placeholder="tu-correo@ejemplo.com"
                 autoComplete="email"
                 className="flex-1"
+                aria-label="Correo electrónico"
                 required
               />
               <Button type="submit" variant="secondary" disabled={busy} className="shrink-0">
@@ -168,6 +169,7 @@ export function EmailRecoveryCard() {
                   inputMode="numeric"
                   placeholder="000000"
                   className="text-center font-mono tracking-[0.3em] sm:max-w-40"
+                  aria-label="Código de verificación"
                   required
                 />
                 <Button type="submit" variant="secondary" disabled={busy || code.length !== 6} className="shrink-0">

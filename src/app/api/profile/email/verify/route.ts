@@ -8,6 +8,7 @@
 // anterior muere solo — cada código valida exactamente la dirección a la que
 // se envió. Igual que los tokens de reset: hash SHA-256, un solo uso, TTL.
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'crypto';
 import { db } from '@/lib/db';
 import { emailVerifySchema } from '@/lib/auth/validation';
 import { getSession } from '@/lib/auth/session';
@@ -47,7 +48,13 @@ export async function POST(request: NextRequest) {
     select: { id: true, codeHash: true },
   });
 
-  if (!row || row.codeHash !== sha256(body.code)) {
+  // Comparación en tiempo constante (auditoría v6.4): el hex del hash se
+  // compara byte a byte sin cortocircuito, como los códigos de 2FA.
+  const given = Buffer.from(sha256(body.code), 'hex');
+  const stored = Buffer.from(row?.codeHash ?? '0'.repeat(64), 'hex');
+  const codeOk =
+    row !== null && given.length === stored.length && timingSafeEqual(given, stored);
+  if (!codeOk) {
     return jsonError(400, 'El código no es correcto o ya expiró. Pide uno nuevo.');
   }
 

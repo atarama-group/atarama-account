@@ -18,6 +18,8 @@ import { forgotPasswordSchema } from '@/lib/auth/validation';
 import { guardApi, guardAccount, parseBody } from '@/lib/auth/guard';
 import { newResetToken, RESET_TTL_MS } from '@/lib/auth/recovery';
 import { sendEmail } from '@/lib/email/send';
+import { corporateEmail } from '@/lib/email/templates';
+import { bumpAccountAttempts } from '@/lib/auth/rate-limit';
 
 const LIMIT = 5;
 const WINDOW_MS = 15 * 60 * 1000;
@@ -35,20 +37,17 @@ function publicOrigin(request: NextRequest): string {
   return `${proto}://${host}`;
 }
 
-/** Cuerpo del correo de recuperación (texto plano + html mínimo). */
+/** Cuerpo del correo de recuperación con la plantilla corporativa del sistema. */
 function resetEmail(link: string, minutes: number): { text: string; html: string } {
-  const text = [
-    'Alguien pidió un enlace para restablecer la contraseña de tu cuenta de Atarama Account.',
-    '',
-    `Enlace (vence en ${minutes} minutos y funciona UNA sola vez):`,
-    link,
-    '',
-    'Si no fuiste tú, ignora este correo: tu contraseña sigue igual.',
-  ].join('\n');
-  const html = `<p>Alguien pidió un enlace para restablecer la contraseña de tu cuenta de <strong>Atarama Account</strong>.</p>
-<p><a href="${link}">Crear una contraseña nueva</a></p>
-<p style="color:#6b7280">El enlace vence en ${minutes} minutos y funciona una sola vez. Si no fuiste tú, ignora este correo: tu contraseña sigue igual.</p>`;
-  return { text, html };
+  return corporateEmail({
+    title: 'Crea una contraseña nueva',
+    intro:
+      'Recibimos una solicitud para restablecer la contraseña de tu cuenta de Atarama Account. Para continuar, pulsa el botón de abajo:',
+    cta: { label: 'Crear una contraseña nueva', href: link },
+    note: `El enlace vence en ${minutes} minutos y funciona una sola vez.`,
+    footer:
+      'Si no fuiste tú, ignora este correo: tu contraseña sigue igual y sin el enlace nadie puede cambiarla. Al crear la contraseña nueva se cierran todas las sesiones abiertas de tu cuenta.',
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -77,6 +76,11 @@ export async function POST(request: NextRequest) {
         await db.passwordResetToken.create({
           data: { userId: user.id, tokenHash: hash, expiresAt: new Date(Date.now() + RESET_TTL_MS) },
         });
+        // Techo por cuenta (3/hora) que cuenta CADA envío — hallazgo de la
+        // auditoría v6.4: guardAccount solo COMPRUEBA el contador; sin este
+        // bump explícito el límite no crecía y el buzón del destinatario era
+        // bombardeable rotando IPs. La respuesta sigue siendo genérica.
+        await bumpAccountAttempts(`forgot:${user.id}`);
         const link = `${origin}/recuperar?token=${raw}`;
         // El resultado del envío NO cambia la respuesta (genérica): si el
         // proveedor falla, el usuario puede pedir otro enlace.

@@ -19,6 +19,11 @@ import path from 'path';
 const ALLOWED_ENV_KEYS = [
   'DATABASE_URL',
   'AUTH_SECRET',
+  // Origen público de la app (auditoría v6.4): con él, los enlaces de los
+  // correos de recuperación usan SIEMPRE tu dominio — sin él se derivan del
+  // host de la petición (Vercel/VPS sin config; en producción conviene fijarlo
+  // para que un Host manipulado no meta su dominio en el correo).
+  'APP_URL',
   'RESEND_API_KEY', 'RESEND_FROM_EMAIL', 'RESEND_FROM_NAME',
   'BREVO_API_KEY', 'BREVO_FROM_EMAIL', 'BREVO_FROM_NAME',
   'SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USERNAME', 'SMTP_PASSWORD',
