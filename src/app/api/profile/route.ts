@@ -4,15 +4,17 @@
 // BD (P2002 → 409 claro). Cada cambio queda en el historial del propio usuario.
 // El rol NO se toca aquí: lo asigna el staff desde Admin · Usuarios.
 import { NextRequest, NextResponse } from 'next/server';
+import { randomBytes } from 'crypto';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { profileUpdateSchema } from '@/lib/auth/validation';
 import { logActivity } from '@/lib/auth/activity';
 import { verifyStepUp } from '@/lib/stepup';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
-import { newVerifyCode, VERIFY_TTL_MS } from '@/lib/auth/recovery';
+import { newVerifyCode, VERIFY_TTL_MS, sha256 } from '@/lib/auth/recovery';
 import { sendEmail } from '@/lib/email/send';
 import { corporateEmail } from '@/lib/email/templates';
+import { publicOriginOf } from '@/lib/email/origin';
 
 const LIMIT = 20; // anti abuso
 const WINDOW_MS = 60 * 1000;
@@ -94,32 +96,54 @@ export async function PATCH(request: NextRequest) {
   // Al FIJAR un correo (no al quitarlo) se invalida cualquier verificación
   // anterior y se envía un código de 6 dígitos a ESA dirección: la cuenta solo
   // queda recuperable cuando el usuario lo confirma (POST /api/profile/email/verify).
-  // El código es un correo transaccional que el usuario acaba de pedir: sale
-  // aunque tenga el opt-out activo (send.ts, bandera transactional).
+  // ACEPTAR = escribir el código en el panel (requiere sesión y el código:
+  // nadie verifica una cuenta ajena desde el buzón). RECHAZAR = el enlace de
+  // cancelación del propio correo (v6.5): si la dirección fue mal escrita o
+  // alguien la puso sin permiso, el receptor la anula con un click, sin
+  // tener cuenta ni sesión. El código es un correo transaccional que el
+  // usuario acaba de pedir: sale aunque tenga el opt-out activo (send.ts).
   let codeSent = false;
   if (updated.email) {
     await db.user.update({ where: { id: me.id }, data: { emailVerifiedAt: null } });
     await db.emailVerificationToken.deleteMany({ where: { userId: me.id } });
     const { raw, hash } = newVerifyCode();
+    const cancelRaw = randomBytes(32).toString('base64url');
     await db.emailVerificationToken.create({
       data: {
         userId: me.id,
         email: updated.email,
         codeHash: hash,
+        // Cancelación se guarda SOLO como hash: un dump de la BD no entrega
+        // enlaces válidos (mismo criterio que codeHash).
+        cancelHash: sha256(cancelRaw),
         expiresAt: new Date(Date.now() + VERIFY_TTL_MS),
       },
     });
+    const origin = publicOriginOf(request);
+    const cancelLink = origin
+      ? `${origin}/api/profile/email/cancel?token=${cancelRaw}`
+      : '';
     const sent = await sendEmail({
       to: [updated.email],
       subject: 'Tu código de verificación de Atarama Account',
       ...corporateEmail({
-        title: 'Verifica tu correo electrónico',
+        title: 'Confirma tu correo electrónico',
         intro:
-          'Usa este código para confirmar tu correo y activar la recuperación de tu cuenta. Confírmalo en el panel, en Seguridad → Recuperación de cuenta:',
+          'Se agregó este correo a una cuenta de Atarama Account. Para ACTIVARLO (habilita la recuperación de la cuenta), escribe este código en el panel, en Seguridad → Recuperación de cuenta:',
         code: raw,
-        note: 'El código vence en 10 minutos y funciona una sola vez.',
+        note: 'El código vence en 10 minutos y funciona una sola vez. Solo se confirma desde el panel: nadie puede hacerlo desde este correo.',
+        ...(cancelLink
+          ? {
+              links: [
+                {
+                  label: '¿Este correo no es tuyo? Cancela la verificación aquí',
+                  href: cancelLink,
+                },
+              ],
+            }
+          : {}),
         footer:
-          'Si no fuiste tú, ignora este mensaje: tu correo no se verificará y puedes cambiarlo desde el panel cuando quieras.',
+          'Si el correo es tuyo pero no pediste nada, ignora el código: no se activa sin tu confirmación. Si NO es tuyo, usa el enlace de cancelación y este correo queda anulado de inmediato.',
       }),
       transactional: true,
     });

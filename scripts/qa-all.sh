@@ -68,6 +68,7 @@ SUITES=(
   qa-historial.sh
   qa-recuperacion.sh
   qa-e2e-recuperacion.sh
+  qa-auditoria-correo.sh
   qa-sesiones.sh
   qa-delete.sh
   qa-2fa.sh

@@ -1,11 +1,13 @@
 // Atarama Account — /panel/admin/:opcion — secciones del staff: "usuarios",
-// "soporte", "reclamaciones", "depositos", "email", "pagos" y "aplicaciones".
-// Solo roles staff llegan a renderizar: si el rol fresco de la BD no lo es, al
-// panel sin drama (la barra lateral no es autoridad). Depósitos, Email y Pagos
-// son revisión/config de infraestructura (owner/admin) y Aplicaciones es SOLO
-// DEL OWNER: ahí se registran las apps hermanas (OIDC + clave de email + clave
-// de cobro) y se guardan las credenciales del grupo. Soporte y Reclamaciones
-// son de TODOS los staff: atender al consumidor es el trabajo del rol support.
+// "soporte", "reclamaciones", "depositos", "email", "pagos", "aplicaciones" y
+// "auditoria". Solo roles staff llegan a renderizar: si el rol fresco de la BD
+// no lo es, al panel sin drama (la barra lateral no es autoridad). Depósitos,
+// Email y Pagos son revisión/config de infraestructura (owner/admin) y
+// Aplicaciones es SOLO DEL OWNER: ahí se registran las apps hermanas (OIDC +
+// clave de email + clave de cobro) y se guardan las credenciales del grupo.
+// Soporte y Reclamaciones son de TODOS los staff: atender al consumidor es el
+// trabajo del rol support. Auditoría es de todos los staff también: ver qué
+// hizo el staff no es un privilegio extra, es el control cruzado entre roles.
 import { notFound, redirect } from 'next/navigation';
 import { db } from '@/lib/db';
 import { getSessionUserId } from '@/lib/auth/session';
@@ -17,10 +19,11 @@ import { AdminAppsView } from '@/components/admin/apps-view';
 import { AdminDepositsView } from '@/components/admin/deposits-view';
 import { AdminSupportView } from '@/components/admin/support-view';
 import { AdminReclamacionesView } from '@/components/admin/reclamaciones-view';
+import { AdminAuditView } from '@/components/admin/audit-view';
 
 export const dynamic = 'force-dynamic'; // sesión y rol siempre frescos (CSP/nonce)
 
-const SECTIONS = ['usuarios', 'depositos', 'email', 'pagos', 'aplicaciones', 'soporte', 'reclamaciones'] as const;
+const SECTIONS = ['usuarios', 'depositos', 'email', 'pagos', 'aplicaciones', 'soporte', 'reclamaciones', 'auditoria'] as const;
 type Section = (typeof SECTIONS)[number];
 
 export default async function AdminSectionPage({
@@ -68,6 +71,11 @@ export default async function AdminSectionPage({
     // El Libro de Reclamaciones también es de todos los staff: la ley pone el
     // libro a disposición del consumidor y el staff responde dentro del plazo.
     return <AdminReclamacionesView />;
+  }
+  if (opcion === 'auditoria') {
+    // La auditoría de acciones de admin es de todos los staff: cualquier rol
+    // del staff puede ver lo que CUALQUIER otro hizo — es el control cruzado.
+    return <AdminAuditView />;
   }
   return <AdminUsersView actorId={user.id} actorRole={user.role} />;
 }

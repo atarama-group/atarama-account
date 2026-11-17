@@ -56,7 +56,7 @@ GET https://account.tudominio.com/.well-known/openid-configuration
   "scopes_supported": ["openid", "profile"],
   "token_endpoint_auth_methods_supported": ["client_secret_post", "client_secret_basic"],
   "code_challenge_methods_supported": ["S256"],
-  "claims_supported": ["sub", "name", "picture", "role", "updated_at"]
+  "claims_supported": ["sub", "name", "picture", "role", "email", "email_verified", "updated_at"]
 }
 ```
 
@@ -89,7 +89,7 @@ Navegador                Tu app (backend)              Atarama Account
    │                            │  ← access_token + id_token   │
    │                            │                              │
    │ 8. Verifica id_token (RS256, iss, aud, exp, nonce)        │
-   │ 9. GET /api/oidc/userinfo (Bearer) → sub, name, picture…  │
+   │ 9. GET /api/oidc/userinfo (Bearer) → sub, name, picture, email… │
 ```
 
 **No hay logout federado todavía**: la sesión de Atarama Account vive en su
@@ -235,6 +235,8 @@ Payload del id_token:
 | `name` | su username |
 | `picture` | URL firmada de su foto (o `""` si no tiene) |
 | `role` | `owner` · `admin` · `support` · `user` |
+| `email` | su correo, SOLO si está VERIFICADO en Atarama Account (v6.5). Sin correo verificado el claim NO aparece — un correo sin confirmar no es identidad |
+| `email_verified` | `true` (va junto a `email`) |
 | `updated_at` | época (segundos) de la última foto o creación |
 
 `sub` es lo que guardas como identificador del usuario; `name` y `role`
@@ -247,7 +249,7 @@ const res = await fetch(`${BASE}/api/oidc/userinfo`, {
   headers: { Authorization: `Bearer ${tokens.access_token}` }, // 1 hora
 });
 const user = await res.json();
-// { sub, name, picture, role, updated_at }
+// { sub, name, picture, role, email, email_verified, updated_at }
 ```
 
 La **foto** no es pública: `picture` es

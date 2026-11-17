@@ -104,7 +104,16 @@ export async function POST(request: NextRequest) {
 
   const user = (await db.user.findUnique({
     where: { id: result.userId },
-    select: { id: true, username: true, role: true, photoUpdatedAt: true, createdAt: true, suspendedAt: true },
+    select: {
+      id: true,
+      username: true,
+      role: true,
+      photoUpdatedAt: true,
+      createdAt: true,
+      suspendedAt: true,
+      email: true, // v6.5: claims email/email_verified si está verificado
+      emailVerifiedAt: true,
+    },
   })) satisfies OidcUser | null;
   if (!user || user.suspendedAt) {
     return oauthError(400, 'invalid_grant', 'Código inválido, expirado o ya utilizado.');

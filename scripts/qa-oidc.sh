@@ -187,8 +187,8 @@ HTTP "$BASE/api/oidc/userinfo"
 HTTP "$BASE/api/oidc/userinfo" -H "Authorization: Bearer basura$STAMP"
 [ "$R_CODE" = 401 ] && ok "userinfo con token inventado: 401" || bad "userinfo basura: $R_CODE"
 HTTP "$BASE/api/oidc/userinfo" -H "Authorization: Bearer $AT"
-OUT=$(node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-oidc.json","utf8"));console.log([typeof j.sub==="string",j.name.startsWith("qaown"),j.role==="owner","picture" in j,"role" in j].join("|"))')
-[ "$R_CODE" = 200 ] && [ "$OUT" = "true|true|true|true|true" ] && ok "userinfo: id, nombre, imagen y rol — nada más" || bad "userinfo: $R_CODE / $OUT"
+OUT=$(node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-oidc.json","utf8"));console.log([typeof j.sub==="string",j.name.startsWith("qaown"),j.role==="owner","picture" in j,"role" in j,"email" in j===false].join("|"))')
+[ "$R_CODE" = 200 ] && [ "$OUT" = "true|true|true|true|true|true" ] && ok "userinfo: id, nombre, imagen y rol — nada más (sin email: la cuenta NO tiene correo verificado)" || bad "userinfo: $R_CODE / $OUT"
 CODE=$(curl -s -o /tmp/qa-oidc.json -w '%{http_code}' "$BASE/api/oidc/photo/qa-falso?exp=$(( $(date +%s) + 600 ))&sig=forjada")
 [ "$CODE" = 404 ] && ok "picture con firma forjada: 404" || bad "firma forjada: $CODE"
 
@@ -197,6 +197,11 @@ PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKm
 echo "$PNG" | base64 -d > /tmp/qa-photo.png
 CODE=$(curl -s -o /tmp/qa-oidc.json -w '%{http_code}' -X POST "$BASE/api/profile/photo" -H "Cookie: $CK_U" -F 'photo=@/tmp/qa-photo.png')
 [ "$CODE" = 200 ] && ok "el usuario sube su foto (para el claim picture)" || bad "foto: $CODE"
+# v6.5 — email en los claims: le damos al usuario un correo VERIFICADO directo
+# en la BD (el flujo de verificación lo cubre qa-profile/qa-recuperación; aquí
+# solo importa cómo llega a las apps hermanas).
+node --env-file=.env -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.argv[1]},data:{email:"qausr.email@atarama.test",emailVerifiedAt:new Date()}}).then(()=>p.$disconnect())' "$USER1" >/dev/null
+ok "usuario con correo VERIFICADO (para los claims email/email_verified)"
 PKCE=$(node -e 'const{randomBytes,createHash}=require("crypto");const v=randomBytes(48).toString("base64url");const c=createHash("sha256").update(v).digest("base64url");console.log(v+"|"+c)')
 VER=${PKCE%%|*}; CHAL=${PKCE##*|}
 HTTP "$BASE/api/oidc/authorize?response_type=code&client_id=$CID&redirect_uri=$CALLBACK&state=st6&nonce=n-abc123&code_challenge=$CHAL&code_challenge_method=S256" -H "Cookie: $CK_U"
@@ -221,11 +226,14 @@ OUT=$(T="$IT6" ISS="$ISS" CID="$CID" BASE="$BASE" node --input-type=module -e '
 const {createRemoteJWKSet, jwtVerify} = await import("jose");
 const JWKS = createRemoteJWKSet(new URL(process.env.BASE + "/api/oidc/jwks"));
 const {payload} = await jwtVerify(process.env.T, JWKS, {issuer: process.env.ISS, audience: process.env.CID});
-console.log([payload.nonce==="n-abc123", payload.role==="user", (payload.picture||"").includes("/api/oidc/photo/"), (payload.picture||"").includes("sig=")].join("|"));')
-[ "$OUT" = "true|true|true|true" ] && ok "id_token con nonce íntegro, rol del usuario y picture firmada" || bad "claims pkce: $OUT"
+console.log([payload.nonce==="n-abc123", payload.role==="user", (payload.picture||"").includes("/api/oidc/photo/"), (payload.picture||"").includes("sig="),
+  payload.email==="qausr.email@atarama.test", payload.email_verified===true].join("|"));')
+[ "$OUT" = "true|true|true|true|true|true" ] && ok "id_token con nonce, rol, picture firmada y EMAIL VERIFICADO (email + email_verified)" || bad "claims pkce: $OUT"
 PURL=$(T="$AT6" BASE="$BASE" node --input-type=module -e '
 const res = await fetch(process.env.BASE + "/api/oidc/userinfo", {headers:{Authorization:"Bearer " + process.env.T}});
-const j = await res.json(); console.log(j.picture || "");')
+const j = await res.json(); console.log([j.picture || "", j.email || "", String(j.email_verified ?? "")].join("|"));')
+UEMAIL=$(echo "$PURL" | cut -d'|' -f2); UVER=$(echo "$PURL" | cut -d'|' -f3); PURL=$(echo "$PURL" | cut -d'|' -f1)
+[ "$UEMAIL" = "qausr.email@atarama.test" ] && [ "$UVER" = "true" ] && ok "userinfo con email + email_verified (mismos claims que el id_token)" || bad "userinfo email: $UEMAIL/$UVER"
 CODE=$(curl -s -o /tmp/qa-oidc-photo.bin -w '%{http_code}' "$PURL")
 MIME=$(file -b --mime-type /tmp/qa-oidc-photo.bin 2>/dev/null || echo '?')
 [ "$CODE" = 200 ] && [ "$MIME" = "image/png" ] && ok "picture firmada sirve la foto (image/png)" || bad "picture fetch: $CODE / $MIME"

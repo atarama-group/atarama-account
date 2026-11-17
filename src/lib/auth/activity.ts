@@ -71,6 +71,9 @@ export type ActivityType =
   // Libro de Reclamaciones (D.S. 011-2011-PCM): el staff registra la
   // respuesta formal a una hoja del libro virtual
   | 'reclamacion_respondida'
+  // v6.5: el receptor del correo de verificación NO reconoce la dirección y la
+  // cancela con el enlace del propio correo (no hace falta cuenta ni sesión)
+  | 'email_verify_cancelled'
   | 'ticket_closed';
 
 export interface ActivityInput {
@@ -83,6 +86,18 @@ export interface ActivityInput {
   detail?: string;
   ip?: string;
   userAgent?: string;
+  /** v6.5 — Auditoría de acciones de admin: true SOLO cuando el evento nace de
+   *  una mutación hecha por el staff desde Admin (cambiar un rol, suspender,
+   *  aprobar un depósito, configurar el email…). La sección Admin · Auditoría
+   *  lista exactamente estos; las acciones del usuario sobre su propia cuenta
+   *  quedan en false aunque las ejecute alguien con rol de staff. */
+  admin?: boolean;
+  /** v6.5 — El staff que EJECUTÓ la acción, cuando difiere de userId: los
+   *  eventos sobre otra cuenta (suspender, cambiar rol) llevan userId = cuenta
+   *  afectada (su historial) y actorId = staff (la auditoría). Si actorId no
+   *  viene y admin es true, el actor es el propio userId (configuraciones del
+   *  staff: email, pagos, apps). */
+  actorId?: string;
 }
 
 /** Registra un evento de la cuenta. Best-effort: jamás lanza. */
@@ -95,6 +110,11 @@ export async function logActivity(input: ActivityInput): Promise<void> {
         detail: input.detail ?? '',
         ip: input.ip ?? '',
         userAgent: input.userAgent ?? '',
+        admin: input.admin ?? false,
+        // Sin actorId explícito, la acción admin la hizo el propio userId
+        // (configuraciones del staff); en eventos sobre OTRO cuenta el caller
+        // pasa actorId aparte.
+        actorId: input.actorId ?? (input.admin ? (input.userId ?? null) : null),
       },
     });
   } catch (error) {

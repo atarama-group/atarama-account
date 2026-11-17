@@ -3,7 +3,7 @@
 // verificación) con datos de ejemplo y los guarda como HTML autónomos.
 // Uso: bun scripts/preview-emails.ts
 import { writeFileSync, mkdirSync } from 'fs';
-import { corporateEmail } from '../src/lib/email/templates.ts';
+import { corporateEmail } from '../src/lib/email/templates';
 
 mkdirSync('/tmp/email-preview', { recursive: true });
 

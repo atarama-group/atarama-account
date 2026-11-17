@@ -76,6 +76,7 @@ export async function POST(request: NextRequest) {
   if (!created.ok) return jsonError(400, created.error);
 
   await logActivity({
+      admin: true,
     userId: owner.userId,
     type: 'oidc_app',
     detail: `App "${body.name}" registrada: login + clave de email + clave de cobro — client_id ${created.app.clientId} · ${activityDetail(describeUserAgent(request.headers.get('user-agent') ?? ''), clientIp(request))}`,
@@ -104,6 +105,7 @@ export async function PUT(request: NextRequest) {
     const rotated = await rotateSecret(body.id);
     if (!rotated.ok) return jsonError(404, rotated.error);
     await logActivity({
+      admin: true,
       userId: owner.userId,
       type: 'oidc_app',
       detail: `Secreto de cliente rotado para una app: el anterior deja de valer · ${activityDetail(describeUserAgent(request.headers.get('user-agent') ?? ''), clientIp(request))}`,
@@ -117,6 +119,7 @@ export async function PUT(request: NextRequest) {
   const updated = await updateRedirectUris(body.id, body.redirectUris);
   if (!updated.ok) return jsonError(400, updated.error);
   await logActivity({
+      admin: true,
     userId: owner.userId,
     type: 'oidc_app',
     detail: `URLs de retorno actualizadas para "${updated.app.name}" (${updated.app.redirectUris.length}) · ${activityDetail(describeUserAgent(request.headers.get('user-agent') ?? ''), clientIp(request))}`,
@@ -139,6 +142,7 @@ export async function DELETE(request: NextRequest) {
   if (!revoked.ok) return jsonError(404, 'La app no existe o ya estaba revocada.');
 
   await logActivity({
+      admin: true,
     userId: owner.userId,
     type: 'oidc_app',
     detail: `App "${revoked.name}" revocada: sin login federado ni envío de correo · ${activityDetail(describeUserAgent(request.headers.get('user-agent') ?? ''), clientIp(request))}`,

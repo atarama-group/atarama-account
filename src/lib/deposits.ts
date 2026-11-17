@@ -82,6 +82,7 @@ export async function reviewDeposit(
       if (decision === 'reject') {
         await tx.activityLog.create({
           data: {
+            admin: true,
             userId: ticket.userId,
             type: 'credit_deposit',
             detail: `El staff @${reviewer} rechazó tu comprobante externo: no se acreditó nada`,
@@ -111,6 +112,7 @@ export async function reviewDeposit(
       });
       await tx.activityLog.create({
         data: {
+          admin: true,
           userId: ticket.userId,
           type: 'credit_deposit',
           detail: `El staff @${reviewer} aprobó tu depósito externo: + S/ ${(cents / 100).toFixed(2)}`,

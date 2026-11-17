@@ -37,6 +37,8 @@ async function handle(request: NextRequest) {
       photoUpdatedAt: true,
       createdAt: true,
       suspendedAt: true, // suspensión fresca: el token (1 h) NO la sobrevive
+      email: true, // v6.5: claims email/email_verified si está verificado
+      emailVerifiedAt: true,
     },
   });
   // Cuenta suspendida o borrada → invalid_token: una suspensión corta también

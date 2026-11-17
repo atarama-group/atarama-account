@@ -19,6 +19,7 @@ import { guardApi, guardAccount, parseBody } from '@/lib/auth/guard';
 import { newResetToken, RESET_TTL_MS } from '@/lib/auth/recovery';
 import { sendEmail } from '@/lib/email/send';
 import { corporateEmail } from '@/lib/email/templates';
+import { publicOriginOf } from '@/lib/email/origin';
 import { bumpAccountAttempts } from '@/lib/auth/rate-limit';
 
 const LIMIT = 5;
@@ -26,15 +27,10 @@ const WINDOW_MS = 15 * 60 * 1000;
 const PER_ACCOUNT_LIMIT = 3;
 const PER_ACCOUNT_WINDOW_MS = 60 * 60 * 1000;
 
-/** Origen público para el enlace: APP_URL si existe (lista blanca de env.ts),
- *  si no, el host con el que llegó la petición (Vercel o VPS, sin config). */
+/** Origen público para el enlace: helper compartido (src/lib/email/origin.ts)
+ *  — APP_URL si existe, si no el host de la petición validado. */
 function publicOrigin(request: NextRequest): string {
-  const configured = process.env.APP_URL;
-  if (configured) return configured.replace(/\/+$/, '');
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-  if (!host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host)) return '';
-  const proto = request.headers.get('x-forwarded-proto') ?? 'https';
-  return `${proto}://${host}`;
+  return publicOriginOf(request);
 }
 
 /** Cuerpo del correo de recuperación con la plantilla corporativa del sistema. */

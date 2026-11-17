@@ -134,6 +134,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // El staff habló último → «answered»: el usuario ve la pelota en su cancha.
   await db.supportTicket.update({ where: { id }, data: { status: 'answered' } });
   await logActivity({
+      admin: true,
     userId: ticket.userId,
     type: 'ticket_reply',
     detail: `El soporte respondió tu ticket «${ticket.subject}»`,

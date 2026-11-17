@@ -37,6 +37,10 @@ export interface CorporateEmailOptions {
   code?: string;
   /** Nota bajo el código o el botón (expiración, etc.). */
   note?: string;
+  /** Enlaces secundarios bajo el bloque de acción (p. ej. «cancelar la
+   *  verificación»). Texto pequeño centrado; nunca otro botón — un solo CTA
+   *  por correo para no competir con la acción principal. */
+  links?: { label: string; href: string }[];
   /** Línea de cierre (qué hacer si no fuiste tú, etc.). */
   footer: string;
 }
@@ -67,6 +71,16 @@ export function corporateEmail(o: CorporateEmailOptions): { html: string; text: 
   const noteHtml = note
     ? `<p style="margin:14px 0 0 0;text-align:center;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;color:#6b7280;">${note}</p>`
     : '';
+  const linksHtml = (o.links ?? [])
+    .map((l) => {
+      const href = escapeHtml(l.href);
+      const label = escapeHtml(l.label);
+      return `<a href="${href}" style="color:#047857;text-decoration:underline;">${label}</a>`;
+    })
+    .join(' &nbsp;·&nbsp; ');
+  const linksBlock = linksHtml
+    ? `<p style="margin:18px 0 0 0;text-align:center;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;color:#6b7280;">${linksHtml}</p>`
+    : '';
 
   // ── Texto plano (alternativa) ─────────────────────────────────────────────
   const textLines = [
@@ -76,6 +90,7 @@ export function corporateEmail(o: CorporateEmailOptions): { html: string; text: 
     ...(o.cta ? ['', `${o.cta.label}:`, o.cta.href] : []),
     ...(o.code ? ['', `Código: ${o.code}`] : []),
     ...(o.note ? ['', o.note] : []),
+    ...(o.links ?? []).map((l) => `${l.label}: ${l.href}`),
     '',
     o.footer,
     '',
@@ -101,6 +116,7 @@ export function corporateEmail(o: CorporateEmailOptions): { html: string; text: 
     <p style="margin:0;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#3f3f46;">${intro}</p>
     ${action}
     ${noteHtml}
+    ${linksBlock}
   </td></tr>
   <!-- cierre -->
   <tr><td style="padding:20px 40px 28px 40px;">

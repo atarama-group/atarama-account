@@ -32,6 +32,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     data: { status: 'closed', closedAt: new Date(), closedBy: me.username },
   });
   await logActivity({
+      admin: true,
     userId: ticket.userId,
     type: 'ticket_closed',
     detail: `El soporte (${me.username}) dio por finalizado tu ticket «${ticket.subject}»`,
@@ -39,6 +40,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     userAgent: (request.headers.get('user-agent') ?? '').slice(0, 200),
   });
   await logActivity({
+      admin: true,
     userId: me.id,
     type: 'ticket_closed',
     detail: `Cerraste el ticket «${ticket.subject}»`,

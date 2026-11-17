@@ -326,7 +326,9 @@ export async function PATCH(
   const dataFields = changed.filter((c) => c === 'usuario' || c === 'correo');
   if (dataFields.length > 0) {
     await logActivity({
+      admin: true,
       userId: target.id,
+      actorId: actor.id,
       type: 'profile_updated',
       detail: own
         ? `Actualizaste ${dataFields.join(' y ')} desde el panel`
@@ -337,7 +339,9 @@ export async function PATCH(
   }
   if (data.passwordHash) {
     await logActivity({
+      admin: true,
       userId: target.id,
+      actorId: actor.id,
       type: 'password_changed',
       detail: `${
         own
@@ -354,7 +358,9 @@ export async function PATCH(
   }
   if (data.role) {
     await logActivity({
+      admin: true,
       userId: target.id,
+      actorId: actor.id,
       type: 'role_changed',
       detail: `El staff @${actor.username} te asignó el rol ${ROLE_LABELS[data.role as keyof typeof ROLE_LABELS] ?? data.role}${
         closedSessions > 0 ? ` · tus sesiones fueron cerradas` : ''
@@ -365,7 +371,9 @@ export async function PATCH(
   }
   if (data.suspendedAt !== undefined) {
     await logActivity({
+      admin: true,
       userId: target.id,
+      actorId: actor.id,
       type: data.suspendedAt ? 'account_suspended' : 'account_unsuspended',
       detail: data.suspendedAt
         ? `El staff @${actor.username} suspendió tu cuenta${

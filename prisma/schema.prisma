@@ -101,13 +101,25 @@ model Session {
 model ActivityLog {
   id        String   @id @default(cuid())
   userId    String?
-  type      String // login | login_failed | register | logout | password_changed | password_reset | password_reset_requested | email_verified | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send | oidc_login | oidc_app | payment_config | payment_create
+  type      String // login | login_failed | register | logout | password_changed | password_reset | email_verified | session_revoked | 2fa_* | activity_deleted | activity_purged | email_config | email_key | email_send | oidc_login | oidc_app | payment_config | payment_create | email_verify_cancelled
   detail    String   @default("")
   ip        String   @default("")
   userAgent String   @default("")
+  // Auditoría de ACCIONES DE ADMIN (v6.5): true solo en los eventos que nacen
+  // de una mutación hecha por el staff desde Admin — la sección Admin ·
+  // Auditoría lista EXACTAMENTE estos. Las acciones del usuario sobre su
+  // propia cuenta (cambiar su contraseña, revocar SU sesión) quedan en false.
+  admin     Boolean  @default(false)
+  // QUIÉN hizo la acción admin (el staff), distinto de userId: los eventos
+  // sobre otra cuenta (suspender, cambiar rol) llevan userId = víctima (para
+  // SU historial) y actorId = staff (para la auditoría). Si el actor es el
+  // propio userId (config de email, pagos…), actorId queda null y la
+  // auditoría lo deduce de userId.
+  actorId   String?
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([admin, createdAt])
 }
 
 // Tokens de RECUPERACIÓN DE CONTRASEÑA (el usuario la pidió desde
@@ -135,13 +147,18 @@ model PasswordResetToken {
 // código pedido para un correo no vale para otro. Hash SHA-256, un solo uso,
 // sin FK a User: DDL plana en db-bootstrap.ts.
 model EmailVerificationToken {
-  id        String    @id @default(cuid())
-  userId    String
-  email     String    @db.VarChar(254)
-  codeHash  String    @db.VarChar(64)
-  usedAt    DateTime?
-  expiresAt DateTime
-  createdAt DateTime  @default(now())
+  id         String    @id @default(cuid())
+  userId     String
+  email      String    @db.VarChar(254)
+  codeHash   String    @db.VarChar(64)
+  // Enlace «cancelar» del correo de verificación (v6.5): el receptor que NO
+  // reconoce la dirección puede anular la verificación pendiente con un click,
+  // sin tener cuenta ni sesión. Se guarda SOLO como hash (mismo criterio que
+  // codeHash): un dump de la BD no entrega enlaces de cancelación válidos.
+  cancelHash String    @default("")
+  usedAt     DateTime?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
 
   @@index([userId, email])
 }

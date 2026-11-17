@@ -227,6 +227,13 @@ export interface OidcUser {
   role: string;
   photoUpdatedAt: Date | null;
   createdAt: Date;
+  /** v6.5 — el CORREO VERIFICADO de la cuenta, si la tiene. Solo con
+   *  emailVerifiedAt se emiten los claims email/email_verified: un correo sin
+   *  confirmar no es identidad. La app hermana lo usa para pre-llenar su
+   *  perfil o para sus propias notificaciones; nunca para el cobro (eso va
+   *  por su clave de cobro). */
+  email?: string | null;
+  emailVerifiedAt?: Date | null;
 }
 
 /** El usuario que la app recibe: id, nombre, imagen, rol y CRÉDITOS (saldo
@@ -241,6 +248,11 @@ export async function userClaims(baseUrl: string, user: OidcUser): Promise<Recor
     picture: pictureUrl(baseUrl, user),
     role: user.role,
     ...creditClaims(await getBalanceCents(user.id)),
+    // v6.5 — email + email_verified SOLO si la cuenta tiene correo VERIFICADO:
+    // sin verificación no hay claim (un correo sin confirmar no es identidad).
+    ...(user.email && user.emailVerifiedAt
+      ? { email: user.email, email_verified: true }
+      : {}),
     updated_at: Math.floor((user.photoUpdatedAt ?? user.createdAt).getTime() / 1000),
   };
 }

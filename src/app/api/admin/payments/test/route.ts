@@ -53,6 +53,7 @@ export async function POST(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   await logActivity({
+      admin: true,
     userId: me.id,
     type: 'payment_create',
     detail: `Prueba manual: $${body.amount.toFixed(2)} USD — ${result.ok ? 'enlace creado' : `fallo — ${result.error}`} · ${activityDetail(describeUserAgent(userAgent), ip)}`,

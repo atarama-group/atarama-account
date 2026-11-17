@@ -62,6 +62,7 @@ export async function POST(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   await logActivity({
+      admin: true,
     userId: session.userId,
     type: 'email_send',
     detail: result.ok

@@ -122,7 +122,9 @@ export async function DELETE(
     });
     const count = await revokeAllDbSessions(target.id);
     await logActivity({
+      admin: true,
       userId: target.id,
+      actorId: actor.id,
       type: 'session_revoked',
       detail: `Se cerraron ${count} ${count === 1 ? 'sesión' : 'sesiones'}${who}`,
       ip,
@@ -141,7 +143,9 @@ export async function DELETE(
 
   await revokeDbSession(target.id, sessionId);
   await logActivity({
+      admin: true,
     userId: target.id,
+    actorId: actor.id,
     type: 'session_revoked',
     detail: `Sesión cerrada${who} (${describeUserAgent(row.userAgent)})`,
     ip,
