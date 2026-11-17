@@ -18,7 +18,7 @@ export function ActivityCard() {
         icon={<History className="size-5 text-violet-700" aria-hidden />}
         iconClass="bg-violet-100"
         title="Historial de actividad"
-        description="Cada acceso y cada cambio de tu cuenta queda registrado. Se conserva 90 días."
+        description="Cada acceso y cada cambio de tu cuenta queda registrado. Se conservan 7 días."
       />
 
       <ActivityModal open={open} onOpenChange={setOpen} />

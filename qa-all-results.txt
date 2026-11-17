@@ -10,13 +10,13 @@ SUITE: smoke-test.sh
 {"ok":true,"database":"up","schema":"ok"}
 == landing: GET / ==
 HTTP 200 (esperado 200)
-== register: POST /api/auth/register (smoketest17961) ==
-HTTP 201 {"username":"smoketest17961","role":"user"}
+== register: POST /api/auth/register (smoketest2138) ==
+HTTP 201 {"username":"smoketest2138","role":"user"}
 == me con cookie: GET /api/auth/me (rol esperado: user) ==
-{"username":"smoketest17961","role":"user","createdAt":"2026-11-17T00:48:24.892Z","email":null,"emailVerifiedAt":null,"emailOptOut":false}
+{"username":"smoketest2138","role":"user","createdAt":"2026-11-17T21:34:54.547Z","email":null,"emailVerifiedAt":null,"emailOptOut":false}
 HTTP 200
 == login: POST /api/auth/login ==
-{"username":"smoketest17961"}
+{"username":"smoketest2138"}
 200
 == logout: POST /api/auth/logout ==
 {"ok":true}
@@ -113,7 +113,7 @@ OK  - /privacidad enlaza el libro en su pie
 OK  - /cookies enlaza el libro en su pie
 == 2. Presentación pública (sin sesión) ==
 OK  - presentación válida: 201 (201)
-OK  - constancia con código correlativo (LR-1)
+OK  - constancia con código correlativo (LR-13)
 OK  - plazo del reclamo: 30 días calendario (30)
 OK  - documento inválido: 400 (400)
 OK  - el 400 explica el problema del documento
@@ -182,7 +182,7 @@ OK  - opt-out sin sesión (401)
 OK  - peón registrado y con sesión
 OK  - owner registrado
 OK  - promovido a owner
-OK  - peón con correo peon76547@qa.test
+OK  - peón con correo peon51336@qa.test
 == 3. Export con sesión: ZIP válido y datos.json REAL ==
 OK  - export con sesión (200)
 OK  - el cuerpo es un ZIP (magic PK)
@@ -395,7 +395,7 @@ OK  - .env del standalone sin restos de proveedores
 
 == 1. Registro: la app nace con SU clave de cobro (atpa_) ==
 ok
-OK  - alta devuelve paymentKey (UNA vez): atpa_krMxzpjj…
+OK  - alta devuelve paymentKey (UNA vez): atpa_CzcEQLRR…
 OK  - alta sigue devolviendo emailKey
 OK  - GET apps sin clave de cobro cruda
 OK  - GET apps muestra el prefijo atpa_ de la clave
@@ -513,7 +513,7 @@ SUITE: qa-historial.sh
 ──────────────────────────────────────────────
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
-== 1. Usuarios QA (A=qaact6623, B=qaactb6623) ==
+== 1. Usuarios QA (A=qaact1410, B=qaactb1410) ==
 OK  - usuario A registrado
 OK  - sesión A capturada
 OK  - usuario B registrado con sesión
@@ -565,9 +565,9 @@ SUITE: qa-recuperacion.sh
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
 == 1. Cuentas de prueba ==
-OK  - usuario A (qarec6647) registrado
+OK  - usuario A (qarec1433) registrado
 OK  - sesión A capturada
-OK  - usuario B (qarecb6647) registrado
+OK  - usuario B (qarecb1433) registrado
 OK  - sesión B capturada
 == 2. forgot SIN correo: genérico y SIN token ==
 OK  - respuesta ok genérica
@@ -575,7 +575,7 @@ OK  - sin correo: token NO creado
 == 3. Agregar correo + verificar (código de la suite) ==
 OK  - PATCH /api/profile fija el correo
 OK  - código confirmado → verificación
-OK  - emailVerifiedAt sellado (qa.rec.1794876653@atarama.test|si)
+OK  - emailVerifiedAt sellado (qa.rec.1794951439@atarama.test|si)
 == 4. forgot CON correo verificado: token creado + respuesta genérica ==
 OK  - token de reset creado (1 vivo por cuenta)
 OK  - respuesta idéntica a la de un usuario inexistente
@@ -605,9 +605,9 @@ SUITE: qa-e2e-recuperacion.sh
 OK  - server listo
 OK  - navegador abierto
 == E1. usuarios de prueba (API) ==
-OK  - usuario E4 (qae2ea76655) registrado
-OK  - usuario E5 (qae2eb76655) registrado
-OK  - usuario E6 (qae2ec76655) registrado
+OK  - usuario E4 (qae2ea51441) registrado
+OK  - usuario E5 (qae2eb51441) registrado
+OK  - usuario E6 (qae2ec51441) registrado
 == E2. ¿Olvidaste tu contraseña? → mensaje genérico visible (SIN sesión: si se
       hace tras un login, el landing ya no muestra el modal «Entrar») ==
 OK  - mini-form abierto
@@ -653,33 +653,86 @@ OK  - usuario normal con sesión
      debe estar VIVA aquí: la suspensión de la sección A la cerraría) ==
 OK  - correo fijado (PATCH profile)
 OK  - la fila nace con cancelHash (secreto de 256 bits, solo hash en BD)
-node: bad option: -HZfBUUKgv2ku7DslecvUVEQqprTOnlUxcyA27LCTzo
 OK  - token malformado: página neutra
      [debug] C4 http=200
 OK  - el enlace del correo ANULA la verificación (sin cuenta ni sesión)
 OK  - tras cancelar: el código ya no verifica (fila anulada)
 OK  - reuso del enlace: página neutra (sin oráculo)
-FAIL- historial cancel: hist-mal:null
+OK  - email_verify_cancelled en el historial del usuario
 == A. Auditoría de acciones de admin ==
 OK  - usuario normal: 403 en /admin/auditoria
 OK  - sin sesión: 401
+     [A6] sembrando depósito externo pendiente para el usuario…
+OK  - owner rechaza el depósito externo
+OK  - auditoría depósito: actor = staff, cuenta afectada = depositante
+OK  - usuario abre ticket
+OK  - staff responde el ticket
+OK  - auditoría ticket: actor = staff, cuenta afectada = usuario
 OK  - owner suspende al usuario
 OK  - owner reactiva al usuario
 OK  - auditoría: actor (staff) y cuenta afectada correctos
 OK  - la auditoría solo contiene tipos de acción de staff
-     [A6] sembrando depósito externo pendiente para el usuario…
-OK  - owner rechaza el depósito externo
-FAIL- atribución depósito: false|false
-FAIL- ticket: {"error":"Sin sesión activa."}
-FAIL- responder: 308
-FAIL- atribución ticket: sin-evento
 == T. Plantilla con enlace de cancelación ==
 OK  - plantilla corporativa: enlace secundario en HTML y texto plano
 == limpieza ==
 limpio:2
 
-== RESULTADO: HAY-FALLOS ==
-== VEREDICTO qa-auditoria-correo.sh: FAIL
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-auditoria-correo.sh: PASS
+──────────────────────────────────────────────
+SUITE: qa-auditoria-admin.sh
+──────────────────────────────────────────────
+== 0. Postgres + servidor standalone ==
+OK  - server listo
+== 1. Cuentas de la prueba ==
+OK  - staff registrado
+OK  - staff promovido a admin en la BD
+OK  - sesión del staff capturada
+== 2. Retención diferenciada (purga al entrar) ==
+OK  - 6 filas históricas insertadas (R1..R6)
+OK  - purga: el historial de 10 días se ELIMINÓ (R2)
+OK  - purga: la auditoría admin de 300 días SOBREVIVE (R1)
+OK  - purga: la auditoría de hoy intacta (R3..R6)
+== 3. Borrado propio respeta auditoría ==
+OK  - sesión del afectado capturada
+OK  - deleteAll del afectado responde (no explota)
+OK  - deleteAll NO destruye las filas de auditoría sobre él (R1/R3/R5/R6)
+OK  - borrar UNA fila de auditoría ajena/protegida → 404
+== 4. Filtros de la API de auditoría ==
+OK  - sin sesión → 401
+OK  - usuario normal → 403
+OK  - listado base incluye R4 (reciente; el tope de 150 puede dejar fuera históricas si la BD compartida las acumula)
+OK  - filtro tipo=account_suspended trae R1 y no R3
+OK  - tipo desconocido → 400
+OK  - filtro actor=staff trae sus auto-acciones (R4) y sus acciones sobre otro (R1)
+OK  - filtro actor=afectado (que no ejecutó nada admin) → vacío
+OK  - username de actor desconocido → vacío (sin 500, sin confirmar cuentas)
+OK  - filtro cuenta=afectado trae R1/R5 y deja fuera la auto-acción R4
+OK  - filtro q=TOK1 (texto del detalle) aísla R5
+OK  - filtro q insensible a mayúsculas
+OK  - filtro desde=hoy&hasta=hoy trae R3 y excluye R1 (300 días)
+OK  - fecha malformada → 400
+OK  - filtros combinados con vacíos → 200
+== 5. Export CSV ==
+OK  - Content-Type text/csv
+OK  - Content-Disposition adjunto con nombre fechado
+OK  - BOM UTF-8 + cabecera exacta
+OK  - CSV filtrado: exactamente 1 fila de datos
+OK  - la fila de datos es la filtrada (TOK1)
+OK  - detalle con coma queda ENTRECOMILLADO (RFC 4180)
+OK  - CSV filtrado por cuenta afectada: exactamente las 4 filas sembradas
+OK  - CSV también protegido (usuario normal 403)
+== 6. Navegador: /panel/admin/auditoria ==
+OK  - login del staff en el navegador
+OK  - la vista de auditoría carga
+OK  - barra de filtros visible (Acción / Hecho por / Cuenta afectada)
+OK  - botón de exportación CSV visible
+OK  - filtro de texto aplicado desde la UI (badge del depósito)
+OK  - filtro por acción (select nativo) aplicado
+OK  - Limpiar restaura el listado completo
+
+════════ RESULTADO: 41 PASS / 0 FAIL ════════
+== VEREDICTO qa-auditoria-admin.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-sesiones.sh
 ──────────────────────────────────────────────
@@ -689,7 +742,7 @@ qa_ses no existia
 ✅ PASS: login fallido → 401 (y quedará en el historial)
 ✅ PASS: A: 2 sesiones (registro + login)
 ✅ PASS: A: ve 3 sesiones activas
-✅ PASS: B_ID localizado (55495b35-b457-43f2-8466-ee6ced468bcb)
+✅ PASS: B_ID localizado (fda636a8-73e5-4aa1-ba59-fd51cd964d94)
 ✅ PASS: A revoca la sesión de B → 200
 ✅ PASS: B: sesión revocada → /me 401
 ✅ PASS: A: lista vuelve a 2 sesiones
@@ -707,19 +760,21 @@ qa_ses no existia
 ✅ PASS: cerrar la propia sesión avisa currentClosed
 ✅ PASS: E: tras cerrarse a sí misma → 401
 ✅ PASS: contraseña VIEJA rechazada → 401
-❌ FAIL: UI: no entró
-❌ FAIL: UI: el menú aún lista Sesiones
-❌ FAIL: UI: falta el botón de sesiones
-❌ FAIL: UI: falta el botón de contraseña
-❌ FAIL: UI: el modal no muestra la sesión actual
-❌ FAIL: UI: historial vacío
-❌ FAIL: UI: sin toast de cierre
-❌ FAIL: la sesión ajena sigue viva: 500
-❌ FAIL: UI: la ficha propia desapareció
+✅ PASS: UI: login con la contraseña final
+✅ PASS: UI: menú sin 'Sesiones' (solo 1 pendiente)
+✅ PASS: UI: botón de sesiones al costado de contraseña
+✅ PASS: UI: botón de cambiar contraseña al costado
+✅ PASS: UI: modal lista la sesión actual con badge
+✅ PASS: UI: tile de historial visible
+✅ PASS: UI: historial (modal) muestra eventos
+✅ PASS: UI: exactamente un botón de sesión ajena
+✅ PASS: UI: cerrar sesión ajena muestra toast
+✅ PASS: UI: la sesión ajena cerrada ya no vale (401)
+✅ PASS: UI: tras el cierre queda la ficha propia
 qa_ses eliminado (con sesiones y actividad)
 
-════════ RESULTADO: 23 PASS / 9 FAIL ════════
-== VEREDICTO qa-sesiones.sh: FAIL
+════════ RESULTADO: 34 PASS / 0 FAIL ════════
+== VEREDICTO qa-sesiones.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-delete.sh
 ──────────────────────────────────────────────
@@ -806,17 +861,17 @@ qa_2fa no existía
 ✅ PASS: D5a saldo SIN código → 403
 ✅ PASS: D5b saldo +S/ 3 con TOTP → 200
 ✅ PASS: D5c el saldo real quedó en 300
-❌ FAIL: D6a (código 403): {"error":"La recarga externa no está disponible."}
-❌ FAIL: D6b: 308
-❌ FAIL: D6c: 308
+✅ PASS: D6a la víctima subió su comprobante
+✅ PASS: D6b aceptar depósito SIN código → 403
+✅ PASS: D6c aceptar con TOTP → 200
 ✅ PASS: D6d cortar sesiones de una cuenta SIN código → 403
 ✅ PASS: D6e cortar sesiones con TOTP → 200
 ✅ PASS: D7 admin SIN 2FA edita sin código → 200 (política actual)
 ✅ PASS: D8 cerrar la sesión PROPIA (logout) sin código → 200
 qa_2fa eliminado (con sesiones, actividad y códigos)
 
-════════ RESULTADO: 65 PASS / 3 FAIL ════════
-== VEREDICTO qa-2fa.sh: FAIL
+════════ RESULTADO: 68 PASS / 0 FAIL ════════
+== VEREDICTO qa-2fa.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-modal.sh
 ──────────────────────────────────────────────
@@ -828,35 +883,34 @@ qa_modal no existia
 ✅ PASS: página Seguridad cargada (logueado)
 ✅ PASS: Seguridad sin formulario inline (solo tarjeta)
 ✅ PASS: no hay #current-password hasta abrir el modal
-❌ FAIL: el modal no abrió
-❌ FAIL: A1: no se vio el error de contraseña actual
-❌ FAIL: A1: el modal se cerró con error
-❌ FAIL: A2: botón activo con contraseña débil
-❌ FAIL: A3: no se detectó el bloqueo por repetición
-❌ FAIL: A4: el generador no creó contraseña (len=0)
+✅ PASS: modal abre con el campo de contraseña actual
+✅ PASS: A1: contraseña actual incorrecta → error
+✅ PASS: A1: modal sigue abierto tras el error
+✅ PASS: A2: contraseña débil → botón deshabilitado
+✅ PASS: A3: nueva igual a actual → aviso + botón off
+✅ PASS: A4: generador crea contraseña de 16 caracteres
 ✅ PASS: A5a: al cambiar de modo la nueva se limpia
-❌ FAIL: A5b: no apareció el toast de éxito
-❌ FAIL: A5c: el modal no se cerró
+✅ PASS: A5b: cambio de contraseña exitoso (toast)
+✅ PASS: A5c: el modal se cerró al guardar
 ✅ PASS: A6: al reabrir, campos vacíos (reset)
-❌ FAIL: A7a: la vieja todavía funcionó
-❌ FAIL: A7b: la nueva no entró
-❌ FAIL: login API: {"error":"Usuario o contraseña incorrectos."}
-❌ FAIL: B1: esperaba 400, llegó 401
-❌ FAIL: B2: esperaba 400, llegó 401
-❌ FAIL: B3: esperaba 400, llegó 401
-❌ FAIL: B4: esperaba 200, llegó {"error":"Necesitas una sesión activa."}
-401
+✅ PASS: A7a: la contraseña VIEJA ya no entra
+✅ PASS: A7b: la contraseña NUEVA entra
+✅ PASS: login API con cookie jar
+✅ PASS: B1: current incorrecta → 400
+✅ PASS: B2: nueva igual a actual → 400
+✅ PASS: B3: nueva débil → 400 (zod)
+✅ PASS: B4: cambio válido → 200
 ✅ PASS: B5: rate limit → 429 al sexto intento
 qa_modal eliminado
 
-════════ RESULTADO: 10 PASS / 15 FAIL ════════
-== VEREDICTO qa-modal.sh: FAIL
+════════ RESULTADO: 25 PASS / 0 FAIL ════════
+== VEREDICTO qa-modal.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-admin.sh
 ──────────────────────────────────────────────
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
-== 1. Usuarios: admin (A=qaadm77547) y peón sin permisos (B=qapeon77547) ==
+== 1. Usuarios: admin (A=qaadm51758) y peón sin permisos (B=qapeon51758) ==
 OK  - admin registrado
 OK  - promovido a admin en la BD
 OK  - sesión del admin capturada
@@ -870,13 +924,13 @@ OK  - cuenta user: 403 (no ve el panel)
 OK  - page=0 rechazado (400)
 == 4. API admin/users: paginación y orden desc ==
 OK  - página 1: 20 usuarios (pageSize por defecto 20)
-OK  - pages = ceil(total/20) = 2 (total 36)
+OK  - pages = ceil(total/20) = 11 (total 216)
 OK  - orden desc por creación verificado
 OK  - cada usuario trae su saldo de créditos
-OK  - el primero de la tabla es la cuenta más nueva de la BD (qafill77547001)
-OK  - página 2: 16 usuarios
+OK  - el primero de la tabla es la cuenta más nueva de la BD (qafill51758001)
+OK  - página 2: 20 usuarios
 OK  - pageSize=999 se fija al máximo 50
-OK  - última página (2) tiene contenido
+OK  - última página (11) tiene contenido
 == 5. API sesiones: cerrar la sesión propia ==
 OK  - jti de la sesión propia obtenido
 OK  - DELETE de la sesión propia → currentClosed
@@ -887,7 +941,7 @@ OK  - login del admin en el navegador
 OK  - la barra lateral muestra Admin → Usuarios
 OK  - la tabla de usuarios carga
 OK  - tabla página 1: 20 filas
-OK  - Siguiente → página 2 con 16 filas
+OK  - Siguiente → página 2 con 20 filas
 OK  - Anterior → vuelta a página 1
 == 7. Navegador: el peón no ve Admin ni entra por la URL ==
 OK  - login del peón
@@ -1188,33 +1242,14 @@ OK  - userinfo: id, nombre, imagen y rol — nada más (sin email: la cuenta NO 
 OK  - picture con firma forjada: 404
 == 6. PKCE S256 completo (con usuario que TIENE foto) ==
 OK  - el usuario sube su foto (para el claim picture)
-/home/z/my-project/node_modules/@prisma/client/runtime/library.js:121
-`)}var So=({clientMethod:e,activeProvider:r})=>t=>{let n="",i;if(Vn(t))n=t.sql,i={values:Wr(t.values),__prismaRawParameters__:!0};else if(Array.isArray(t)){let[o,...s]=t;n=o,i={values:Wr(s||[]),__prismaRawParameters__:!0}}else switch(r){case"sqlite":case"mysql":{n=t.sql,i={values:Wr(t.values),__prismaRawParameters__:!0};break}case"cockroachdb":case"postgresql":case"postgres":{n=t.text,i={values:Wr(t.values),__prismaRawParameters__:!0};break}case"sqlserver":{n=Vl(t),i={values:Wr(t.values),__prismaRawParameters__:!0};break}default:throw new Error(`The ${r} provider does not support ${e}`)}return i?.values?Ql(`prisma.${e}(${n}, ${i.values})`):Ql(`prisma.${e}(${n})`),{query:n,parameters:i}},Wl={requestArgsToMiddlewareArgs(e){return[e.strings,...e.values]},middlewareArgsToRequestArgs(e){let[r,...t]=e;return new ie(r,t)}},Jl={requestArgsToMiddlewareArgs(e){return[e]},middlewareArgsToRequestArgs(e){return e[0]}};function Ro(e){return function(t,n){let i,o=(s=e)=>{try{return s===void 0||s?.kind==="itx"?i??=Kl(t(s)):Kl(t(s))}catch(a){return Promise.reject(a)}};return{get spec(){return n},then(s,a){return o().then(s,a)},catch(s){return o().catch(s)},finally(s){return o().finally(s)},requestTransaction(s){let a=o(s);return a.requestTransaction?a.requestTransaction(s):a},[Symbol.toStringTag]:"PrismaPromise"}}}function Kl(e){return typeof e.then=="function"?e:Promise.resolve(e)}var Tf=xi.split(".")[0],Sf={isEnabled(){return!1},getTraceParent(){return"00-10-10-00"},dispatchEngineSpans(){},getActiveContext(){},runInChildSpan(e,r){return r()}},Ao=class{isEnabled(){return this.getGlobalTracingHelper().isEnabled()}getTraceParent(r){return this.getGlobalTracingHelper().getTraceParent(r)}dispatchEngineSpans(r){return this.getGlobalTracingHelper().dispatchEngineSpans(r)}getActiveContext(){return this.getGlobalTracingHelper().getActiveContext()}runInChildSpan(r,t){return this.getGlobalTracingHelper().runInChildSpan(r,t)}getGlobalTracingHelper(){let r=globalThis[`V${Tf}_PRISMA_INSTRUMENTATION`],t=globalThis.PRISMA_INSTRUMENTATION;return r?.helper??t?.helper??Sf}};function Hl(){return new Ao}function Yl(e,r=()=>{}){let t,n=new Promise(i=>t=i);return{then(i){return--e===0&&t(r()),i?.(n)}}}function zl(e){return typeof e=="string"?e:e.reduce((r,t)=>{let n=typeof t=="string"?t:t.level;return n==="query"?r:r&&(t==="info"||r==="info")?"info":n},void 0)}function zn(e){return typeof e.batchRequestIdx=="number"}function Zl(e){if(e.action!=="findUnique"&&e.action!=="findUniqueOrThrow")return;let r=[];return e.modelName&&r.push(e.modelName),e.query.arguments&&r.push(Co(e.query.arguments)),r.push(Co(e.query.selection)),r.join("")}function Co(e){return`(${Object.keys(e).sort().map(t=>{let n=e[t];return typeof n=="object"&&n!==null?`(${t} ${Co(n)})`:t}).join(" ")})`}var Rf={aggregate:!1,aggregateRaw:!1,createMany:!0,createManyAndReturn:!0,createOne:!0,deleteMany:!0,deleteOne:!0,executeRaw:!0,findFirst:!1,findFirstOrThrow:!1,findMany:!1,findRaw:!1,findUnique:!1,findUniqueOrThrow:!1,groupBy:!1,queryRaw:!1,runCommandRaw:!0,updateMany:!0,updateManyAndReturn:!0,updateOne:!0,upsertOne:!0};function Io(e){return Rf[e]}var Zn=class{constructor(r){this.options=r;this.batches={}}batches;tickActive=!1;request(r){let t=this.options.batchBy(r);return t?(this.batches[t]||(this.batches[t]=[],this.tickActive||(this.tickActive=!0,process.nextTick(()=>{this.dispatchBatches(),this.tickActive=!1}))),new Promise((n,i)=>{this.batches[t].push({request:r,resolve:n,reject:i})})):this.options.singleLoader(r)}dispatchBatches(){for(let r in this.batches){let t=this.batches[r];delete this.batches[r],t.length===1?this.options.singleLoader(t[0].request).then(n=>{n instanceof Error?t[0].reject(n):t[0].resolve(n)}).catch(n=>{t[0].reject(n)}):(t.sort((n,i)=>this.options.batchOrder(n.request,i.request)),this.options.batchLoader(t.map(n=>n.request)).then(n=>{if(n instanceof Error)for(let i=0;i<t.length;i++)t[i].reject(n);else for(let i=0;i<t.length;i++){let o=n[i];o instanceof Error?t[i].reject(o):t[i].resolve(o)}}).catch(n=>{for(let i=0;i<t.length;i++)t[i].reject(n)}))}}get[Symbol.toStringTag](){return"DataLoader"}};function mr(e,r){if(r===null)return r;switch(e){case"bigint":return BigInt(r);case"bytes":{let{buffer:t,byteOffset:n,byteLength:i}=Buffer.from(r,"base64");return new Uint8Array(t,n,i)}case"decimal":return new Fe(r);case"datetime":case"date":return new Date(r);case"time":return new Date(`1970-01-01T${r}Z`);case"bigint-array":return r.map(t=>mr("bigint",t));case"bytes-array":return r.map(t=>mr("bytes",t));case"decimal-array":return r.map(t=>mr("decimal",t));case"datetime-array":return r.map(t=>mr("datetime",t));case"date-array":return r.map(t=>mr("date",t));case"time-array":return r.map(t=>mr("time",t));default:return r}}function Xn(e){let r=[],t=Af(e);for(let n=0;n<e.rows.length;n++){let i=e.rows[n],o={...t};for(let s=0;s<i.length;s++)o[e.columns[s]]=mr(e.types[s],i[s]);r.push(o)}return r}function Af(e){let r={};for(let t=0;t<e.columns.length;t++)r[e.columns[t]]=null;return r}var Cf=N("prisma:client:request_handler"),ei=class{client;dataloader;logEmitter;constructor(r,t){this.logEmitter=t,this.client=r,this.dataloader=new Zn({batchLoader:rl(async({requests:n,customDataProxyFetch:i})=>{let{transaction:o,otelParentCtx:s}=n[0],a=n.map(p=>p.protocolQuery),l=this.client._tracingHelper.getTraceParent(s),u=n.some(p=>Io(p.protocolQuery.action));return(await this.client._engine.requestBatch(a,{traceparent:l,transaction:If(o),containsWrite:u,customDataProxyFetch:i})).map((p,d)=>{if(p instanceof Error)return p;try{return this.mapQueryEngineResult(n[d],p)}catch(f){return f}})}),singleLoader:async n=>{let i=n.transaction?.kind==="itx"?Xl(n.transaction):void 0,o=await this.client._engine.request(n.protocolQuery,{traceparent:this.client._tracingHelper.getTraceParent(),interactiveTransaction:i,isWrite:Io(n.protocolQuery.action),customDataProxyFetch:n.customDataProxyFetch});return this.mapQueryEngineResult(n,o)},batchBy:n=>n.transaction?.id?`transaction-${n.transaction.id}`:Zl(n.protocolQuery),batchOrder(n,i){return n.transaction?.kind==="batch"&&i.transaction?.kind==="batch"?n.transaction.index-i.transaction.index:0}})}async request(r){try{return await this.dataloader.request(r)}catch(t){let{clientMethod:n,callsite:i,transaction:o,args:s,modelName:a}=r;this.handleAndLogRequestError({error:t,clientMethod:n,callsite:i,transaction:o,args:s,modelName:a,globalOmit:r.globalOmit})}}mapQueryEngineResult({dataPath:r,unpacker:t},n){let i=n?.data,o=this.unpack(i,r,t);return process.env.PRISMA_CLIENT_GET_TIME?{data:o}:o}handleAndLogRequestError(r){try{this.handleRequestError(r)}catch(t){throw this.logEmitter&&this.logEmitter.emit("error",{message:t.message,target:r.clientMethod,timestamp:new Date}),t}}handleRequestError({error:r,clientMethod:t,callsite:n,transaction:i,args:o,modelName:s,globalOmit:a}){if(Cf(r),Df(r,i))throw r;if(r instanceof z&&Of(r)){let u=eu(r.meta);Nn({args:o,errors:[u],callsite:n,errorFormat:this.client._errorFormat,originalMethod:t,clientVersion:this.client._clientVersion,globalOmit:a})}let l=r.message;if(n&&(l=Tn({callsite:n,originalMethod:t,isPanic:r.isPanic,showColors:this.client._errorFormat==="pretty",message:l})),l=this.sanitizeMessage(l),r.code){let u=s?{modelName:s,...r.meta}:r.meta;throw new z(l,{code:r.code,clientVersion:this.client._clientVersion,meta:u,batchRequestIdx:r.batchRequestIdx})}else{if(r.isPanic)throw new ae(l,this.client._clientVersion);if(r instanceof V)throw new V(l,{clientVersion:this.client._clientVersion,batchRequestIdx:r.batchRequestIdx});if(r instanceof P)throw new P(l,this.client._clientVersion);if(r instanceof ae)throw new ae(l,this.client._clientVersion)}throw r.clientVersion=this.client._clientVersion,r}sanitizeMessage(r){return this.client._errorFormat&&this.client._errorFormat!=="pretty"?wr(r):r}unpack(r,t,n){if(!r||(r.data&&(r=r.data),!r))return r;let i=Object.keys(r)[0],o=Object.values(r)[0],s=t.filter(u=>u!=="select"&&u!=="include"),a=ao(o,s),l=i==="queryRaw"?Xn(a):Vr(a);return n?n(l):l}get[Symbol.toStringTag](){return"RequestHandler"}};function If(e){if(e){if(e.kind==="batch")return{kind:"batch",options:{isolationLevel:e.isolationLevel}};if(e.kind==="itx")return{kind:"itx",options:Xl(e)};ar(e,"Unknown transaction kind")}}function Xl(e){return{id:e.id,payload:e.payload}}function Df(e,r){return zn(e)&&r?.kind==="batch"&&e.batchRequestIdx!==r.index}function Of(e){return e.code==="P2009"||e.code==="P2012"}function eu(e){if(e.kind==="Union")return{kind:"Union",errors:e.errors.map(eu)};if(Array.isArray(e.selectionPath)){let[,...r]=e.selectionPath;return{...e,selectionPath:r}}return e}var ru=xl;var su=O(Ki());var _=class extends Error{constructor(r){super(r+`
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
-
-PrismaClientKnownRequestError: 
-Invalid `prisma.user.update()` invocation:
-
-
-Unique constraint failed on the fields: (`email`)
-    at ei.handleRequestError (/home/z/my-project/node_modules/@prisma/client/runtime/library.js:121:7268)
-    at ei.handleAndLogRequestError (/home/z/my-project/node_modules/@prisma/client/runtime/library.js:121:6593)
-    at ei.request (/home/z/my-project/node_modules/@prisma/client/runtime/library.js:121:6300)
-    at async a (/home/z/my-project/node_modules/@prisma/client/runtime/library.js:130:9551) {
-  code: 'P2002',
-  meta: { modelName: 'User', target: [ 'email' ] },
-  clientVersion: '6.19.3'
-}
-
-Node.js v24.22.3
 OK  - usuario con correo VERIFICADO (para los claims email/email_verified)
 OK  - authorize con PKCE S256 aceptado
 OK  - consent del usuario con challenge guardado
 OK  - token SIN code_verifier cuando hubo challenge: 400
 OK  - code_verifier incorrecto: 400
 OK  - code_verifier correcto: token emitido
-FAIL- claims pkce: true|true|true|true|false|false
-FAIL- userinfo email: /
+OK  - id_token con nonce, rol, picture firmada y EMAIL VERIFICADO (email + email_verified)
+OK  - userinfo con email + email_verified (mismos claims que el id_token)
 OK  - picture firmada sirve la foto (image/png)
 == 7. Código expirado (5 min) ==
 OK  - código caducado: 400 invalid_grant
@@ -1244,8 +1279,8 @@ OK  - «App Conectadas» fuera de la lista
 OK  - los tokens de la app desconectada: 401
 OK  - tras desconectar: consentimiento de nuevo
 OK  - oidc_disconnect en el historial
-== RESULTADO: HAY-FALLOS ==
-== VEREDICTO qa-oidc.sh: FAIL
+== RESULTADO: TODO-BIEN ==
+== VEREDICTO qa-oidc.sh: PASS
 ──────────────────────────────────────────────
 SUITE: qa-pentest.sh
 ──────────────────────────────────────────────
@@ -1260,7 +1295,7 @@ OK  - A1 enum: mensaje idéntico ({"error":"Usuario o contraseña incorrectos."}
 OK  - A2 timing: ratio existente/inexistente = 1.01 (<1.8)
 OK  - A3 rotación de IP → throttle por CUENTA (429)
 OK  - A3b límite por IP → 429 (429)
-OK  - A3c Retry-After presente (298 s)
+OK  - A3c Retry-After presente (297 s)
 OK  - A4a JWT alg:none rechazado (401)
 OK  - A4b firma con secreto falso rechazada (401)
 OK  - A4c payload manipulado rechazado (401)
@@ -1278,14 +1313,14 @@ ok
 ok
 ok
 ok
-OK  - B0 app registrada (app_kC1kBWQQAksHAJFmetB-q2V9)
+OK  - B0 app registrada (app_EOV6gsNhKgnXqdfwdllelcvZ)
 OK  - B1 sin sesión → 302 a /?next= (302)
 OK  - B1b redirige a portada con next
 OK  - B2 redirect_uri variante rechazada
 OK  - B3 redirect_uri con fragmento rechazada
 OK  - B4 consentimiento mostrado
 OK  - B4b código emitido
-OK  - B4c state devuelto intacto (4jZjxX78JgQn5BuE)
+OK  - B4c state devuelto intacto (J5Vu0_nGDsJwtZ7K)
 OK  - B5 canje legítimo → 200 (200)
 OK  - B5b access_token + id_token emitidos
 OK  - B6 replay del código rechazado (400)
@@ -1442,13 +1477,13 @@ SUITE: prod-e2e.sh
 == 1. PostgreSQL ==
 OK  - postgres vivo
 == 2. Servidor standalone (NODE_ENV=production, puerto 3000) ==
-   (pid 19583)
+   (pid 32334)
 OK  - server listo tras 2s
 == 3. Cabeceras de / ==
 X-Frame-Options: DENY
-Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-dniwmdf+YejffEoIDGhTMg==' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'sel
-== 4. Registro de usuario QA por API (qaprod7693) ==
-   HTTP 201: {"username":"qaprod7693","role":"user"}
+Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-f719ABIFJtF9aeCu4AN4sw==' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'sel
+== 4. Registro de usuario QA por API (qaprod1902) ==
+   HTTP 201: {"username":"qaprod1902","role":"user"}
 OK  - registro 201
    cookie de sesión: set-cookie: __Host-atarama_session
 OK  - cookie __Host- en producción
@@ -1461,5 +1496,4 @@ OK  - login OK → http://localhost:3000/panel
 == RESULTADO: TODO-BIEN ==
 == VEREDICTO prod-e2e.sh: PASS
 
-══════════ RESUMEN FINAL: 19/24 suites en verde ══════════
-Suites con fallos: qa-auditoria-correo.sh qa-sesiones.sh qa-2fa.sh qa-modal.sh qa-oidc.sh (detalle completo arriba)
+══════════ RESUMEN FINAL: 25/25 suites en verde ══════════

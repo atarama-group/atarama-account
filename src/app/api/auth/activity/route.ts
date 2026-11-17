@@ -1,8 +1,9 @@
 // /api/auth/activity — historial de actividad de la cuenta.
 //   GET    ?page=&pageSize=  → una página de eventos + total (tarjeta y pestaña)
 //   GET    ?export=json      → copia completa descargable (adjunto JSON)
-//   DELETE { id }            → borra UN evento propio
-//   DELETE { all: true }     → borra TODO el historial propio
+//   DELETE { id }            → borra UN evento propio (jamás uno de auditoría admin)
+//   DELETE { all: true }     → borra TODO el historial propio (ídem: las filas
+//                              admin:true las gestiona SOLO la retención)
 // La escritura de eventos la hace el helper único logActivity(); aquí solo se
 // lee, se pagina y se borra. POLÍTICA DE RETENCIÓN: solo se sirven los
 // eventos de los ÚLTIMOS 7 DÍAS (el purgado físico lo hace cada entrada con
@@ -37,7 +38,9 @@ const deleteSchema = z.union([
   z.object({ all: z.literal(true), code: z.string().trim().max(24).optional() }),
 ]);
 
-const SELECT = { id: true, type: true, detail: true, ip: true, createdAt: true } as const;
+// `admin` viaja a la vista: los eventos de auditoría (staff sobre esta cuenta)
+// se muestran pero NO llevan papelera — el borrado propio los excluye abajo.
+const SELECT = { id: true, type: true, detail: true, ip: true, createdAt: true, admin: true } as const;
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -128,7 +131,11 @@ export async function DELETE(request: NextRequest) {
   const device = activityDetail(describeUserAgent(userAgent), ip);
 
   if ('all' in body) {
-    const gone = await db.activityLog.deleteMany({ where: { userId } });
+    // v6.6: `admin: false` — las filas de AUDITORÍA de admin (staff suspendió
+    // esta cuenta, cambió su rol, aprobó su depósito) NO son del usuario: si
+    // se borraran con el historial, el afectado destruiría el control cruzado
+    // con un clic. Las gestiona únicamente la retención (365 días).
+    const gone = await db.activityLog.deleteMany({ where: { userId, admin: false } });
     await logActivity({
       userId,
       type: 'activity_purged',
@@ -139,10 +146,15 @@ export async function DELETE(request: NextRequest) {
     return NextResponse.json({ deleted: gone.count });
   }
 
-  // deleteMany con userId en el where: aunque alguien adivine un id ajeno,
-  // la consulta no toca filas de otro usuario.
-  const gone = await db.activityLog.deleteMany({ where: { id: body.id, userId } });
-  if (gone.count === 0) return jsonError(404, 'Ese evento no existe o no es tuyo.');
+  // deleteMany con userId + admin:false en el where: aunque alguien adivine un
+  // id ajeno, la consulta no toca filas de otro usuario; y aunque apunte a una
+  // fila de auditoría PROPIA, tampoco la toca (misma regla del borrado total).
+  const gone = await db.activityLog.deleteMany({
+    where: { id: body.id, userId, admin: false },
+  });
+  if (gone.count === 0) {
+    return jsonError(404, 'Ese evento no existe, no es tuyo o no se puede borrar.');
+  }
   await logActivity({
     userId,
     type: 'activity_deleted',

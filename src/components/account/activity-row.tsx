@@ -64,7 +64,9 @@ export function ActivityRow({
       >
         {fecha(event.createdAt)}
       </time>
-      {onDelete && (
+      {/* v6.6: los eventos de auditoría (staff sobre esta cuenta) no llevan
+          papelera — la API los excluye del borrado propio y la UI lo refleja. */}
+      {onDelete && !event.admin && (
         <Button
           variant="ghost"
           size="icon"

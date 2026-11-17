@@ -30,6 +30,9 @@ export interface ActivityEvent {
   detail: string;
   ip: string;
   createdAt: string;
+  /** true = evento de AUDITORÍA (el staff actuó sobre esta cuenta): se muestra
+   *  en el historial pero no lleva papelera (no lo borra el usuario). */
+  admin?: boolean;
 }
 
 export const EVENT_META: Record<string, { label: string; icon: LucideIcon; danger?: boolean }> = {

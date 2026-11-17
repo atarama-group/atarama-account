@@ -2,7 +2,7 @@
 # ORQUESTADOR DE AUDITORÍA COMPLETA — autosuficiente: NO exige que el operador
 # prepare nada. Él solo: levanta postgres, carga el entorno QA estable,
 # construye el build de producción (sincronizando el esquema contra la BD de
-# QA), corre las 21 suites E2E una por una y deja el veredicto por suite en
+# QA), corre las 25 suites E2E una por una y deja el veredicto por suite en
 # qa-all-results.txt con un resumen final. Requisito del usuario: el único
 # comando de operación del sistema es `npm start`; todo lo demás lo orquesta
 # este script (o el agente).
@@ -52,7 +52,7 @@ if ! bun run build > /dev/null 2>&1; then
   exit 1
 fi
 
-# ── 3. Las 21 suites, en orden fijo ──────────────────────────────────────────
+# ── 3. Las 25 suites, en orden fijo ──────────────────────────────────────────
 echo "[qa-all] 3/3: corriendo las suites..." | tee -a "$OUT"
 
 SUITES=(
@@ -69,6 +69,7 @@ SUITES=(
   qa-recuperacion.sh
   qa-e2e-recuperacion.sh
   qa-auditoria-correo.sh
+  qa-auditoria-admin.sh
   qa-sesiones.sh
   qa-delete.sh
   qa-2fa.sh
@@ -101,4 +102,7 @@ echo >> "$OUT"
 echo "══════════ RESUMEN FINAL: $PASADOS/$TOTAL suites en verde ══════════" >> "$OUT"
 [ -n "$FALLIDAS" ] && echo "Suites con fallos:$FALLIDAS (detalle completo arriba)" >> "$OUT"
 echo "batería completa: $PASADOS/$TOTAL PASS"
-[ -n "$FALLIDAS" ] && echo "con fallos:$FALLIDAS"
+if [ -n "$FALLIDAS" ]; then echo "con fallos:$FALLIDAS"; fi
+# El exit code refleja las suites caídas (0 = verde). Antes, el `[ -n ]`
+# falso de la última línea devolvía 1 incluso con la batería en verde.
+exit $(( TOTAL - PASADOS ))

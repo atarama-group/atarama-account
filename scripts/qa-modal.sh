@@ -17,15 +17,25 @@ NEW_PWD='Nueva!Clave2026'
 # Login por navegador con reintentos y REINICIO del demonio en cada intento
 # (open solo no recupera pestañas wedged). Definida AQUÍ porque esta suite es
 # autosuficiente y no importa qa-env.sh.
+# Login por navegador con reintentos y REINICIO del demonio en cada intento
+# (open solo no recupera pestañas wedged). Lecciones v5.4/v6.6: clic doble con
+# pausa y doble llenado — el control React del modal nace al hidratarse y un
+# llenado/Enter temprano no entra (flake intermitente de batería).
 ui_login() {
   local U="$1" P="$2" i
   agent-browser cookies clear >/dev/null 2>&1
   for i in 1 2 3; do
     agent-browser close >/dev/null 2>&1   # reinicia el demonio
     agent-browser open "$BASE" >/dev/null 2>&1
+    agent-browser wait --text "Ya tengo cuenta" --timeout 30000 >/dev/null 2>&1  # portada hidratada
     agent-browser find role button click --name "Aceptar" >/dev/null 2>&1 || true   # el banner de cookies reaparece tras cookies clear: hay que aceptarlo ANTES de Entrar
     agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-    agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1   # el modal debe estar abierto E HIDRATADO antes de llenar (en dev, React tarda)
+    sleep 1.5
+    agent-browser find role button click --name "Entrar" >/dev/null 2>&1 || true
+    agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1   # el modal debe estar abierto E HIDRATADO antes de llenar
+    agent-browser find label "Username" fill "$U" >/dev/null 2>&1
+    agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
+    sleep 2   # deja ganar a la hidratación y vuelve a llenar
     agent-browser find label "Username" fill "$U" >/dev/null 2>&1
     agent-browser find label "Contraseña" fill "$P" >/dev/null 2>&1
     agent-browser press Enter >/dev/null 2>&1
@@ -52,14 +62,29 @@ finally { await c.end(); }' 2>/dev/null | tail -1
 cleanup_user
 
 # ─────────────────────────── 1) Arrancar servidor ──────────────────────────
-pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; sleep 2
-setsid bash -c 'exec bun run dev > /dev/null 2>&1' &
+# Standalone de PRODUCCIÓN (patrón qa-oidc/qa-auditoria-admin): la suite era la
+# última en modo dev — el reinicio de Fase B a veces no mataba el dev server
+# (nombre de proceso distinto bajo bun) y la fase B heredaba el bucket del
+# límite de change-password: B4 429 espurio. Con standalone el pkill es fiable.
+bash scripts/postgres.sh start >/dev/null 2>&1 || true
+sleep 2
+pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/null; pkill -f next-server 2>/dev/null; pkill -f "next dev" 2>/dev/null
+for i in $(seq 1 30); do curl -sf --max-time 1 "$BASE/api" >/dev/null 2>&1 || break; sleep 0.5; done
+sleep 1
+set -a; . ./.env; set +a
+. scripts/qa-env.sh
+if [ ! -f .next/standalone/server.js ]; then
+  bun run build > /dev/null 2>&1
+  for i in $(seq 1 180); do [ -f .next/standalone/server.js ] && break; sleep 2; done
+fi
+export NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
+setsid nohup bun .next/standalone/server.js > server.log 2>&1 &
 READY=0
 for i in $(seq 1 60); do
   curl -s --max-time 2 "$BASE/api" 2>/dev/null | rg -q '"ok":true' && { READY=1; break; }
   sleep 1
 done
-[ "$READY" = 1 ] && ok "servidor arriba" || { bad "servidor no arrancó"; exit 1; }
+[ "$READY" = 1 ] && ok "servidor arriba" || { bad "servidor no arrancó"; tail -20 server.log; exit 1; }
 curl -s "$BASE/api" | rg -q '"schema":"ok"' && ok "health: schema ok" || bad "health: schema falta"
 
 # ─────────────────────────── 2) Registro del usuario QA ────────────────────
@@ -145,22 +170,40 @@ sleep 1
 agent-browser find role button click --name "Salir" >/dev/null 2>&1
 agent-browser wait --url "localhost:3000/" --timeout 30000 >/dev/null 2>&1 || true
 agent-browser wait --text "Hola Mundo" --timeout 30000 >/dev/null 2>&1
-agent-browser find role button click --name "Entrar" >/dev/null 2>&1
-    agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1   # el modal debe estar abierto E HIDRATADO antes de llenar (en dev, React tarda)
-agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1
-agent-browser find label "Username" fill "qa_modal" >/dev/null 2>&1
-agent-browser find label "Contraseña" fill "$OLD_PWD" >/dev/null 2>&1
-agent-browser press Enter >/dev/null 2>&1
-agent-browser wait --text "No pudimos entrar" --timeout 30000 >/dev/null 2>&1 && \
-  ok "A7a: la contraseña VIEJA ya no entra" || bad "A7a: la vieja todavía funcionó"
+# Login robusto (lecciones v5.4/v6.6, igual que ui_login): clic doble con pausa
+# y doble llenado — el form del modal nace al hidratarse y un Enter temprano
+# no entra (flake intermitente de batería: 2 fallos en la pasada 24/25).
+A7_OK=0
+for i in 1 2 3; do
+  agent-browser find role button click --name "Entrar" >/dev/null 2>&1
+  sleep 1.5
+  agent-browser find role button click --name "Entrar" >/dev/null 2>&1 || true
+  agent-browser wait --text "Username" --timeout 30000 >/dev/null 2>&1
+  agent-browser find label "Username" fill "qa_modal" >/dev/null 2>&1
+  agent-browser find label "Contraseña" fill "$OLD_PWD" >/dev/null 2>&1
+  sleep 2   # deja ganar a la hidratación y vuelve a llenar
+  agent-browser find label "Username" fill "qa_modal" >/dev/null 2>&1
+  agent-browser find label "Contraseña" fill "$OLD_PWD" >/dev/null 2>&1
+  agent-browser press Enter >/dev/null 2>&1
+  agent-browser wait --text "No pudimos entrar" --timeout 30000 >/dev/null 2>&1 && { A7_OK=1; break; }
+  sleep 2
+done
+[ "$A7_OK" = 1 ] && ok "A7a: la contraseña VIEJA ya no entra" || bad "A7a: la vieja todavía funcionó"
+agent-browser find label "Contraseña" fill "$NEW_PWD" >/dev/null 2>&1
+sleep 1
 agent-browser find label "Contraseña" fill "$NEW_PWD" >/dev/null 2>&1
 agent-browser press Enter >/dev/null 2>&1
 agent-browser wait --url "panel" --timeout 30000 >/dev/null 2>&1
 agent-browser get url | rg -q 'panel' && ok "A7b: la contraseña NUEVA entra" || bad "A7b: la nueva no entró"
 
 # ─────────────────── FASE B: API directa (reinicio del server) ─────────────
-pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null; sleep 2
-setsid bash -c 'exec bun run dev > /dev/null 2>&1' &
+# El reinicio RESETA el límite en memoria (Map por proceso): con el standalone
+# el pkill acierta siempre — antes, un dev server superviviente heredaba el
+# bucket y B4 caía en 429 sin razón de producto.
+pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/null; pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null
+for i in $(seq 1 30); do curl -sf --max-time 1 "$BASE/api" >/dev/null 2>&1 || break; sleep 0.5; done   # :3000 LIBRE antes de arrancar
+sleep 1
+setsid nohup bun .next/standalone/server.js > server.log 2>&1 &
 for i in $(seq 1 60); do
   curl -s --max-time 2 "$BASE/api" 2>/dev/null | rg -q '"ok":true' && break; sleep 1
 done
@@ -197,6 +240,7 @@ if [ "$C1" != 429 ] && [ "$C2" = 429 ]; then ok "B5: rate limit → 429 al sexto
 # ─────────────────────────── 3) Limpieza final ─────────────────────────────
 cleanup_user
 agent-browser close >/dev/null 2>&1
+pkill -f "standalone/server.js" 2>/dev/null; pkill -f "bun server.js" 2>/dev/null
 pkill -f "next dev" 2>/dev/null; pkill -f next-server 2>/dev/null
 
 echo ""
