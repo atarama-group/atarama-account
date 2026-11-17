@@ -143,7 +143,7 @@ export async function DELETE(
 
   await revokeDbSession(target.id, sessionId);
   await logActivity({
-      admin: true,
+    admin: true,
     userId: target.id,
     actorId: actor.id,
     type: 'session_revoked',

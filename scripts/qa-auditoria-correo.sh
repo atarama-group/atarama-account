@@ -108,6 +108,34 @@ HTTP "$BASE/api/admin/auditoria" -H "Cookie: $CK_U"
 HTTP "$BASE/api/admin/auditoria"
 [ "$R_CODE" = 401 ] && ok "sin sesión: 401" || bad "401 esperado: $R_CODE"
 
+# A6: atribución en DEPÓSITOS (la revisión viaja por lib/deposits con
+# tx.activityLog.create — ahí NO opera la deducción de actorId de logActivity):
+# el actor debe ser el STAFF y la cuenta afectada el depositante.
+echo "     [A6] sembrando depósito externo pendiente para el usuario…"
+TICKET=$(dbn "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();p.depositTicket.create({data:{userId:'$UID1',image:Buffer.from([137,80,78,71,13,10,26,10,1,2,3,4]),mimeType:'image/png',description:'QA audit'}}).then(t=>console.log(t.id)).catch(e=>console.log('ERR:'+e.message)).finally(()=>p.\$disconnect())")
+HTTP "$BASE/api/admin/deposits/$TICKET" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"decision":"reject"}'
+[ "$R_CODE" = 200 ] && ok "owner rechaza el depósito externo" || bad "rechazo depósito: $R_CODE ($TICKET)"
+HTTP "$BASE/api/admin/auditoria" -H "Cookie: $CK_O"
+OUT=$(node -e '
+const j=JSON.parse(require("fs").readFileSync("/tmp/qa-aud.json","utf8"));
+const ev=(j.events||[]).find(e=>e.type==="credit_deposit");
+console.log(ev?[ev.actor.startsWith("qaauo"),ev.target.startsWith("qaauu")].join("|"):"sin-evento")')
+[ "$OUT" = "true|true" ] && ok "auditoría depósito: actor = staff, cuenta afectada = depositante" || bad "atribución depósito: $OUT"
+# A7: atribución en TICKETS (respuesta del staff al usuario).
+XFF="10.9.$((RANDOM % 200 + 10)).$((RANDOM % 200 + 10))"
+curl -sS -o /tmp/qa-aud.json -w '%{http_code}' -X POST "$BASE/api/support/tickets" -H "Cookie: $CK_U" -H "X-Forwarded-For: $XFF" -F 'category=pago_recarga' -F 'body=pregunta de prueba de la auditoría' >/dev/null
+TK=$(node -e 'const j=JSON.parse(require("fs").readFileSync("/tmp/qa-aud.json","utf8"));console.log(j.id||"")')
+[ -n "$TK" ] && ok "usuario abre ticket" || bad "ticket: $(head -c 120 /tmp/qa-aud.json)"
+HTTP "$BASE/api/admin/support/tickets/$TK" -X POST -H "Cookie: $CK_O" -F 'body=respuesta del soporte'
+[ "$R_CODE" = 200 ] && ok "staff responde el ticket" || bad "responder: $R_CODE"
+HTTP "$BASE/api/admin/auditoria" -H "Cookie: $CK_O"
+OUT=$(node -e '
+const j=JSON.parse(require("fs").readFileSync("/tmp/qa-aud.json","utf8"));
+const ev=(j.events||[]).find(e=>e.type==="ticket_reply");
+console.log(ev?[ev.actor.startsWith("qaauo"),ev.target.startsWith("qaauu")].join("|"):"sin-evento")')
+[ "$OUT" = "true|true" ] && ok "auditoría ticket: actor = staff, cuenta afectada = usuario" || bad "atribución ticket: $OUT"
+
+
 # A1: el owner SUSPENDE y REACTIVA al usuario (dos mutaciones de staff). La
 # suspensión cierra las sesiones de la víctima: por eso va tras los checks A4/A5.
 HTTP "$BASE/api/admin/users/$UID1" -X PATCH -H "Cookie: $CK_O" -H 'Content-Type: application/json' -d '{"suspended":true}'

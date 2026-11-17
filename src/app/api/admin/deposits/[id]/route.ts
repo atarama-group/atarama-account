@@ -63,6 +63,7 @@ export async function PATCH(
     body.decision,
     body.decision === 'accept' ? (body.amountCents ?? null) : null,
     actor.username,
+    actor.id,
   );
 
   if (!result.ok) {

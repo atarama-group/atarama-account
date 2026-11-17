@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
     },
   });
   await logActivity({
-      admin: true,
+    admin: true,
     userId: guard.me.id,
     type: 'reclamacion_respondida',
     detail: `Respondiste el Libro de Reclamaciones N.º ${updated.id} (${updated.tipo}) de ${updated.nombres}`,

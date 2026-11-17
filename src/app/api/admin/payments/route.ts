@@ -105,7 +105,7 @@ export async function PUT(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   await logActivity({
-      admin: true,
+    admin: true,
     userId: staff.userId,
     type: 'payment_config',
     detail: `${name}: configuración guardada · ${activityDetail(describeUserAgent(userAgent), ip)}`,
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   await logActivity({
-      admin: true,
+    admin: true,
     userId: staff.userId,
     type: 'payment_config',
     detail: `${name}: activado como servicio de cobros · ${activityDetail(describeUserAgent(userAgent), ip)}`,
@@ -161,7 +161,7 @@ export async function DELETE(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   await logActivity({
-      admin: true,
+    admin: true,
     userId: staff.userId,
     type: 'payment_config',
     detail: `${name}: configuración eliminada · ${activityDetail(describeUserAgent(userAgent), ip)}`,

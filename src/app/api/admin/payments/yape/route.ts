@@ -95,7 +95,7 @@ export async function PATCH(request: NextRequest) {
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';
   await logActivity({
-      admin: true,
+    admin: true,
     userId: me.id,
     type: 'payment_config',
     detail: phone

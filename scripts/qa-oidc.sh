@@ -200,7 +200,10 @@ CODE=$(curl -s -o /tmp/qa-oidc.json -w '%{http_code}' -X POST "$BASE/api/profile
 # v6.5 — email en los claims: le damos al usuario un correo VERIFICADO directo
 # en la BD (el flujo de verificación lo cubre qa-profile/qa-recuperación; aquí
 # solo importa cómo llega a las apps hermanas).
-node --env-file=.env -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.argv[1]},data:{email:"qausr.email@atarama.test",emailVerifiedAt:new Date()}}).then(()=>p.$disconnect())' "$USER1" >/dev/null
+# Email ESTAMPADO: User.email es @unique y un correo fijo chocaría con el
+# usuario de una corrida anterior que no se borra (hallazgo de auditoría v6.5:
+# el P2002 silencioso dejaba la suite sin email y las aserciones en rojo).
+node --env-file=.env -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.user.update({where:{username:process.argv[1]},data:{email:"qaemail."+process.argv[2]+"@atarama.test",emailVerifiedAt:new Date()}}).then(()=>p.$disconnect()).catch(e=>{console.error("seed email:",e.message);process.exit(1)})' "$USER1" "$STAMP" >/dev/null
 ok "usuario con correo VERIFICADO (para los claims email/email_verified)"
 PKCE=$(node -e 'const{randomBytes,createHash}=require("crypto");const v=randomBytes(48).toString("base64url");const c=createHash("sha256").update(v).digest("base64url");console.log(v+"|"+c)')
 VER=${PKCE%%|*}; CHAL=${PKCE##*|}
@@ -222,18 +225,18 @@ CODE=$(TOKEN "$CID" "$CSEC" "$CODE6" "$CALLBACK" "verifier-truncado")
 CODE=$(TOKEN "$CID" "$CSEC" "$CODE6" "$CALLBACK" "$VER")
 [ "$CODE" = 200 ] && ok "code_verifier correcto: token emitido" || { bad "pkce verifier bueno: $CODE"; BODY; }
 IT6=$(JGET id_token); AT6=$(JGET access_token)
-OUT=$(T="$IT6" ISS="$ISS" CID="$CID" BASE="$BASE" node --input-type=module -e '
+OUT=$(T="$IT6" ISS="$ISS" CID="$CID" BASE="$BASE" EMAIL="qaemail.$STAMP@atarama.test" node --input-type=module -e '
 const {createRemoteJWKSet, jwtVerify} = await import("jose");
 const JWKS = createRemoteJWKSet(new URL(process.env.BASE + "/api/oidc/jwks"));
 const {payload} = await jwtVerify(process.env.T, JWKS, {issuer: process.env.ISS, audience: process.env.CID});
 console.log([payload.nonce==="n-abc123", payload.role==="user", (payload.picture||"").includes("/api/oidc/photo/"), (payload.picture||"").includes("sig="),
-  payload.email==="qausr.email@atarama.test", payload.email_verified===true].join("|"));')
+  payload.email===process.env.EMAIL, payload.email_verified===true].join("|"));')
 [ "$OUT" = "true|true|true|true|true|true" ] && ok "id_token con nonce, rol, picture firmada y EMAIL VERIFICADO (email + email_verified)" || bad "claims pkce: $OUT"
 PURL=$(T="$AT6" BASE="$BASE" node --input-type=module -e '
 const res = await fetch(process.env.BASE + "/api/oidc/userinfo", {headers:{Authorization:"Bearer " + process.env.T}});
 const j = await res.json(); console.log([j.picture || "", j.email || "", String(j.email_verified ?? "")].join("|"));')
 UEMAIL=$(echo "$PURL" | cut -d'|' -f2); UVER=$(echo "$PURL" | cut -d'|' -f3); PURL=$(echo "$PURL" | cut -d'|' -f1)
-[ "$UEMAIL" = "qausr.email@atarama.test" ] && [ "$UVER" = "true" ] && ok "userinfo con email + email_verified (mismos claims que el id_token)" || bad "userinfo email: $UEMAIL/$UVER"
+[ "$UEMAIL" = "qaemail.$STAMP@atarama.test" ] && [ "$UVER" = "true" ] && ok "userinfo con email + email_verified (mismos claims que el id_token)" || bad "userinfo email: $UEMAIL/$UVER"
 CODE=$(curl -s -o /tmp/qa-oidc-photo.bin -w '%{http_code}' "$PURL")
 MIME=$(file -b --mime-type /tmp/qa-oidc-photo.bin 2>/dev/null || echo '?')
 [ "$CODE" = 200 ] && [ "$MIME" = "image/png" ] && ok "picture firmada sirve la foto (image/png)" || bad "picture fetch: $CODE / $MIME"

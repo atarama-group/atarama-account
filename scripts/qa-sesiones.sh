@@ -146,6 +146,10 @@ C=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/auth/login" -H 'Co
 [ "$C" = 401 ] && ok "contraseña VIEJA rechazada → 401" || bad "vieja: $C"
 
 # ── FASE B: navegador ────────────────────────────────────────────────────────
+# Pausa ANTES del login de navegador: el bucket 'login' es 10/min POR IP y la
+# FASE A ya consumió ~8 (auditoría v6.5: sin pausa, el 429 silencioso del
+# límite por IP dejaba el ui_login en "no entró" de forma intermitente).
+sleep 25
 ui_login "qa_ses" "$PWD2" && ok "UI: login con la contraseña final" || bad "UI: no entró"
 
 agent-browser open "$BASE/panel/user/seguridad" >/dev/null 2>&1

@@ -56,6 +56,9 @@ export async function reviewDeposit(
   decision: 'accept' | 'reject',
   amountCents: number | null,
   reviewer: string,
+  // v6.5: id del staff que revisa — la auditoría lo necesita como actorId
+  // (el evento vive en el historial del USUARIO que subió el comprobante).
+  reviewerId: string,
 ): Promise<DepositReviewResult> {
   const status = decision === 'accept' ? 'accepted' : 'rejected';
   try {
@@ -83,6 +86,7 @@ export async function reviewDeposit(
         await tx.activityLog.create({
           data: {
             admin: true,
+            actorId: reviewerId,
             userId: ticket.userId,
             type: 'credit_deposit',
             detail: `El staff @${reviewer} rechazó tu comprobante externo: no se acreditó nada`,
@@ -113,6 +117,7 @@ export async function reviewDeposit(
       await tx.activityLog.create({
         data: {
           admin: true,
+          actorId: reviewerId,
           userId: ticket.userId,
           type: 'credit_deposit',
           detail: `El staff @${reviewer} aprobó tu depósito externo: + S/ ${(cents / 100).toFixed(2)}`,

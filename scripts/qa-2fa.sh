@@ -403,6 +403,12 @@ try {
 }
 cleanup_staff   # pre-limpieza: restos de una corrida anterior muerta a mitad
 
+# La recarga externa debe estar DISPONIBLE para las pruebas D6 (subir
+# comprobante y pagar con step-up): qa-deposits deja la BD sin fila de config
+# y el .env de QA no garantiza YAPE_PHONE — cada suite siembra lo que necesita
+# (hallazgo de auditoría v6.5: la batería dejaba D6a en 403 «no disponible»).
+node --env-file=.env -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.depositConfig.upsert({where:{id:"main"},update:{yapePhone:"951213845"},create:{id:"main",yapePhone:"951213845"}}).then(()=>console.log("cfg")).catch(e=>{console.error("seed depositConfig:",e.message);process.exit(1)}).finally(()=>p.$disconnect())' >/dev/null
+
 # ── D0. user_up con 2FA propia ──────────────────────────────────────────────
 JARU="$JAR.u"
 curl -s -o /dev/null -X POST "$BASE/api/auth/register" -H 'Content-Type: application/json' \
