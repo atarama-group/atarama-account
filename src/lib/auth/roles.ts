@@ -4,13 +4,15 @@
 // aquí, así que añadir un rol nuevo = añadirlo a ROLES (sin migración).
 //
 // Escalera (de más a menos):
-//   owner   — el dueño (bootstrap: quien registra el username "owner")
+//   owner   — el dueño (bootstrap: SOLO scripts/seed-owner.mjs escribe a la
+//             BD con este rol; el registro público rechaza "owner" desde v6.8,
+//             salvo ALLOW_OWNER_CLAIM=1 para re-sembrar a propósito)
 //   admin   — confianza alta: gestión de usuarios y configuración (panel futuro)
 //   support — primera línea: atiende a los usuarios y escala a los admins
 //   user    — cuenta normal
 //
-// "owner" es la ÚNICA cuenta que arranca como owner; el resto de roles se
-// asignarán desde el panel de administración (futuro) o con seed-owner.mjs.
+// El resto de roles se asignan desde el panel de administración (futuro) o
+// con seed-owner.mjs.
 
 export const ROLES = ['owner', 'admin', 'support', 'user'] as const;
 export type Role = (typeof ROLES)[number];
@@ -20,7 +22,9 @@ export const OWNER_USERNAME = 'owner';
 
 export const DEFAULT_ROLE: Role = 'user';
 
-/** Rol que le toca a un username en el momento de crear su cuenta. */
+/** Rol que le toca a un username en el momento de crear su cuenta. SOLO se
+ *  usa en el registro: la promoción a owner por username exige además
+ *  ALLOW_OWNER_CLAIM=1 (gate en register/route.ts desde v6.8). */
 export function roleForUsername(username: string): Role {
   return username === OWNER_USERNAME ? 'owner' : DEFAULT_ROLE;
 }

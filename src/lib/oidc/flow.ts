@@ -25,10 +25,16 @@ const sha256 = (raw: string): string =>
 
 const rawToken = (): string => randomBytes(32).toString('base64url');
 
-/** URL base del servicio (issuer, picture): de la cabecera Host, no de
- *  request.url — el standalone enlaza a 0.0.0.0 y el origin saldría
- *  «http://0.0.0.0:3000». Tras Caddy/Vercel, x-forwarded-host/proto manda. */
+/** URL base del servicio (issuer, picture): si APP_URL está configurada, MANDA
+ *  — el issuer del id_token, el jwks_uri del discovery y el claim picture no
+ *  dependen de cabeceras controlables (v6.8: sin APP_URL, un atacante que
+ *  alcanzara el origen directo con Host propio firmaría iss a su dominio).
+ *  Sin APP_URL se usa la cabecera Host, no request.url — el standalone enlaza
+ *  a 0.0.0.0 y el origin saldría «http://0.0.0.0:3000». Tras Caddy/Vercel,
+ *  x-forwarded-host/proto manda. Mismo criterio que email/origin.ts. */
 export function baseUrlOf(request: Request): string {
+  const configured = process.env.APP_URL;
+  if (configured) return configured.replace(/\/+$/, '');
   const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? 'localhost:3000';
   const proto = request.headers.get('x-forwarded-proto') ?? (host.startsWith('localhost') || host.startsWith('127.') ? 'http' : 'https');
   return `${proto}://${host}`;

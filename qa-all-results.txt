@@ -10,13 +10,13 @@ SUITE: smoke-test.sh
 {"ok":true,"database":"up","schema":"ok"}
 == landing: GET / ==
 HTTP 200 (esperado 200)
-== register: POST /api/auth/register (smoketest5401) ==
-HTTP 201 {"username":"smoketest5401","role":"user"}
+== register: POST /api/auth/register (smoketest12919) ==
+HTTP 201 {"username":"smoketest12919","role":"user"}
 == me con cookie: GET /api/auth/me (rol esperado: user) ==
-{"username":"smoketest5401","role":"user","createdAt":"2026-11-18T03:07:42.402Z","email":null,"emailVerifiedAt":null,"emailOptOut":false}
+{"username":"smoketest12919","role":"user","createdAt":"2026-11-18T04:00:44.476Z","email":null,"emailVerifiedAt":null,"emailOptOut":false}
 HTTP 200
 == login: POST /api/auth/login ==
-{"username":"smoketest5401"}
+{"username":"smoketest12919"}
 200
 == logout: POST /api/auth/logout ==
 {"ok":true}
@@ -113,7 +113,7 @@ OK  - /privacidad enlaza el libro en su pie
 OK  - /cookies enlaza el libro en su pie
 == 2. Presentación pública (sin sesión) ==
 OK  - presentación válida: 201 (201)
-OK  - constancia con código correlativo (LR-6)
+OK  - constancia con código correlativo (LR-26)
 OK  - plazo del reclamo: 30 días calendario (30)
 OK  - documento inválido: 400 (400)
 OK  - el 400 explica el problema del documento
@@ -186,7 +186,7 @@ OK  - opt-out sin sesión (401)
 OK  - peón registrado y con sesión
 OK  - owner registrado
 OK  - promovido a owner
-OK  - peón con correo peon71304@qa.test
+OK  - peón con correo peon74486@qa.test
 == 3. Export con sesión: ZIP válido y datos.json REAL ==
 OK  - export con sesión (200)
 OK  - el cuerpo es un ZIP (magic PK)
@@ -401,7 +401,7 @@ OK  - .env del standalone sin restos de proveedores
 
 == 1. Registro: la app nace con SU clave de cobro (atpa_) ==
 ok
-OK  - alta devuelve paymentKey (UNA vez): atpa_oUoRqI9T…
+OK  - alta devuelve paymentKey (UNA vez): atpa_bPorCcL_…
 OK  - alta sigue devolviendo emailKey
 OK  - GET apps sin clave de cobro cruda
 OK  - GET apps muestra el prefijo atpa_ de la clave
@@ -519,7 +519,7 @@ SUITE: qa-historial.sh
 ──────────────────────────────────────────────
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
-== 1. Usuarios QA (A=qaact1381, B=qaactb1381) ==
+== 1. Usuarios QA (A=qaact4561, B=qaactb4561) ==
 OK  - usuario A registrado
 OK  - sesión A capturada
 OK  - usuario B registrado con sesión
@@ -571,9 +571,9 @@ SUITE: qa-recuperacion.sh
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
 == 1. Cuentas de prueba ==
-OK  - usuario A (qarec1403) registrado
+OK  - usuario A (qarec4584) registrado
 OK  - sesión A capturada
-OK  - usuario B (qarecb1403) registrado
+OK  - usuario B (qarecb4584) registrado
 OK  - sesión B capturada
 == 2. forgot SIN correo: genérico y SIN token ==
 OK  - respuesta ok genérica
@@ -581,7 +581,7 @@ OK  - sin correo: token NO creado
 == 3. Agregar correo + verificar (código de la suite) ==
 OK  - PATCH /api/profile fija el correo
 OK  - código confirmado → verificación
-OK  - emailVerifiedAt sellado (qa.rec.1794971409@atarama.test|si)
+OK  - emailVerifiedAt sellado (qa.rec.1794974590@atarama.test|si)
 == 4. forgot CON correo verificado: token creado + respuesta genérica ==
 OK  - token de reset creado (1 vivo por cuenta)
 OK  - respuesta idéntica a la de un usuario inexistente
@@ -611,9 +611,9 @@ SUITE: qa-e2e-recuperacion.sh
 OK  - server listo
 OK  - navegador abierto
 == E1. usuarios de prueba (API) ==
-OK  - usuario E4 (qae2ea71411) registrado
-OK  - usuario E5 (qae2eb71411) registrado
-OK  - usuario E6 (qae2ec71411) registrado
+OK  - usuario E4 (qae2ea74592) registrado
+OK  - usuario E5 (qae2eb74592) registrado
+OK  - usuario E6 (qae2ec74592) registrado
 == E2. ¿Olvidaste tu contraseña? → mensaje genérico visible (SIN sesión: si se
       hace tras un login, el landing ya no muestra el modal «Entrar») ==
 OK  - mini-form abierto
@@ -748,7 +748,7 @@ qa_ses no existia
 ✅ PASS: login fallido → 401 (y quedará en el historial)
 ✅ PASS: A: 2 sesiones (registro + login)
 ✅ PASS: A: ve 3 sesiones activas
-✅ PASS: B_ID localizado (d0ccca81-734d-4953-986d-db3b9185ef77)
+✅ PASS: B_ID localizado (c6dbdbec-ba72-4505-bcfd-08051b8dc058)
 ✅ PASS: A revoca la sesión de B → 200
 ✅ PASS: B: sesión revocada → /me 401
 ✅ PASS: A: lista vuelve a 2 sesiones
@@ -916,7 +916,7 @@ SUITE: qa-admin.sh
 ──────────────────────────────────────────────
 == 0. Postgres + servidor standalone (build reciente) ==
 OK  - server listo
-== 1. Usuarios: admin (A=qaadm71736) y peón sin permisos (B=qapeon71736) ==
+== 1. Usuarios: admin (A=qaadm74914) y peón sin permisos (B=qapeon74914) ==
 OK  - admin registrado
 OK  - promovido a admin en la BD
 OK  - sesión del admin capturada
@@ -930,13 +930,13 @@ OK  - cuenta user: 403 (no ve el panel)
 OK  - page=0 rechazado (400)
 == 4. API admin/users: paginación y orden desc ==
 OK  - página 1: 20 usuarios (pageSize por defecto 20)
-OK  - pages = ceil(total/20) = 2 (total 30)
+OK  - pages = ceil(total/20) = 10 (total 185)
 OK  - orden desc por creación verificado
 OK  - cada usuario trae su saldo de créditos
-OK  - el primero de la tabla es la cuenta más nueva de la BD (qafill71736001)
-OK  - página 2: 10 usuarios
+OK  - el primero de la tabla es la cuenta más nueva de la BD (qafill74914001)
+OK  - página 2: 20 usuarios
 OK  - pageSize=999 se fija al máximo 50
-OK  - última página (2) tiene contenido
+OK  - última página (10) tiene contenido
 == 5. API sesiones: cerrar la sesión propia ==
 OK  - jti de la sesión propia obtenido
 OK  - DELETE de la sesión propia → currentClosed
@@ -947,7 +947,7 @@ OK  - login del admin en el navegador
 OK  - la barra lateral muestra Admin → Usuarios
 OK  - la tabla de usuarios carga
 OK  - tabla página 1: 20 filas
-OK  - Siguiente → página 2 con 10 filas
+OK  - Siguiente → página 2 con 20 filas
 OK  - Anterior → vuelta a página 1
 == 7. Navegador: el peón no ve Admin ni entra por la URL ==
 OK  - login del peón
@@ -1301,13 +1301,13 @@ OK  - A1 enum: mensaje idéntico ({"error":"Usuario o contraseña incorrectos."}
 OK  - A2 timing: ratio existente/inexistente = 1.03 (<1.8)
 OK  - A3 rotación de IP → throttle por CUENTA (429)
 OK  - A3b límite por IP → 429 (429)
-OK  - A3c Retry-After presente (297 s)
+OK  - A3c Retry-After presente (298 s)
 OK  - A4a JWT alg:none rechazado (401)
 OK  - A4b firma con secreto falso rechazada (401)
 OK  - A4c payload manipulado rechazado (401)
 OK  - A5a username duplicado no se registra
 OK  - A5b username con espacio rechazado
-OK  - A5c owner-claim documentado: registrar owner → 201 (sembrar antes de exponer) (201)
+OK  - A5c owner reservado: registrar owner → 409 (v6.8: seed-owner.mjs es la única puerta) (409)
 OK  - A6 cuerpo de 70 KB → 413 (413)
 OK  - A7 Content-Length mentiroso → rechazado sin reservar (HTTP/1.1 400 Bad Request)
 OK  - A8a GET a login → 405 (405)
@@ -1319,14 +1319,14 @@ ok
 ok
 ok
 ok
-OK  - B0 app registrada (app_dCzbNCS9r38GJz1YHlp42IvQ)
+OK  - B0 app registrada (app_dDc7lw2mAFe7J9DVuPZTFSNO)
 OK  - B1 sin sesión → 302 a /?next= (302)
 OK  - B1b redirige a portada con next
 OK  - B2 redirect_uri variante rechazada
 OK  - B3 redirect_uri con fragmento rechazada
 OK  - B4 consentimiento mostrado
 OK  - B4b código emitido
-OK  - B4c state devuelto intacto (hb9NaG4N8HMtw2vo)
+OK  - B4c state devuelto intacto (f7EZxhJD5Sk5Vey7)
 OK  - B5 canje legítimo → 200 (200)
 OK  - B5b access_token + id_token emitidos
 OK  - B6 replay del código rechazado (400)
@@ -1483,13 +1483,13 @@ SUITE: prod-e2e.sh
 == 1. PostgreSQL ==
 OK  - postgres vivo
 == 2. Servidor standalone (NODE_ENV=production, puerto 3000) ==
-   (pid 18029)
+   (pid 23911)
 OK  - server listo tras 2s
 == 3. Cabeceras de / ==
 X-Frame-Options: DENY
-Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-DuHO1JXaZHST51fwXqXqQw==' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'sel
-== 4. Registro de usuario QA por API (qaprod1882) ==
-   HTTP 201: {"username":"qaprod1882","role":"user"}
+Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-zYZeKQsvV7jyL+bvX/65eg==' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'sel
+== 4. Registro de usuario QA por API (qaprod5060) ==
+   HTTP 201: {"username":"qaprod5060","role":"user"}
 OK  - registro 201
    cookie de sesión: set-cookie: __Host-atarama_session
 OK  - cookie __Host- en producción

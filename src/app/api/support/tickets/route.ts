@@ -30,7 +30,11 @@ import {
   extForMime,
 } from '@/lib/support';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // v6.8: la cola del usuario estaba sin límite (solo el POST lo tenía) — una
+  // sesión válida podía martillear la lista sin llegar a 429.
+  const blocked = await guardApi(request, 'tickets-list', 60, 60 * 1000);
+  if (blocked) return blocked;
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
 

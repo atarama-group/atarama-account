@@ -10,7 +10,9 @@ import { ROLES } from './roles';
 
 // Usernames reservados: evitan suplantación de marca o de sistema
 // (un atacante no podrá registrarse como "soporte", "admin", etc.).
-// OJO: "owner" NO está reservado — es la cuenta que nace owner (roles.ts).
+// "owner" tampoco es registrable desde v6.8: el registro lo rechaza con 409
+// (ver register/route.ts) salvo ALLOW_OWNER_CLAIM=1 — la ÚNICA puerta del
+// dueño es scripts/seed-owner.mjs, que escribe directo a la BD.
 export const RESERVED_USERNAMES = new Set([
   'admin', 'administrator', 'atarama', 'ataramagroup', 'atarama_group', 'group',
   'soporte', 'support', 'help', 'ayuda', 'root', 'system', 'sistema',

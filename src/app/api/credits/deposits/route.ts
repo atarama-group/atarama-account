@@ -23,7 +23,11 @@ const LIMIT = 10; // anti abuso: el límite REAL es el cap de 3 pendientes por
 // usuario (después de revisar, vuelve). El rate limit solo corta spam.
 const WINDOW_MS = 10 * 60 * 1000;
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // v6.8: el POST tenía límite pero la lectura no — la vista del panel ya
+  // consulta aquí al abrir Mis créditos.
+  const blocked = await guardApi(request, 'deposits-list', 60, 60 * 1000);
+  if (blocked) return blocked;
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
   const cfg = await externalDepositConfig();

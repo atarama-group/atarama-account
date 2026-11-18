@@ -7,7 +7,7 @@
 // La notificación al consumidor va por el correo que dejó en la hoja.
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { jsonError, parseBody, clientIp } from '@/lib/auth/guard';
+import { guardApi, jsonError, parseBody, clientIp } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { isAdminRole } from '@/lib/auth/roles';
@@ -24,7 +24,11 @@ async function requireStaff() {
   return { me: me! };
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // v6.8: el libro completo (200 hojas con datos personales) sin límite hasta
+  // ahora — una sesión de staff podía martillearlo sin llegar a 429.
+  const blocked = await guardApi(request, 'admin-reclamaciones-list', 60, 60 * 1000);
+  if (blocked) return blocked;
   const guard = await requireStaff();
   if (guard.error) return guard.error;
 
@@ -59,6 +63,10 @@ const respuestaSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  // v6.8: mutación de staff sin ningún límite hasta ahora (dispara correo al
+  // consumidor, así que también corta re-respuestas en masa por error de UI).
+  const blocked = await guardApi(request, 'admin-reclamaciones-respuesta', 30, 60 * 1000);
+  if (blocked) return blocked;
   const guard = await requireStaff();
   if (guard.error) return guard.error;
 

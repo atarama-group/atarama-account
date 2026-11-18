@@ -7,13 +7,16 @@
 // Sin filtro = los más recientemente activos primero (tope 200: la cola real
 // de un grupo pequeño nunca llega ahí, y el filtro es la salida natural).
 import { NextRequest, NextResponse } from 'next/server';
-import { jsonError } from '@/lib/auth/guard';
+import { guardApi, jsonError } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { isAdminRole } from '@/lib/auth/roles';
 import { isTicketStatus } from '@/lib/support';
 
 export async function GET(request: NextRequest) {
+  // v6.8: la cola del staff estaba sin límite (solo las respuestas lo tenían).
+  const blocked = await guardApi(request, 'admin-tickets-list', 60, 60 * 1000);
+  if (blocked) return blocked;
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
   const me = await db.user.findUnique({

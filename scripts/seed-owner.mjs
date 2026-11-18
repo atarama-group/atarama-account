@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Atarama Account — crea (o repara) la cuenta owner "owner" en la BD objetivo.
 //
-// Por qué existe: quien registre el username "owner" nace owner, así que hay
-// que reclamarlo CUANTO ANTES. Este script lo crea de forma segura incluso
-// antes de que el deploy sea público, con contraseña generada por el sistema.
+// Por qué existe: desde v6.8 el registro público RECHAZA el username "owner"
+// (la promoción por username era una carrera de bootstrap), así que este
+// script — que escribe DIRECTO a la BD, sin pasar por la API — es la única
+// puerta del dueño. Crea la cuenta de forma segura incluso antes de que el
+// deploy sea público, con contraseña generada por el sistema.
 //
 // Uso:
 //   bun run owner:seed                                # usa DATABASE_URL de .env

@@ -23,7 +23,10 @@ async function state(userId: string) {
   return { emailOptOut: u?.emailOptOut ?? false, emailOptOutAt: u?.emailOptOutAt ?? null };
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // v6.8: lectura sin límite hasta ahora — misma tasa que el POST.
+  const blocked = await guardApi(request, 'account-email-optout-get', LIMIT, WINDOW_MS);
+  if (blocked) return blocked;
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
   return NextResponse.json(await state(session.userId));

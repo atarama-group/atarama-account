@@ -35,7 +35,10 @@ async function requireStaff() {
   return { error: null, me };
 }
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // v6.8: límite de lectura en la conversación del staff.
+  const blocked = await guardApi(request, 'admin-ticket-detail', 60, 60 * 1000);
+  if (blocked) return blocked;
   const { error, me } = await requireStaff();
   if (error || !me) return error;
   const { id } = await params;

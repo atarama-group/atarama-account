@@ -42,9 +42,11 @@ export async function GET(
     status: 200,
     headers: {
       'Content-Type': message.fileType ?? 'application/octet-stream',
-      // inline: las fotos se ven DENTRO de la conversación; el nombre queda
-      // para "guardar como" y para los PDF que se abren en pestaña.
-      'Content-Disposition': `inline; filename="${(message.fileName ?? 'adjunto').replace(/"/g, '')}"`,
+      // inline SOLO para las fotos: se ven DENTRO de la conversación. Los PDF
+      // bajan como attachment (v6.8): un PDF puede llevar JavaScript y un
+      // visor de escritorio lo ejecutaría en contexto de documento al abrirlo
+      // en pestaña — sobre todo para el staff que revisa la cola.
+      'Content-Disposition': `${message.fileType === 'application/pdf' ? 'attachment' : 'inline'}; filename="${(message.fileName ?? 'adjunto').replace(/"/g, '')}"`,
       'Cache-Control': 'private, no-store',
     },
   });

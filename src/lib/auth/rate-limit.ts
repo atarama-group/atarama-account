@@ -113,6 +113,15 @@ export async function rateLimit(
 // Para ataques que rotan IPs: cuenta intentos fallidos contra una MISMA cuenta
 // o un MISMO userId. El que rota IPs se salta el límite por IP, pero el
 // contador de la cuenta sigue creciendo.
+//
+// Tradeoff DOCUMENTADO (auditoría v6.8): este límite permite un DoS de
+// disponibilidad — 10 fallos con el username de la víctima la dejan fuera 5
+// minutos (y rotando, indefinidamente), SIN que el atacante sepa la clave. Se
+// ACEPTA a propósito: es el único freno barato contra la rotación de IPs sobre
+// contraseñas débiles (la alternativa, backoff progresivo, también castiga a
+// la víctima legítima que reintenta). Capas que compensan: límites por IP,
+// política de contraseña, 2FA en cuentas staff y el lockout NO revela si la
+// cuenta existe (la respuesta es idéntica a la de credencial incorrecta).
 export const ACCOUNT_LOGIN_LIMIT = 10;
 export const ACCOUNT_VERIFY_LIMIT = 10;
 export const ACCOUNT_WINDOW_MS = 5 * 60 * 1000;

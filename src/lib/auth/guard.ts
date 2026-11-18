@@ -5,15 +5,18 @@ import { ZodType } from 'zod';
 import { rateLimit, accountAttempts, rateStore } from './rate-limit';
 
 /** Extrae la IP real detrás del proxy/gateway.
- *  CONFIANZA: esta app se despliega tras Vercel o tras Caddy, y ambos
- *  REESCRIBEN X-Forwarded-For con la IP del cliente real (no la añaden), así
- *  que el primer valor es fiable. Detrás de OTRO proxy configurable, asegúrate
- *  de que también lo reescriba (header_up en Caddy), o un cliente podría
- *  falsear su IP y saltarse el límite por IP. */
+ *  CONFIANZA (v6.8): se toma el ÚLTIMO valor de X-Forwarded-For — el que el
+ *  ÚLTIMO proxy de confianza escribió. Si el proxy REESCRIBE la cabecera
+ *  (header_up X-Forwarded-For {remote_host} en Caddy), hay un solo valor y
+ *  coincide con el primero; si un proxy AÑADE en vez de reescribir, el último
+ *  sigue siendo el cliente real y el atacante no puede falsear su IP rotando
+ *  un XFF spoofed al frente. Detrás de OTRO proxy configurable, asegúrate de
+ *  que también lo reescriba o añada el valor del cliente al FINAL. */
 export function clientIp(request: NextRequest): string {
+  const xff = request.headers.get('x-forwarded-for');
   return (
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-    request.headers.get('x-real-ip') ??
+    (xff ? xff.split(',').pop() : undefined)?.trim() ||
+    request.headers.get('x-real-ip') ||
     'desconocida'
   );
 }

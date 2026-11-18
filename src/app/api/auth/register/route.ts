@@ -25,10 +25,17 @@ export async function POST(request: NextRequest) {
   const username = body.username;
   // Reservados y ocupados devuelven el MISMO error: no se filtra información.
   if (RESERVED_USERNAMES.has(username)) return jsonError(409, 'Ese username no está disponible.');
+  // v6.8 — cierre del owner-claim: la promoción por username era una carrera
+  // de bootstrap (en una BD fresca pública, el PRIMERO que registrara "owner"
+  // nacía dueño de todo: credenciales MP, claves de email, apps OIDC, saldos).
+  // Ahora "owner" se comporta como reservado salvo ALLOW_OWNER_CLAIM=1, y la
+  // única puerta del dueño es scripts/seed-owner.mjs (escribe directo a la BD).
+  if (roleForUsername(username) === 'owner' && process.env.ALLOW_OWNER_CLAIM !== '1') {
+    return jsonError(409, 'Ese username no está disponible.');
+  }
   const exists = await db.user.findUnique({ where: { username } });
   if (exists) return jsonError(409, 'Ese username no está disponible.');
 
-  // "owner" es el único username que nace owner (bootstrap del dueño).
   // Carrera: si dos peticiones registran el mismo username a la vez, el índice
   // único decide y Prisma lanza P2002 — mismo 409 que el caso "ya existe",
   // nunca un 500 con stack en los logs del cliente.

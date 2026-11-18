@@ -41,7 +41,10 @@ async function ownTicket(userId: string, id: string) {
   return rest;
 }
 
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // v6.8: límite de lectura (la conversación carga con TODOS sus mensajes).
+  const blocked = await guardApi(request, 'ticket-detail', 60, 60 * 1000);
+  if (blocked) return blocked;
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
   const { id } = await params;
