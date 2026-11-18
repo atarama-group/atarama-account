@@ -53,7 +53,7 @@ export async function buildUserExport(userId: string): Promise<{
   });
   if (!user) throw new Error('user-not-found');
 
-  const [sessions, activityTotal, activity, recoveryCodes, creditAccount, transactions, tickets, oidcApps] =
+  const [sessions, activityTotal, activity, recoveryCodes, creditAccount, transactions, tickets, oidcApps, appNotifications] =
     await Promise.all([
       db.session.findMany({
         where: { userId },
@@ -114,6 +114,21 @@ export async function buildUserExport(userId: string): Promise<{
         where: { userId },
         orderBy: { firstAuthorizedAt: 'asc' },
         select: { clientId: true, firstAuthorizedAt: true, lastAuthorizedAt: true },
+      }),
+      // v6.9: los avisos que las apps hermanas dejaron en la cuenta — datos
+      // del usuario, así que salen en el export (Ley N.º 29733).
+      db.appNotification.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          appName: true,
+          kind: true,
+          title: true,
+          body: true,
+          url: true,
+          readAt: true,
+          createdAt: true,
+        },
       }),
     ]);
 
@@ -243,6 +258,7 @@ export async function buildUserExport(userId: string): Promise<{
       entradas: comprobantes,
     },
     apps_conectadas: oidcApps,
+    notificaciones_de_apps: { total: appNotifications.length, entradas: appNotifications },
     soporte: {
       total_tickets: soporte.length,
       nota: imagesDropped > 0

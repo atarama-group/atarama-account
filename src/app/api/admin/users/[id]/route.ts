@@ -356,6 +356,17 @@ export async function PATCH(
       ip,
       userAgent,
     });
+    // Notificación de seguridad (v6.9): SIEMPRE sale cuando el staff fijó la
+    // contraseña de OTRO (el usuario debe saber que su acceso cambió y que
+    // sus sesiones fueron cerradas). La propia (own) ya avisa por la ruta
+    // normal de cambio de contraseña.
+    if (!own) {
+      void notify({
+        userId: target.id,
+        kind: 'password_changed_by_staff',
+        detail: `asignada por el staff @${actor.username}`,
+      });
+    }
   }
   if (data.role) {
     await logActivity({

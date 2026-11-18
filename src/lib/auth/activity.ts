@@ -158,27 +158,34 @@ export async function logActivity(input: ActivityInput): Promise<void> {
 export const RETAIN_ACTIVITY_DAYS = 7; // historial: los últimos 7 días
 export const RETAIN_ADMIN_AUDIT_DAYS = 365; // auditoría admin: el año corrido
 const RETAIN_SESSION_DAYS = 30; // sesiones: los JWT viven 7 días; 30 sobra
+// Notificaciones de las apps hermanas (v6.9): 180 días — son avisos de lectura
+// pasajera, no registros de control; a más tiempo solo acumulan datos viejos.
+export const RETAIN_APP_NOTIFICATION_DAYS = 180;
 
-/** Purga GLOBAL (toda la BD) de eventos y sesiones por encima de su
- *  retención (7 días el historial, 365 la auditoría admin). La llama cada
- *  entrada a la app (login/2FA/registro) y maybePrune() como red de
- *  seguridad. Puede lanzar si la BD falla: los llamadores la tratan como
- *  best-effort (jamás bloquean el flujo de auth). */
+/** Purga GLOBAL (toda la BD) de eventos, sesiones y notificaciones de apps
+ *  por encima de su retención (7 días el historial, 365 la auditoría admin,
+ *  180 las notificaciones de apps). La llama cada entrada a la app
+ *  (login/2FA/registro) y maybePrune() como red de seguridad. Puede lanzar si
+ *  la BD falla: los llamadores la tratan como best-effort (jamás bloquean el
+ *  flujo de auth). */
 export async function purgeOldActivity(): Promise<{ logs: number; sessions: number }> {
   const now = Date.now();
   const cutoffActivity = new Date(now - RETAIN_ACTIVITY_DAYS * 24 * 60 * 60 * 1000);
   const cutoffAudit = new Date(now - RETAIN_ADMIN_AUDIT_DAYS * 24 * 60 * 60 * 1000);
   const cutoffSessions = new Date(now - RETAIN_SESSION_DAYS * 24 * 60 * 60 * 1000);
-  const [history, audit, sessions] = await Promise.all([
+  const cutoffNotis = new Date(now - RETAIN_APP_NOTIFICATION_DAYS * 24 * 60 * 60 * 1000);
+  const [history, audit, sessions, notis] = await Promise.all([
     db.activityLog.deleteMany({ where: { createdAt: { lt: cutoffActivity }, admin: false } }),
     db.activityLog.deleteMany({ where: { createdAt: { lt: cutoffAudit }, admin: true } }),
     db.session.deleteMany({ where: { createdAt: { lt: cutoffSessions } } }),
+    db.appNotification.deleteMany({ where: { createdAt: { lt: cutoffNotis } } }),
   ]);
   const logs = history.count + audit.count;
-  if (logs || sessions.count) {
+  if (logs || sessions.count || notis.count) {
     console.log(
       `[activity] retención: ${logs} eventos (${audit.count} de auditoría admin, ` +
-        `retención ${RETAIN_ADMIN_AUDIT_DAYS} días) y ${sessions.count} sesiones viejas eliminadas`,
+        `retención ${RETAIN_ADMIN_AUDIT_DAYS} días), ${sessions.count} sesiones y ` +
+        `${notis.count} notificaciones de apps viejas eliminadas`,
     );
   }
   return { logs, sessions: sessions.count };

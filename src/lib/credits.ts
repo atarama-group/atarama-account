@@ -21,6 +21,7 @@
 // el resultado original en vez de cobrar dos veces.
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { activeProvider, createPaymentLink } from '@/lib/payments/payments';
 
 export const RECHARGE_MIN_CENTS = 100; // S/ 1.00
@@ -303,6 +304,15 @@ export async function verifyRechargeByPaymentId(paymentId: string): Promise<Veri
         type: 'credit_recharge',
         detail: `Recarga acreditada automáticamente por MercadoPago (pago ${paymentId}): + S/ ${(result.creditedCents / 100).toFixed(2)}`,
       });
+      // Notificación de dinero (v6.9): el abono AUTOMÁTICO también avisa por
+      // correo — el webhook es el camino PRODUCCIÓN normal y sin esto el
+      // usuario no se enteraría hasta abrir el panel. Respeta notifyMoney y
+      // el opt-out; el botón «Verificar ahora» comparte el dedup de 10 min.
+      void notify({
+        userId: tx.userId,
+        kind: 'recharge_confirmed',
+        detail: `S/ ${(result.creditedCents / 100).toFixed(2)} acreditados a tu saldo`,
+      });
     }
     return result;
   }
@@ -313,6 +323,20 @@ export async function verifyRechargeByPaymentId(paymentId: string): Promise<Veri
     // vivo: un pago reembasado habría dejado los créditos para siempre (R1).
     if (payment.status === 'refunded' || payment.status === 'charged_back') {
       const claw = await clawbackRecharge(String(payment.id ?? ''), payment.status);
+      // Notificación de dinero (v6.9): la REVERSIÓN automática se avisa por
+      // correo — el saldo puede quedar negativo y el usuario debe enterarse
+      // de por qué. Solo cuando esta reversión fue la que aplicó el cambio
+      // (clawed_back): los ecos del mismo webhook no reenvían.
+      if (claw.ok && claw.action === 'clawed_back') {
+        void notify({
+          userId: tx.userId,
+          kind: 'credit_refund',
+          detail:
+            payment.status === 'refunded'
+              ? 'el pago fue REEMBOLSADO en MercadoPago y los créditos se revirtieron'
+              : 'el pago sufrió un CONTRACARGO en MercadoPago y los créditos se revirtieron',
+        });
+      }
       return {
         ok: true,
         status: 'confirmed',
