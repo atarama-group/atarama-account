@@ -17,7 +17,6 @@ export default async function PanelPage() {
     where: { id: userId },
     select: {
       username: true,
-      role: true,
       createdAt: true,
       email: true,
       photoType: true, // basta para saber si hay foto (sin traer los bytes)
@@ -29,7 +28,6 @@ export default async function PanelPage() {
   return (
     <SummaryView
       username={user.username}
-      role={user.role}
       memberSince={user.createdAt}
       email={user.email}
       hasPhoto={Boolean(user.photoType)}

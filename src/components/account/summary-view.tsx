@@ -10,14 +10,12 @@ import { useState } from 'react';
 import { Camera } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar } from './avatar';
-import { RoleBadge } from './role-badge';
 import { ProfileDataCard } from './profile-data-card';
 import { PhotoModal } from './photo-modal';
 import { useRouter } from 'next/navigation';
 
 interface SummaryViewProps {
   username: string;
-  role: string | null;
   memberSince: Date | null;
   email: string | null;
   hasPhoto: boolean;
@@ -26,7 +24,6 @@ interface SummaryViewProps {
 
 export function SummaryView({
   username,
-  role,
   memberSince,
   email,
   hasPhoto,
@@ -61,7 +58,6 @@ export function SummaryView({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-xl font-bold">{username}</h2>
-                {role && <RoleBadge role={role} />}
               </div>
               <p className="mt-0.5 truncate text-sm text-muted-foreground">
                 {email ?? 'Sin correo'}
