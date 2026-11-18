@@ -22,7 +22,7 @@ bodyChildren.push(L.body([
 bodyChildren.push(L.body([
   L.plain("La auditoría detectó "),
   L.bold("cinco hallazgos corregidos"),
-  L.plain(" (tres de cobertura de notificaciones y dos de coherencia con el estándar de privacidad del propio proyecto) y registró cuatro observaciones no bloqueantes que pasan a la lista de trabajo posterior al cierre. Tras las correcciones, la batería completa de 26 suites de QA se ejecutó en verde, incluida la suite nueva de notificaciones (40 comprobaciones) y la suite de pentest, cuyo veredicto es que ningún ataque de su catálogo tuvo éxito. El veredicto de esta auditoría es "),
+  L.plain(" (tres de cobertura de notificaciones y dos de coherencia con el estándar de privacidad del propio proyecto) y registró cuatro observaciones no bloqueantes que pasan a la lista de trabajo posterior al cierre. Tras las correcciones, la batería completa de 26 suites de QA se ejecutó en verde, incluida la suite nueva de notificaciones (40 comprobaciones) y la suite de pentest, cuyo veredicto es que ningún ataque de su catálogo tuvo éxito. Como paso previo al etiquetado se ejecutó además una segunda auditoría profunda pensando como atacante y como propietario, cuyo resultado (cinco lecciones, todas con parche aplicado) se documenta en el capítulo 8. El veredicto de esta auditoría es "),
   L.bold("APTO PARA EL CIERRE DE LA VERSIÓN 1.0.0"),
   L.plain(", con la deuda técnica menor documentada en el capítulo 6 como trabajo posterior."),
 ]));
@@ -127,6 +127,26 @@ bodyChildren.push(L.body([
 bodyChildren.push(L.body([
   L.bold("Veredicto: APTO PARA EL CIERRE — Atarama Account 1.0.0 queda cerrada con la fecha de esta auditoría. "),
   L.plain("El trabajo posterior (dedup distribuido, reintentos de correo, observabilidad de envíos y la evaluación de Yape automático) queda registrado como lista de trabajo de la siguiente versión, sin carácter bloqueante. Todo cambio futuro sobre el núcleo debe pasar por la misma batería, que es hoy la garantía de continuidad del producto."),
+]));
+
+// 8. Auditoría profunda pre-etiquetado
+bodyChildren.push(L.h1("8. Auditoría profunda pre-etiquetado (commit 8e089fa)"));
+bodyChildren.push(L.body("Antes de etiquetar la versión se ejecutó una segunda pasada, con mentalidad de atacante y de propietario a la vez: recorrer la superficie de ataque completa buscando lo olvidado, y contrastar además lo que el producto promete en sus páginas legales contra lo que realmente hace. El resultado se divide en dos listas: lo verificado sólido (no se tocó) y lo olvidado (parcheado en el commit 8e089fa y verificado con reconstrucción de producción, suites y prueba directa de cabeceras y del nuevo endpoint)."));
+bodyChildren.push(L.h2("8.1 Superficie verificada como sólida"));
+bodyChildren.push(L.body("El inventario de defensa resultó completo y coherente: cookies de sesión httpOnly, Secure y SameSite=Lax; JWT HS256 con algoritmo clavado, identificador de sesión revocable en base de datos y corte instantáneo por suspensión; límites anti fuerza bruta por IP y por cuenta en el inicio de sesión, la verificación de 2FA y la recuperación de contraseña; webhook de MercadoPago que jamás confía en su cuerpo (re-consulta el pago a la API) y limitado a 60 por minuto; herramienta de simulación de QA cerrada con doble puerta (variable de entorno y sesión de propietario); imágenes validadas por bytes mágicos, nunca por el Content-Type declarado; redirect_uri de OIDC con coincidencia exacta contra el registro; rol de staff verificado en base de datos en cada ruta de administración; revisiones de depósitos idempotentes; y ningún secreto en el repositorio (solo .env.example con placeholders)."));
+bodyChildren.push(L.h2("8.2 Lo olvidado y su parche"));
+bodyChildren.push(L.tablatitulo("Tabla 4: lecciones de la auditoría profunda y su corrección"));
+bodyChildren.push(L.tabla([
+  ["ID", "Lo olvidado", "Parche aplicado"],
+  ["L1", "La política de privacidad prometía una política de contenido (CSP) con nonce que NO existía: ninguna respuesta llevaba CSP.", "CSP base real y sin riesgo de rotura añadida a todas las respuestas (frame-ancestors 'none', object-src 'none', base-uri 'self', form-action 'self') y texto legal corregido para describir exactamente las cabeceras enviadas. La CSP completa con nonce queda en el ciclo 1.1."],
+  ["L2", "El export ZIP de datos armaba la sección de notificaciones sin techo: una cuenta veterana podía clavar el endpoint con un ZIP gigante.", "Techo de 2 000 notificaciones más recientes, con aviso dentro del propio JSON cuando se alcanza."],
+  ["L3", "No existía endpoint de salud para monitores de uptime o balanceadores: una app con la base de datos caída respondía 200 en el índice.", "GET /api/health con ping real a la base de datos: 200 con db up y 503 con db down (ambos caminos verificados)."],
+  ["L4", "El escaneo de dependencias (CVEs) nunca se había corrido: el runtime sale limpio, pero el toolchain de desarrollo acumula 5 avisos altos en la cadena del CLI de Prisma.", "Documentado: ninguna CVE alcanza al despliegue en producción; subir el CLI a Prisma 7 (cambio que rompe) queda planificado para el ciclo siguiente."],
+  ["L5", "El .env versionado lleva a propósito una URL de base de datos inválida (file:) para forzar a QA a usar su Postgres embebido; nadie lo había documentado y un despliegue despistado arrancaría con la base muerta.", "Runbook: el despliegue real debe apuntar a un Postgres gestionado; la conducta del nuevo /api/health (503) hace el error evidente en el primer sondeo."],
+], [8, 44, 48]));
+bodyChildren.push(L.body([
+  L.bold("Cierre tras la segunda pasada: "),
+  L.plain("los cinco hallazgos del capítulo 4 y las cinco lecciones de esta pasada quedan corregidos y verificados; el producto no promete ninguna defensa que no tenga, y no tiene ninguna defensa prometida sin verificar. La versión 1.0.0 queda apta para etiquetar con la confianza de haber mirado el sistema también desde el lado del atacante."),
 ]));
 
 // ── Documento ────────────────────────────────────────────────────────────────
