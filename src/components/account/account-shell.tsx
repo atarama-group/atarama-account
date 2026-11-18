@@ -1,13 +1,11 @@
 // Atarama Account — estructura del panel: cabecera + barra lateral + contenido.
-// Las pestañas activas navegan de verdad; las "pronto" se muestran deshabilitadas
-// para que la estructura del panel sea visible desde el día uno.
+// Todas las pestañas de la barra navegan de verdad: no hay entradas "pronto".
 'use client';
 
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   AppWindow,
-  Bell,
   Coins,
   Headset,
   History,
@@ -27,7 +25,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { RoleBadge } from './role-badge';
 import { canManageApps, canManageConfig, isAdminRole } from '@/lib/auth/roles';
 
 interface AccountShellProps {
@@ -63,12 +60,6 @@ const NAV_ADMIN: { href: string; label: string; icon: LucideIcon; config?: boole
   { href: '/panel/admin/email', label: 'Email', icon: Mail, config: true },
   { href: '/panel/admin/pagos', label: 'Pagos', icon: CreditCard, config: true },
   { href: '/panel/admin/aplicaciones', label: 'Aplicaciones', icon: AppWindow, owner: true },
-];
-
-// Pestañas propuestas, aún sin implementar.
-// "Sesiones" vive dentro de Seguridad (modal); el historial tiene pestaña propia.
-const NAV_SOON: { label: string; icon: LucideIcon; danger?: boolean }[] = [
-  { label: 'Notificaciones', icon: Bell },
 ];
 
 export function AccountShell({ username, role, children }: AccountShellProps) {
@@ -136,24 +127,6 @@ function PendingIcon({ Icon }: { Icon: LucideIcon }) {
   return <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />;
 }
 
-
-  const soonItem = (label: string, Icon: LucideIcon, danger?: boolean) => (
-    <span
-      key={label}
-      aria-disabled
-      title="Próximamente"
-      className={`flex cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground/50 ${
-        danger ? 'text-destructive/40' : ''
-      }`}
-    >
-      <Icon className="size-4 shrink-0" aria-hidden />
-      {label}
-      <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
-        pronto
-      </span>
-    </span>
-  );
-
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b bg-background/95 backdrop-blur">
@@ -210,19 +183,11 @@ function PendingIcon({ Icon }: { Icon: LucideIcon }) {
             </>
           )}
 
-          <div className="hidden px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground/60 md:block">
-            Próximamente
-          </div>
-          {NAV_SOON.map(({ label, icon, danger }) => soonItem(label, icon, danger))}
-
-          {/* Tarjeta de usuario al pie de la barra lateral (solo escritorio) */}
+          {/* Tarjeta de usuario al pie de la barra lateral (solo escritorio).
+              Sin rol a la vista: el rol es información interna del staff y en
+              la barra solo ruido; los permisos se ven en lo que aparece. */}
           <div className="mt-auto hidden rounded-lg border bg-muted/40 p-3 md:block">
             <p className="truncate text-sm font-semibold">{username}</p>
-            {role && (
-              <div className="mt-1.5">
-                <RoleBadge role={role} />
-              </div>
-            )}
           </div>
         </nav>
 
