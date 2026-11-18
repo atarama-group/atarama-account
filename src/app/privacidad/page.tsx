@@ -205,7 +205,9 @@ export default function PrivacidadPage() {
           leerla); las acciones sensibles (borrar cuenta, cambiar 2FA) exigen reautenticación;
           hay verificación en dos pasos con códigos de recuperación; cada respuesta lleva cabeceras
           de seguridad (anti-clickjacking, anti-sniffing, HSTS y una política de contenido que
-          prohíbe embeber la app, objetos externos y formularios hacia otros dominios); y las
+          prohíbe embeber la app, objetos externos y formularios hacia otros dominios) y, en las
+          páginas, los scripts solo ejecutan con un nonce generado en cada petición, de modo que
+          un script inyectado no corre; y las
           descargas de adjuntos verifican sesión, propiedad del archivo y rol del staff en cada
           petición. El historial de actividad y las sesiones revocadas se purgan automáticamente
           por retención; las notificaciones de apps se purgan a los 180 días; el resto vive
