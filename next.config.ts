@@ -12,6 +12,17 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
   // Forzar HTTPS durante 2 años una vez visto el primer comercio seguro
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  // CSP base (auditoría profunda pre-cierre 1.0.0): sin script-src porque
+  // Next.js exige inline/eval para hidratar — meterlo sin nonce rompe el
+  // panel. Lo que SÍ se puede poner sin riesgo y protege de verdad:
+  //  · frame-ancestors 'none': nadie embebe la app (refuerza X-Frame-Options)
+  //  · object-src 'none': sin <object>/<embed> (vetor clásico de plugin XSS)
+  //  · base-uri 'self': un XSS no puede re-basear URLs relativas
+  //  · form-action 'self': los formularios solo envían a nuestro dominio
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+  },
 ];
 
 const nextConfig: NextConfig = {

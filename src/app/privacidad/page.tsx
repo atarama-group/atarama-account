@@ -159,8 +159,8 @@ export default function PrivacidadPage() {
                 <td className="px-4 py-3 font-medium">Acceso y portabilidad</td>
                 <td className="px-4 py-3 text-muted-foreground">
                   Zona de peligro → «Descargar todos mis datos»: ZIP con un JSON legible (cuenta,
-                  sesiones, actividad, créditos, comprobantes, soporte y apps) más tus fotos y PDF
-                  como archivos.
+                  sesiones, actividad, créditos, comprobantes, soporte, apps y notificaciones de
+                  apps) más tus fotos y PDF como archivos.
                 </td>
               </tr>
               <tr className="align-top">
@@ -203,11 +203,13 @@ export default function PrivacidadPage() {
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
           Las sesiones viajan en una cookie httpOnly, Secure y SameSite (el JavaScript no puede
           leerla); las acciones sensibles (borrar cuenta, cambiar 2FA) exigen reautenticación;
-          hay verificación en dos pasos con códigos de recuperación; cada respuesta lleva una
-          política de seguridad de contenido (CSP) con nonce que impide scripts ajenos; y las
+          hay verificación en dos pasos con códigos de recuperación; cada respuesta lleva cabeceras
+          de seguridad (anti-clickjacking, anti-sniffing, HSTS y una política de contenido que
+          prohíbe embeber la app, objetos externos y formularios hacia otros dominios); y las
           descargas de adjuntos verifican sesión, propiedad del archivo y rol del staff en cada
           petición. El historial de actividad y las sesiones revocadas se purgan automáticamente
-          por retención; el resto vive mientras tu cuenta exista y muere con ella.
+          por retención; las notificaciones de apps se purgan a los 180 días; el resto vive
+          mientras tu cuenta exista y muere con ella.
         </p>
 
         <p className="mt-10 border-t pt-6 text-sm text-muted-foreground">

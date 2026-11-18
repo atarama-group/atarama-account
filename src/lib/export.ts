@@ -25,6 +25,7 @@ const EXT: Record<string, string> = {
 };
 
 const ACTIVITY_CAP = 5000; // el log de una cuenta veterana puede ser enorme
+const NOTIFICATIONS_CAP = 2000; // techo de notificaciones de apps en el export
 const IMAGES_MAX_BYTES = 40_000_000; // techo blando de binarios por export
 
 export async function buildUserExport(userId: string): Promise<{
@@ -116,10 +117,13 @@ export async function buildUserExport(userId: string): Promise<{
         select: { clientId: true, firstAuthorizedAt: true, lastAuthorizedAt: true },
       }),
       // v6.9: los avisos que las apps hermanas dejaron en la cuenta — datos
-      // del usuario, así que salen en el export (Ley N.º 29733).
+      // del usuario, así que salen en el export (Ley N.º 29733). Con techo
+      // (las 2000 más recientes) para que una cuenta veterana no pueda
+      // clavar el endpoint armando un ZIP gigante.
       db.appNotification.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
+        take: NOTIFICATIONS_CAP,
         select: {
           appName: true,
           kind: true,
@@ -258,7 +262,13 @@ export async function buildUserExport(userId: string): Promise<{
       entradas: comprobantes,
     },
     apps_conectadas: oidcApps,
-    notificaciones_de_apps: { total: appNotifications.length, entradas: appNotifications },
+    notificaciones_de_apps: {
+      total: appNotifications.length,
+      ...(appNotifications.length >= NOTIFICATIONS_CAP
+        ? { nota: `Se incluyeron las ${NOTIFICATIONS_CAP} más recientes.` }
+        : {}),
+      entradas: appNotifications,
+    },
     soporte: {
       total_tickets: soporte.length,
       nota: imagesDropped > 0
