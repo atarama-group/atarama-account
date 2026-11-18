@@ -20,6 +20,7 @@
 // chequeo de fondos, y un reintento con la misma external_reference devuelve
 // el resultado original en vez de cobrar dos veces.
 import { db } from '@/lib/db';
+import { logActivity } from '@/lib/auth/activity';
 import { activeProvider, createPaymentLink } from '@/lib/payments/payments';
 
 export const RECHARGE_MIN_CENTS = 100; // S/ 1.00
@@ -290,7 +291,20 @@ export async function verifyRechargeByPaymentId(paymentId: string): Promise<Veri
     return { ok: false, error: 'El pago no corresponde a una recarga de créditos.' };
   }
   if (tx.status === 'pending' && (payment.status === 'approved' || payment.status === 'rejected' || payment.status === 'cancelled')) {
-    return verifyRecharge({ id: tx.id, externalReference: tx.externalReference, userId: tx.userId });
+    const result = await verifyRecharge({ id: tx.id, externalReference: tx.externalReference, userId: tx.userId });
+    // v6.6 — cobertura de auditoría: el camino PRODUCCIÓN del abono (el
+    // webhook) dejaba la recarga confirmada SIN evento de historial — solo las
+    // rutas de QA y el botón «Verificar ahora» registraban. Se registra aquí,
+    // SOLO cuando esta llamada ganó la carrera (already=false): el perdedor
+    // (o el botón manual) no duplica el evento.
+    if (result.ok && result.status === 'confirmed' && !result.already) {
+      await logActivity({
+        userId: tx.userId,
+        type: 'credit_recharge',
+        detail: `Recarga acreditada automáticamente por MercadoPago (pago ${paymentId}): + S/ ${(result.creditedCents / 100).toFixed(2)}`,
+      });
+    }
+    return result;
   }
   if (tx.status === 'confirmed') {
     // Política de NO-REEMBOLSO: si el DINERO volvió (refund o contracargo),

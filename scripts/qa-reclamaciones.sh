@@ -118,6 +118,16 @@ CODE=$(HTTP "$BASE/api/admin/reclamaciones" -X POST -H 'Content-Type: applicatio
   -d "{\"id\":$CODIGO,\"respuesta\":\"Intento de respuesta del peón que debe ser rechazado.\"}")
 assert_eq "peón no puede responder: 403" "$CODE" 403
 
+echo "== 4b. Cobertura de auditoría v6.6: la hoja CON sesión queda en el historial =="
+# IP fresca: el límite público es 3/hora por IP y la sección 3 agotó la suya.
+X="10.11.77.8"
+CODE=$(HTTP "$BASE/api/reclamaciones" -X POST -H 'Content-Type: application/json' -H "X-Forwarded-For: $X" -H "Cookie: $CK_O" \
+  -d '{"nombres":"Owner de Prueba QA","documento":"87654321","domicilio":"Jr. de la Union 123, Cusco","correo":"consumidor.qa@example.com","servicio":"Recarga de créditos vía Yape por 50 soles","monto":"50.00","descripcion":"Descripción suficientemente larga para el validador del libro de reclamaciones virtual.","tipo":"queja"}')
+assert_eq "presentación CON sesión: 201" "$CODE" 201
+HTTP "$BASE/api/auth/activity" -H "Cookie: $CK_O"
+grep -q 'reclamacion_created' "$JTMP" && ok "el historial del usuario registra reclamacion_created" || bad "sin evento reclamacion_created"
+grep -q 'queja' "$JTMP" && ok "el detalle nombra el tipo de hoja y su plazo" || bad "detalle sin el tipo de hoja"
+
 echo "== 5. Limpieza =="
 PEO="$PEO" OWN="$OWN" node -e "const{PrismaClient}=require('@prisma/client');const p=new PrismaClient();(async()=>{await p.reclamacion.deleteMany({where:{documento:'87654321'}});const us=await p.user.findMany({where:{username:{in:[process.env.PEO,process.env.OWN]}}});const ids=us.map(u=>u.id);await p.activityLog.deleteMany({where:{userId:{in:ids}}});await p.session.deleteMany({where:{userId:{in:ids}}});await p.user.deleteMany({where:{id:{in:ids}}});console.log('ok')})().finally(()=>p.\$disconnect())" >/dev/null 2>&1
 pkill -f "standalone/server.js" 2>/dev/null

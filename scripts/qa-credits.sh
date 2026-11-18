@@ -108,10 +108,13 @@ assert_eq "2.4b el saldo no cambió tras el webhook falso" "$(JGET balanceCents)
 # pago no se acredita porque la re-consulta a MP falla — jamás se cree del cuerpo.
 HTTP -X PUT "$BASE/api/admin/payments" -H "$NOC" -H "Cookie: $OW_COOKIE" \
   -d '{"provider":"mercadopago","values":{"accessToken":"APP_USR-1234567890123456-112233-abcdefabcdef0123"}}'
+EVANTES=$(VIC_ID="$VIC_ID" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.count({where:{userId:process.env.VIC_ID,type:"credit_recharge"}}).then(n=>console.log(n)).finally(()=>p.$disconnect())')
 HTTP -X POST "$BASE/api/payments/webhook" -H "$NOC" -d '{"type":"payment","data":{"id":"forjado-456"}}'
 assert_eq "2.4c webhook con proveedor → 200 procesado" "$R_CODE" "200"
 HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
 assert_eq "2.4d y el abono sigue en CERO (no se cree del cuerpo)" "$(JGET balanceCents)" "1485"
+EVDESP=$(VIC_ID="$VIC_ID" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.count({where:{userId:process.env.VIC_ID,type:"credit_recharge"}}).then(n=>console.log(n)).finally(()=>p.$disconnect())')
+assert_eq "2.4e el webhook sin confirmación real de MP deja CERO eventos de recarga (v6.6: el abono solo se registra cuando MP de verdad confirma)" "$EVDESP" "$EVANTES"
 HTTP -X DELETE "$BASE/api/admin/payments" -H "$NOC" -H "Cookie: $OW_COOKIE" -d '{"provider":"mercadopago"}'
 HTTP -X POST "$BASE/api/payments/webhook" -H "$NOC" -d '{"type":"payment","data":{"id":""}}'
 assert_eq "2.5 webhook sin id utilizable → 400" "$R_CODE" "400"
@@ -304,6 +307,8 @@ HTTP "$BASE/api/credits" -H "Cookie: $VIC_COOKIE"
 assert_eq "8.4 saldo exactamente −2.00 (los 9.85 revierten; el gasto hecho se queda)" "$(JGET balanceCents)" "-200"
 REVERS=$(node -e "const j=require('/tmp/qa-credits.json');const r=(j.transactions||[]).find(t=>t.type==='refund');console.log(r?(r.amountCents===-1000&&r.status==='confirmed'?'fila -10.00 confirmada':'fila mal'):'SIN fila')")
 assert_eq "8.5 el libro tiene la fila type=refund de −10.00" "$REVERS" "fila -10.00 confirmada"
+REFEV=$(VIC_ID="$VIC_ID" node -e 'const{PrismaClient}=require("@prisma/client");const p=new PrismaClient();p.activityLog.findFirst({where:{userId:process.env.VIC_ID,type:"credit_refund"}}).then(e=>console.log(e&&e.detail.includes("no-reembolso")?"evento":"NADA")).finally(()=>p.$disconnect())')
+assert_eq "8.5b el historial registra la reversión (credit_refund, v6.6: tipo declarado)" "$REFEV" "evento"
 HTTP -X POST "$BASE/api/credits/spend" -H "$NOC" -H "Authorization: Bearer $PAYKEY" \
   -d "{\"userId\":\"$VIC_ID\",\"amount\":1,\"description\":\"gasto con saldo negativo\"}"
 assert_eq "8.6 gasto con saldo negativo → 402 (bloqueado)" "$R_CODE" "402"

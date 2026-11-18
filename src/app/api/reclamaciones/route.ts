@@ -6,6 +6,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
+import { getSession } from '@/lib/auth/session';
+import { logActivity } from '@/lib/auth/activity';
 import { db } from '@/lib/db';
 
 const LIMIT = 3; // por IP por hora: nadie legítimo abre tres reclamaciones seguidas
@@ -66,6 +68,21 @@ export async function POST(request: NextRequest) {
       ip: clientIp(request),
     },
   });
+
+  // v6.6 — cobertura de auditoría: si el consumidor tiene SESIÓN, su historial
+  // registra la hoja presentada (igual que un ticket de soporte). El anónimo no
+  // deja evento: no hay userId al que colgarlo y la HOJA misma es su constancia
+  // (el historial filtra por userId — un evento sin dueño no lo vería nadie).
+  const session = await getSession();
+  if (session) {
+    await logActivity({
+      userId: session.userId,
+      type: 'reclamacion_created',
+      detail: `Presentaste una ${body.tipo === 'queja' ? 'queja' : 'reclamación'} (hoja ${hoja.id}): el plazo de respuesta es ${body.tipo === 'queja' ? '15' : '30'} días calendario`,
+      ip: clientIp(request),
+      userAgent: request.headers.get('user-agent') ?? '',
+    });
+  }
 
   // Constancia de presentación: código correlativo + plazo legal de respuesta
   // (art. 25 del Código: 30 días calendario el reclamo; 15 la queja).

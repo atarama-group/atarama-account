@@ -63,6 +63,11 @@ export const ACTIVITY_TYPES = [
   // Recarga EXTERNA por Yape/Plin: el staff revisa el comprobante que el
   // usuario subió y la aprueba (abona) o la rechaza
   'credit_deposit',
+  // v6.6: reversión AUTOMÁTICA de créditos por reembolso/contracargo en
+  // MercadoPago (política de no-reembolso, webhook). Lo escribe
+  // clawbackRecharge dentro de la MISMA transacción del libro: el evento y la
+  // fila type=refund del libro existen juntos o no existen.
+  'credit_refund',
   // Privacidad v5.6: el usuario descarga TODOS sus datos (ZIP) y activa o
   // desactiva el bloqueo de correos (opt-out, filtro central en send.ts)
   'data_export',
@@ -74,6 +79,10 @@ export const ACTIVITY_TYPES = [
   // Libro de Reclamaciones (D.S. 011-2011-PCM): el staff registra la
   // respuesta formal a una hoja del libro virtual
   'reclamacion_respondida',
+  // v6.6: el usuario CON SESIÓN presenta una hoja del libro (el consumidor
+  // anónimo no deja evento: la hoja misma es su registro y el historial
+  // filtra por userId — un evento sin dueño no lo vería nadie)
+  'reclamacion_created',
   // v6.5: el receptor del correo de verificación NO reconoce la dirección y la
   // cancela con el enlace del propio correo (no hace falta cuenta ni sesión)
   'email_verify_cancelled',

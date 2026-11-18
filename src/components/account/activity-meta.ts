@@ -2,15 +2,27 @@
 // etiqueta en español, icono y si el evento marca alerta. Lo usan la tarjeta
 // "Historial de actividad" (últimas 10) y la pestaña "Historial" (tabla
 // completa) para no duplicar el mapa entre los dos componentes.
+// v6.6 — cobertura COMPLETA: TODO tipo de ACTIVITY_TYPES tiene etiqueta aquí,
+// para que ningún evento del historial se muestre crudo (el fallback queda
+// como red de seguridad para tipos futuros aún sin entrada).
 import {
+  BadgeCheck,
+  Ban,
   Coins,
+  Download,
+  FileText,
   History,
   KeyRound,
+  Landmark,
+  LifeBuoy,
+  Link2,
   LogIn,
   LogOut,
   Mail,
+  MailX,
   MonitorX,
   PlugZap,
+  ReceiptText,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -18,9 +30,12 @@ import {
   ShieldOff,
   ShoppingBag,
   Trash2,
+  Undo2,
   Unplug,
+  UserRoundCheck,
   UserRoundCog,
   UserRoundPlus,
+  UserRoundX,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -41,8 +56,16 @@ export const EVENT_META: Record<string, { label: string; icon: LucideIcon; dange
   register: { label: 'Cuenta creada', icon: UserRoundPlus },
   logout: { label: 'Cierre de sesión', icon: LogOut },
   password_changed: { label: 'Contraseña cambiada', icon: KeyRound },
+  // Recuperación de cuenta: canje del enlace y confirmación del correo
+  password_reset: { label: 'Contraseña restablecida', icon: KeyRound },
+  email_verified: { label: 'Correo confirmado', icon: BadgeCheck },
+  // Staff sobre esta cuenta (auditoría): se muestran SIN papelera
+  role_changed: { label: 'Rol de la cuenta cambiado', icon: UserRoundCog },
+  account_suspended: { label: 'Cuenta suspendida', icon: UserRoundX, danger: true },
+  account_unsuspended: { label: 'Cuenta reactivada', icon: UserRoundCheck },
   session_revoked: { label: 'Sesión cerrada', icon: MonitorX },
   profile_updated: { label: 'Datos de la cuenta actualizados', icon: UserRoundCog },
+  // Verificación en dos pasos (2FA)
   '2fa_enabled': { label: 'Verificación en dos pasos activada', icon: ShieldCheck },
   '2fa_disabled': { label: 'Verificación en dos pasos desactivada', icon: ShieldOff, danger: true },
   '2fa_recovery_regenerated': { label: 'Códigos de recuperación regenerados', icon: RefreshCw },
@@ -58,9 +81,29 @@ export const EVENT_META: Record<string, { label: string; icon: LucideIcon; dange
   // Aplicaciones conectadas (OIDC): entradas federadas y desconectado
   oidc_login: { label: 'Entrada federada (app del grupo)', icon: PlugZap },
   oidc_disconnect: { label: 'Aplicación desconectada', icon: Unplug, danger: true },
-  // Créditos (Mis créditos): recargas y gastos de las apps del grupo
+  // Owner: registro/modificación/revocación de apps hermanas
+  oidc_app: { label: 'Aplicación hermana actualizada', icon: PlugZap },
+  // Staff: servicio de cobros y enlaces de pago
+  payment_config: { label: 'Configuración de pagos', icon: Landmark },
+  payment_create: { label: 'Enlace de pago creado', icon: Link2 },
+  // Créditos (Mis créditos): recargas, gastos y revisiones del comprobante
   credit_recharge: { label: 'Créditos: recarga', icon: Coins },
   credit_spend: { label: 'Créditos: gasto en app', icon: ShoppingBag },
+  credit_deposit: { label: 'Comprobante de recarga externa', icon: ReceiptText },
+  // v6.6: reversión automática por reembolso/contracargo en MercadoPago
+  credit_refund: { label: 'Créditos revertidos (reembolso)', icon: Undo2, danger: true },
+  // Privacidad: descarga de datos y bloqueo de correos
+  data_export: { label: 'Descarga de tus datos', icon: Download },
+  email_optout: { label: 'Bloqueo de correos actualizado', icon: Ban },
+  // Soporte: tickets como conversación
+  ticket_created: { label: 'Ticket de soporte creado', icon: LifeBuoy },
+  ticket_reply: { label: 'Respuesta de soporte', icon: LifeBuoy },
+  ticket_closed: { label: 'Ticket finalizado', icon: LifeBuoy },
+  // Libro de Reclamaciones: hoja presentada (v6.6) y respuesta formal del staff
+  reclamacion_created: { label: 'Reclamación presentada', icon: FileText },
+  reclamacion_respondida: { label: 'Reclamación respondida', icon: FileText },
+  // v6.5: el receptor canceló la verificación de su correo desde el enlace
+  email_verify_cancelled: { label: 'Verificación de correo cancelada', icon: MailX, danger: true },
 };
 
 /** Evento desconocido (futuro): se muestra tal cual, sin romper la tabla. */
