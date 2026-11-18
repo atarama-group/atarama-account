@@ -7,6 +7,7 @@ import { getSession } from '@/lib/auth/session';
 import { normalizeRecoveryCode, recoveryCodeHash, verifyTotp } from '@/lib/auth/totp';
 import { openSecret } from '@/lib/auth/secret-box';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { DUMMY_HASH, verifyPassword } from '@/lib/auth/password';
 import { twoFaDisableSchema } from '@/lib/auth/validation';
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest) {
     ip,
     userAgent,
   });
+  void notify({ userId: user.id, kind: '2fa_disabled' });
 
   return NextResponse.json({ ok: true });
 }

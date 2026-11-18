@@ -18,6 +18,7 @@ import {
   revokeDbSession,
 } from '@/lib/auth/db-session';
 import { logActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 import { verifyStepUp } from '@/lib/stepup';
@@ -150,6 +151,13 @@ export async function DELETE(
     detail: `Sesión cerrada${who} (${describeUserAgent(row.userAgent)})`,
     ip,
     userAgent,
+  });
+  // Aviso de seguridad (v6.9): la sesión la cerró OTRO (el staff) — siempre
+  // se avisa por correo si la cuenta tiene correo verificado.
+  void notify({
+    userId: target.id,
+    kind: 'session_revoked_remote',
+    detail: describeUserAgent(row.userAgent),
   });
   return NextResponse.json({ ok: true, closed: 1, currentClosed: sessionId === session.jti });
 }

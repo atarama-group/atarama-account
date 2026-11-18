@@ -2,7 +2,7 @@
 # ORQUESTADOR DE AUDITORÍA COMPLETA — autosuficiente: NO exige que el operador
 # prepare nada. Él solo: levanta postgres, carga el entorno QA estable,
 # construye el build de producción (sincronizando el esquema contra la BD de
-# QA), corre las 25 suites E2E una por una y deja el veredicto por suite en
+# QA), corre las 26 suites E2E una por una y deja el veredicto por suite en
 # qa-all-results.txt con un resumen final. Requisito del usuario: el único
 # comando de operación del sistema es `npm start`; todo lo demás lo orquesta
 # este script (o el agente).
@@ -79,6 +79,7 @@ SUITES=(
   qa-email.sh
   qa-email-send.sh
   qa-oidc.sh
+  qa-notificaciones.sh
   qa-pentest.sh
   prod-e2e.sh
 )

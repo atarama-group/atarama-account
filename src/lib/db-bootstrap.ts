@@ -317,6 +317,28 @@ const DDL = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "OidcSigningKey_kid_key"
     ON "public"."OidcSigningKey"("kid")`,
+  // Preferencias de notificación (v6.9): seguridad SIEMPRE sale (no hay
+  // columna); las otras tres categorías el usuario las apaga y enciende.
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "notifyMoney" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "notifySupport" BOOLEAN NOT NULL DEFAULT true`,
+  `ALTER TABLE "public"."User" ADD COLUMN IF NOT EXISTS "notifyApps" BOOLEAN NOT NULL DEFAULT true`,
+  // Notificaciones que las apps hermanas dejan en Atarama Account (v6.9):
+  // POST /api/apps/notifications con Basic auth del client_id + secret.
+  `CREATE TABLE IF NOT EXISTS "public"."AppNotification" (
+    "id"        TEXT NOT NULL,
+    "userId"    TEXT NOT NULL,
+    "clientId"  VARCHAR(48) NOT NULL,
+    "appName"   VARCHAR(64) NOT NULL,
+    "kind"      VARCHAR(40) NOT NULL DEFAULT 'general',
+    "title"     VARCHAR(120) NOT NULL,
+    "body"      VARCHAR(1000) NOT NULL,
+    "url"       VARCHAR(300) NOT NULL,
+    "readAt"    TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "AppNotification_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "AppNotification_userId_createdAt_idx"
+    ON "public"."AppNotification"("userId", "createdAt")`,
 ];
 
 // Códigos de error Postgres que significan "otra instancia ya lo creó".

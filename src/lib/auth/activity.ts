@@ -87,6 +87,11 @@ export const ACTIVITY_TYPES = [
   // cancela con el enlace del propio correo (no hace falta cuenta ni sesión)
   'email_verify_cancelled',
   'ticket_closed',
+  // Notificaciones (v6.9): aviso que una app hermana dejó en Atarama Account
+  // (ingesta POST /api/apps/notifications) y cambio de preferencias de
+  // notificación en Seguridad (qué categorías llegan por correo)
+  'app_notification',
+  'notify_prefs',
 ] as const;
 
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];

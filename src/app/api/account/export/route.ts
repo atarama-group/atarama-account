@@ -10,6 +10,7 @@ import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { buildUserExport } from '@/lib/export';
 
 const LIMIT = 5; // por IP: el export es pesado; 5 por ventana es de sobra
@@ -48,6 +49,8 @@ export async function POST(request: NextRequest) {
     ip: clientIp(request),
     userAgent: (request.headers.get('user-agent') ?? '').slice(0, 200),
   });
+  // Aviso de seguridad (v6.9): alguien descargó TODOS los datos de la cuenta.
+  void notify({ userId: session.userId, kind: 'data_exported' });
 
   return new NextResponse(new Uint8Array(zip), {
     status: 200,

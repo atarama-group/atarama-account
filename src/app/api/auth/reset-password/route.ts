@@ -14,6 +14,7 @@ import { sha256 } from '@/lib/auth/recovery';
 import { hashPassword } from '@/lib/auth/password';
 import { passesRule } from '@/lib/auth/password-strength';
 import { logActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { clearAccountAttempts } from '@/lib/auth/rate-limit';
 
 const LIMIT = 10;
@@ -75,6 +76,8 @@ export async function POST(request: NextRequest) {
     ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '',
     userAgent: request.headers.get('user-agent') ?? '',
   });
+  // Aviso de seguridad (v6.9): siempre sale por correo, ni el opt-out lo apaga.
+  void notify({ userId: row.userId, kind: 'password_reset_used' });
 
   return NextResponse.json({ ok: true });
 }

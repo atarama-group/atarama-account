@@ -20,6 +20,7 @@ import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { activeClientByClientId, touchClientAuth } from '@/lib/oidc/clients';
 import {
@@ -172,7 +173,14 @@ export async function POST(request: NextRequest) {
   await touchClientAuth(client.id);
   // «Aplicaciones conectadas»: el consentimiento explícito crea/renueva la
   // fila — la próxima vez no habrá pantalla (SSO silencioso).
+  // Primera autorización (v6.9): se comprueba ANTES de registrarla — si la
+  // fila acaba de crearse, es la primera vez que esta cuenta da permiso a
+  // esta app y el usuario recibe el aviso por correo (categoría apps).
+  const firstAuth = !(await hasAuthorization(parsed.req.clientId, me.id));
   await recordAuthorization(parsed.req.clientId, me.id);
+  if (firstAuth) {
+    void notify({ userId: me.id, kind: 'app_first_auth', detail: client.name });
+  }
 
   const ip = clientIp(request);
   const userAgent = request.headers.get('user-agent') ?? '';

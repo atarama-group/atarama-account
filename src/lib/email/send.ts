@@ -31,8 +31,11 @@ export interface SendEmailInput {
    *  de contraseña y el código que verifica su propio correo. El opt-out
    *  silencia avisos y correos de las apps hermanas — no una acción que el
    *  usuario mismo solicitó (bloquear su reset sería bloquearlo a él).
-   *  Documentado en docs/ y en el informe: el filtro sigue siendo único; esta
-   *  bandera lo salta SOLO para estas dos plantillas del sistema. */
+   *  v6.9: también la respuesta formal del Libro de Reclamaciones al correo
+   *  que el CONSUMIDOR dejó en la hoja (deber del Reglamento D.S. 011-2011;
+   *  el destinatario pidió ese canal al reclamar). Documentado en docs/ y en
+   *  el informe: el filtro sigue siendo único; esta bandera lo salta SOLO
+   *  para estas plantillas del sistema. */
   transactional?: boolean;
 }
 

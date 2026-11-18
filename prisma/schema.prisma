@@ -63,6 +63,13 @@ model User {
   // recibe enlaces de recuperación (un correo mal escrito no secuestra la
   // cuenta). null = sin verificar: el staff lo asignó o aún no se confirma.
   emailVerifiedAt DateTime?
+  // Preferencias de notificación (v6.9): qué categorías llegan por CORREO.
+  // Seguridad NO es configurable (siempre sale, transaccional: ni el opt-out
+  // la apaga). El filtro de decisión vive en notify.ts — estas columnas solo
+  // guardan la decisión del usuario, y cambiarlas queda en su historial.
+  notifyMoney   Boolean @default(true)
+  notifySupport Boolean @default(true)
+  notifyApps    Boolean @default(true)
   // Prueba del consentimiento informado (Ley N.º 29733, art. 5): CUÁNDO y QUÉ
   // versión de los Términos y la Política de Privacidad aceptó al crear la
   // cuenta. El registro la exige (checkbox obligatorio en el modal) y la
@@ -405,6 +412,28 @@ model OidcAuthorization {
 
   @@unique([userId, clientId])
   @@index([clientId])
+}
+
+// Notificaciones que las APPS HERMANAS dejan en Atarama Account (v6.9): cada
+// app con OIDC llama a POST /api/apps/notifications (Basic auth con su
+// client_id + client_secret) para guardar un aviso dirigido a una cuenta que
+// la autorizó. El usuario las ve en Panel → Conectadas → «Notificaciones de
+// apps» y, si tiene la categoría activada (User.notifyApps), reciben correo.
+// Solo apps ACTIVAS y solo cuentas con OidcAuthorization: una app no puede
+// escribir en cuentas que nunca la autorizaron. Sin FK: DDL plana.
+model AppNotification {
+  id        String    @id @default(cuid())
+  userId    String
+  clientId  String    @db.VarChar(48)
+  appName   String    @db.VarChar(64)
+  kind      String    @default("general") @db.VarChar(40)
+  title     String    @db.VarChar(120)
+  body      String    @db.VarChar(1000)
+  url       String    @db.VarChar(300)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // SOPORTE — tickets como los de toda empresa: el usuario abre un ticket con

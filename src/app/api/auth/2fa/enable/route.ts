@@ -7,6 +7,7 @@ import { getSession } from '@/lib/auth/session';
 import { generateRecoveryCodes, recoveryCodeHash, verifyTotpDelta } from '@/lib/auth/totp';
 import { openSecret } from '@/lib/auth/secret-box';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { twoFaEnableSchema } from '@/lib/auth/validation';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
@@ -62,6 +63,7 @@ export async function POST(request: NextRequest) {
     ip,
     userAgent,
   });
+  void notify({ userId: session.userId, kind: '2fa_enabled' });
 
   // Única respuesta con los códigos en claro.
   return NextResponse.json({ ok: true, recoveryCodes: codes });

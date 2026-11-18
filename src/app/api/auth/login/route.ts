@@ -5,6 +5,7 @@ import { createSession } from '@/lib/auth/session';
 import { startDbSession } from '@/lib/auth/db-session';
 import { signChallenge } from '@/lib/auth/challenge';
 import { logActivity, activityDetail, purgeOldActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyPassword, DUMMY_HASH } from '@/lib/auth/password';
 import { loginSchema } from '@/lib/auth/validation';
@@ -80,6 +81,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ twoFactorRequired: true, challenge });
   }
 
+  // Detector de DISPOSITIVO NUEVO (aviso por correo): si esta cuenta ya tuvo
+  // una sesión desde esta misma IP, no es novedad; si nunca hubo ninguna, el
+  // primer login tampoco es la alarma (el usuario acaba de crear la cuenta).
+  // Se consulta ANTES de crear la fila de sesión — la sesión nueva no debe
+  // descubrirse a sí misma. Best-effort: un fallo no bloquea la entrada.
+  const knownIp = await db.session
+    .findFirst({ where: { userId: user.id, ip }, select: { id: true } })
+    .catch(() => ({ id: 'err' }));
+
   const jti = await createSession(user.id);
   await startDbSession(jti, user.id, ip, userAgent);
   // Última conexión completada: la muestra Admin · Usuarios.
@@ -95,5 +105,8 @@ export async function POST(request: NextRequest) {
     ip,
     userAgent,
   });
+  if (knownIp === null) {
+    void notify({ userId: user.id, kind: 'new_device', detail: activityDetail(device, ip) });
+  }
   return NextResponse.json({ username: user.username });
 }

@@ -7,7 +7,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Blocks, Info, RefreshCw, Unplug } from 'lucide-react';
+import { Blocks, BellRing, ExternalLink, Info, MailCheck, RefreshCw, Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -27,6 +27,17 @@ interface ConnectedApp {
   lastAuthorizedAt: string;
 }
 
+// Aviso que una app del grupo dejó en Atarama Account (ingesta v6.9)
+interface AppNotification {
+  id: string;
+  appName: string;
+  title: string;
+  body: string;
+  url: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-ES', {
     dateStyle: 'long',
@@ -36,6 +47,8 @@ const fecha = (iso: string) =>
 export function ConnectedAppsView() {
   const { toast } = useToast();
   const [apps, setApps] = useState<ConnectedApp[] | null>(null);
+  const [notis, setNotis] = useState<AppNotification[] | null>(null);
+  const [unread, setUnread] = useState(0);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState<string | null>(null); // desconectado en curso
   const [confirmApp, setConfirmApp] = useState<ConnectedApp | null>(null); // diálogo "¿desconectar?"
@@ -47,6 +60,14 @@ export function ConnectedAppsView() {
       if (!res.ok) throw new Error();
       const data = await res.json();
       setApps(data.apps);
+      // Las notificaciones NO bloquean la vista: si fallan, la lista sigue.
+      fetch('/api/account/app-notifications')
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((d: { notifications?: AppNotification[]; unread?: number }) => {
+          setNotis(d.notifications ?? []);
+          setUnread(d.unread ?? 0);
+        })
+        .catch(() => setNotis([]));
     } catch {
       setError(true);
     }
@@ -55,6 +76,17 @@ export function ConnectedAppsView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const markAllRead = async () => {
+    try {
+      const res = await fetch('/api/account/app-notifications', { method: 'POST' });
+      if (!res.ok) throw new Error();
+      setNotis((prev) => (prev ?? []).map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
+      setUnread(0);
+    } catch {
+      toast({ title: 'No se pudo marcar como leídas', variant: 'destructive' });
+    }
+  };
 
   const disconnect = async (app: ConnectedApp) => {
     setBusy(app.clientId);
@@ -158,6 +190,55 @@ export function ConnectedAppsView() {
             </li>
           ))}
         </ul>
+      )}
+
+      {/* Notificaciones que las apps dejaron en Atarama Account (v6.9) */}
+      {notis !== null && notis.length > 0 && (
+        <div className="rounded-lg border p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <BellRing className="size-4 text-violet-700" aria-hidden />
+              <p className="font-medium">Notificaciones de las apps</p>
+              {unread > 0 && (
+                <span className="rounded-full bg-violet-600 px-2 py-0.5 text-xs font-semibold text-white">
+                  {unread} sin leer
+                </span>
+              )}
+            </div>
+            {unread > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => void markAllRead()}>
+                <MailCheck className="size-4" /> Marcar todas como leídas
+              </Button>
+            )}
+          </div>
+          <ul className="mt-3 space-y-2">
+            {notis.map((n) => (
+              <li
+                key={n.id}
+                className={`rounded-md border p-3 text-sm ${n.readAt ? 'opacity-70' : 'border-violet-300 bg-violet-50/50'}`}
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-medium leading-tight">
+                    {n.title}
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">de «{n.appName}»</span>
+                  </p>
+                  <span className="text-xs text-muted-foreground">{fecha(n.createdAt)}</span>
+                </div>
+                <p className="mt-1 text-muted-foreground">{n.body}</p>
+                {n.url && (
+                  <a
+                    href={n.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-violet-700 underline-offset-2 hover:underline"
+                  >
+                    Abrir en la aplicación <ExternalLink className="size-3" aria-hidden />
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {/* Confirmación: desconectar es una acción real (mata accesos vivos) */}

@@ -8,6 +8,7 @@ import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { revokeOtherDbSessions } from '@/lib/auth/db-session';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { DUMMY_HASH, hashPassword, verifyPassword } from '@/lib/auth/password';
 import { changePasswordSchema } from '@/lib/auth/validation';
@@ -73,6 +74,8 @@ export async function POST(request: NextRequest) {
     ip,
     userAgent,
   });
+  // Aviso de seguridad (v6.9): siempre sale por correo, ni el opt-out lo apaga.
+  void notify({ userId: user.id, kind: 'password_changed' });
 
   return NextResponse.json({ ok: true }); // la sesión sigue válida (el JWT no depende del hash)
 }

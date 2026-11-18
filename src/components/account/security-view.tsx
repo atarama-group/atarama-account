@@ -15,6 +15,7 @@ import { TwoFactorCard } from './two-factor-card';
 import { SessionsModal } from './sessions-modal';
 import { ActivityCard } from './activity-card';
 import { PrivacyCard } from './privacy-card';
+import { NotificationsCard } from './notifications-card';
 
 interface SecurityViewProps {
   username: string;
@@ -59,6 +60,9 @@ export function SecurityView({ username }: SecurityViewProps) {
 
       {/* Privacidad: export de TODOS los datos (ZIP) + bloqueo de correos */}
       <PrivacyCard />
+
+      {/* Notificaciones: qué categorías llegan por correo (seguridad siempre) */}
+      <NotificationsCard />
 
       <ChangePasswordModal
         username={username}

@@ -6,6 +6,7 @@ import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { isAdminRole } from '@/lib/auth/roles';
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -40,6 +41,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ip: clientIp(request),
     userAgent: (request.headers.get('user-agent') ?? '').slice(0, 200),
   });
+  // Notificación de soporte (v6.9): respeta User.notifySupport y el opt-out.
+  void notify({ userId: ticket.userId, kind: 'ticket_closed_by_staff', detail: ticket.subject });
   await logActivity({
     admin: true,
     userId: me.id,

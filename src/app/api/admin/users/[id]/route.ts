@@ -35,6 +35,7 @@ import { passesRule } from '@/lib/auth/password-strength';
 import { verifyStepUp } from '@/lib/stepup';
 import { adminEditSchema, RESERVED_USERNAMES } from '@/lib/auth/validation';
 import { logActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { revokeAllDbSessions, revokeOtherDbSessions } from '@/lib/auth/db-session';
 import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 
@@ -382,6 +383,13 @@ export async function PATCH(
         : `El staff @${actor.username} reactivó tu cuenta`,
       ip,
       userAgent,
+    });
+    // Aviso de seguridad (v6.9): SIEMPRE sale si la cuenta tiene correo
+    // verificado — suspendida o recuperada, el usuario debe enterarse.
+    void notify({
+      userId: target.id,
+      kind: data.suspendedAt ? 'account_suspended' : 'account_unsuspended',
+      detail: data.suspendedAt ? `suspendida por el staff @${actor.username}` : '',
     });
   }
 

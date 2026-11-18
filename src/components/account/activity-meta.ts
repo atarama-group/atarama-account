@@ -36,6 +36,8 @@ import {
   UserRoundCog,
   UserRoundPlus,
   UserRoundX,
+  BellRing,
+  BellOff,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -51,6 +53,10 @@ export interface ActivityEvent {
 }
 
 export const EVENT_META: Record<string, { label: string; icon: LucideIcon; danger?: boolean }> = {
+  // Notificaciones (v6.9): aviso dejado por una app hermana (ingesta) y
+  // cambio de preferencias de notificación (Seguridad)
+  app_notification: { label: 'Notificación de una app', icon: BellRing },
+  notify_prefs: { label: 'Preferencias de notificación cambiadas', icon: BellOff },
   login: { label: 'Inicio de sesión', icon: LogIn },
   login_failed: { label: 'Inicio de sesión fallido', icon: ShieldAlert, danger: true },
   register: { label: 'Cuenta creada', icon: UserRoundPlus },

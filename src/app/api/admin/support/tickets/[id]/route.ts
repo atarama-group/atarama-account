@@ -12,6 +12,7 @@ import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { isAdminRole } from '@/lib/auth/roles';
 import {
   TICKET_BODY_MAX,
@@ -145,5 +146,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ip: clientIp(request),
     userAgent: (request.headers.get('user-agent') ?? '').slice(0, 200),
   });
+  // Notificación de soporte (v6.9): respeta User.notifySupport y el opt-out.
+  void notify({ userId: ticket.userId, kind: 'staff_replied', detail: ticket.subject });
   return NextResponse.json({ ok: true });
 }

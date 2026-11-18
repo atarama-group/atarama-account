@@ -7,6 +7,7 @@ import { createSession } from '@/lib/auth/session';
 import { startDbSession } from '@/lib/auth/db-session';
 import { verifyChallenge } from '@/lib/auth/challenge';
 import { logActivity, activityDetail, purgeOldActivity } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyTotpDelta, currentPeriod, recoveryCodeHash } from '@/lib/auth/totp';
 import { openSecret } from '@/lib/auth/secret-box';
@@ -132,6 +133,12 @@ export async function POST(request: NextRequest) {
     return jsonError(401, 'El intento ha caducado. Vuelve a iniciar sesión.');
   }
 
+  // Detector de DISPOSITIVO NUEVO: mismo criterio que el login por contraseña
+  // (antes de crear la sesión, para no descubrirse a sí misma).
+  const knownIp = await db.session
+    .findFirst({ where: { userId: user.id, ip }, select: { id: true } })
+    .catch(() => ({ id: 'err' }));
+
   const jti = await createSession(user.id);
   await startDbSession(jti, user.id, ip, userAgent);
   // Última conexión completada (segundo paso superado): la muestra Admin · Usuarios.
@@ -146,6 +153,9 @@ export async function POST(request: NextRequest) {
     ip,
     userAgent,
   });
+  if (knownIp === null) {
+    void notify({ userId: user.id, kind: 'new_device', detail: activityDetail(device, ip) });
+  }
 
   return NextResponse.json({ username: user.username });
 }

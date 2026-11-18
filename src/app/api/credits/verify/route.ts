@@ -9,6 +9,7 @@ import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity, activityDetail } from '@/lib/auth/activity';
+import { notify } from '@/lib/notify';
 import { describeUserAgent } from '@/lib/user-agent';
 import { verifyRecharge, fromCents, getBalanceCents } from '@/lib/credits';
 
@@ -66,6 +67,12 @@ export async function POST(request: NextRequest) {
 
   if (!result.ok) return jsonError(502, result.error);
   if (result.status === 'confirmed') {
+    // Notificación de dinero (v6.9): respeta User.notifyMoney y el opt-out.
+    void notify({
+      userId: me.id,
+      kind: 'recharge_confirmed',
+      detail: `S/ ${fromCents(result.creditedCents).toFixed(2)} acreditados a tu saldo`,
+    });
     return NextResponse.json({
       ok: true,
       status: 'confirmed',
@@ -75,6 +82,11 @@ export async function POST(request: NextRequest) {
     });
   }
   if (result.status === 'rejected') {
+    void notify({
+      userId: me.id,
+      kind: 'recharge_rejected',
+      detail: 'el pago fue rechazado por MercadoPago',
+    });
     return NextResponse.json({ ok: true, status: 'rejected' });
   }
   return NextResponse.json({ ok: true, status: 'still_pending' });

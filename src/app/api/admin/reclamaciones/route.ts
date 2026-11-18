@@ -12,6 +12,8 @@ import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { isAdminRole } from '@/lib/auth/roles';
 import { logActivity } from '@/lib/auth/activity';
+import { corporateEmail } from '@/lib/email/templates';
+import { sendEmail } from '@/lib/email/send';
 
 async function requireStaff() {
   const session = await getSession();
@@ -93,5 +95,28 @@ export async function POST(request: NextRequest) {
     ip: clientIp(request),
     userAgent: (request.headers.get('user-agent') ?? '').slice(0, 200),
   });
+
+  // La respuesta formal llega al CORREO que el consumidor dejó en la hoja
+  // (v6.9: hasta hoy solo quedaba en el panel — el Reglamento exige hacerla
+  // llegar al reclamante). Va como transaccional: el consumidor dejó su correo
+  // precisamente para recibir esta respuesta (D.S. 011-2011-PCM). El texto se
+  // interpola vía corporateEmail, que escapa todo — sin HTML inyectable.
+  void sendEmail({
+    to: [updated.correo],
+    subject: `Respuesta a tu ${updated.tipo === 'queja' ? 'queja' : 'reclamo'} N.º ${updated.id} — Atarama Group`,
+    ...corporateEmail({
+      title: `Respuesta a tu ${updated.tipo === 'queja' ? 'queja' : 'reclamo'} N.º ${updated.id}`,
+      intro:
+        `Estimado(a) ${updated.nombres}: su ${updated.tipo === 'queja' ? 'queja' : 'reclamo'} registrado el ` +
+        `${updated.createdAt.toLocaleDateString('es-PE')} sobre «${updated.servicio}» fue respondido. ` +
+        'Esta es la respuesta formal de Atarama Group:',
+      note: updated.respuesta ?? '',
+      footer:
+        `Fecha de la respuesta: ${updated.respondedAt?.toLocaleDateString('es-PE') ?? ''}. ` +
+        'Puede ver el estado de su hoja en el panel de Atarama Account o escribirnos por el formulario de soporte.',
+    }),
+    transactional: true,
+  }).catch(() => undefined);
+
   return NextResponse.json({ ok: true, estado: updated.estado, respondedAt: updated.respondedAt });
 }

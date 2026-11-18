@@ -16,6 +16,7 @@ import { db } from '@/lib/db';
 import { canManageUsers } from '@/lib/auth/roles';
 import { depositReviewSchema } from '@/lib/auth/validation';
 import { reviewDeposit } from '@/lib/deposits';
+import { notify } from '@/lib/notify';
 import { verifyStepUp } from '@/lib/stepup';
 
 const LIMIT = 60; // anti abuso: margen para revisar en serie
@@ -47,7 +48,7 @@ export async function PATCH(
   // revisado no le cueste al staff un código de recuperación. La carrera real
   // (dos staff a la vez) la sigue decidiendo reviewDeposit con el updateMany
   // condicional: este chequeo solo evita gastar el código en el caso obvio.
-  const ticket = await db.depositTicket.findUnique({ where: { id }, select: { status: true } });
+  const ticket = await db.depositTicket.findUnique({ where: { id }, select: { status: true, userId: true } });
   if (!ticket) return jsonError(404, 'Ese comprobante no existe.');
   if (ticket.status !== 'pending') {
     return jsonError(409, 'Ese comprobante ya fue revisado por otro miembro del staff.');
@@ -70,6 +71,18 @@ export async function PATCH(
     if (result.code === 'not-found') return jsonError(404, result.error);
     if (result.code === 'already') return jsonError(409, result.error);
     return jsonError(500, result.error);
+  }
+
+  // Notificación de dinero (v6.9): el usuario debe enterarse de la revisión
+  // de su comprobante — respeta User.notifyMoney y el opt-out (send.ts).
+  if (body.decision === 'accept' && result.amountCents !== null) {
+    void notify({
+      userId: ticket.userId,
+      kind: 'deposit_accepted',
+      detail: `S/ ${(result.amountCents / 100).toFixed(2)} acreditados a tu saldo`,
+    });
+  } else {
+    void notify({ userId: ticket.userId, kind: 'deposit_rejected' });
   }
 
   return NextResponse.json({
