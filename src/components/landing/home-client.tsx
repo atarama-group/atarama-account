@@ -6,7 +6,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useSession } from '@/hooks/use-session';
 import { Navbar } from '@/components/landing/navbar';
 import { Hero } from '@/components/landing/hero';
@@ -21,7 +20,6 @@ function isSafeNext(next: string): boolean {
 }
 
 export function HomeClient() {
-  const router = useRouter();
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<AuthTab>('login');
   const { username, loading, refresh, logout } = useSession();
@@ -38,7 +36,7 @@ export function HomeClient() {
       // 302 debe ejecutarlo el navegador, no la navegación RSC.
       window.location.assign(next);
     }
-  }, [loading, username, router]);
+  }, [loading, username]);
 
   const openModal = (tab: AuthTab) => {
     setModalTab(tab);
@@ -56,7 +54,13 @@ export function HomeClient() {
       window.location.assign(next);
       return;
     }
-    router.replace('/panel');
+    // Navegación COMPLETA en vez de router.replace: tras logear hay que
+    // mandar al usuario al panel SÍ o SÍ, aunque el router llegara en un
+    // estado raro (hidratación a medias, chunk viejo en caché). Una recarga
+    // entera re-evalúa la sesión en el servidor y el proxy remata la regla
+    // «con sesión en / → /panel»: imposible quedarse en la landing.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberado: recarga completa como garantía
+    window.location.assign('/panel');
   };
 
   const handleLogout = async () => {

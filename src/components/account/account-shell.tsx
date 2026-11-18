@@ -182,13 +182,6 @@ function PendingIcon({ Icon }: { Icon: LucideIcon }) {
               ))}
             </>
           )}
-
-          {/* Tarjeta de usuario al pie de la barra lateral (solo escritorio).
-              Sin rol a la vista: el rol es información interna del staff y en
-              la barra solo ruido; los permisos se ven en lo que aparece. */}
-          <div className="mt-auto hidden rounded-lg border bg-muted/40 p-3 md:block">
-            <p className="truncate text-sm font-semibold">{username}</p>
-          </div>
         </nav>
 
         <main className="min-w-0 flex-1">{children}</main>
