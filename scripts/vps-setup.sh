@@ -9,6 +9,10 @@
 #   1. Este repositorio accesible en el VPS (clónalo con la URL que ya usas).
 #   2. /opt/atarama-account/.env con el .env REAL de producción
 #      (DATABASE_URL de Neon + AUTH_SECRET + el resto de variables).
+#      RENDIMIENTO con Neon: usa el endpoint POOLED (-pooler) en el host del
+#      DATABASE_URL — cada consulta paga un RTT de red y el sin-pool además
+#      puede pagar reconexiones; y ojo: Neon SUSPENDE la BD tras minutos sin
+#      uso — el primer login tras la pausa paga el despertar (1-3s extra).
 #   3. Node.js 20+ y npm (el script avisa si faltan).
 #
 # Uso:  sudo bash scripts/vps-setup.sh
