@@ -1,7 +1,10 @@
-// Atarama Account — hero del landing: Hola Mundo + propuesta de valor
+// Atarama Account — hero del landing: propuesta de valor + qué puede hacer el usuario.
+// El contenido habla SOLO de beneficios visibles en el panel: nada de
+// implementación interna (nombres de tecnologías, cifrados, versiones) —
+// eso no le sirve de nada a quien usa la cuenta.
 'use client';
 
-import { KeyRound, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { AppWindow, ShieldCheck, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface HeroProps {
@@ -12,19 +15,19 @@ interface HeroProps {
 
 const FEATURES = [
   {
-    icon: KeyRound,
-    title: 'Te creamos la contraseña',
-    text: 'No inventes contraseñas débiles: generamos una fuerte, única y criptográficamente aleatoria.',
-  },
-  {
-    icon: SlidersHorizontal,
-    title: 'Tú eliges la dificultad',
-    text: 'Con un deslizador decides cuántos caracteres tendrá. Cuantos más, más difícil de romper.',
+    icon: UserRound,
+    title: 'Una cuenta para todo Atarama',
+    text: 'Regístrate una sola vez y entra con la misma cuenta en todas las aplicaciones del grupo. Sin registros repetidos ni una contraseña distinta que recordar en cada app.',
   },
   {
     icon: ShieldCheck,
-    title: 'Sesión blindada',
-    text: 'Contraseñas cifradas con bcrypt y sesión en cookie httpOnly firmada con JWT. Imposible leerla desde el navegador.',
+    title: 'Seguridad que trabaja por ti',
+    text: 'Contraseñas robustas generadas automáticamente — tú solo eliges la longitud —, verificación opcional en dos pasos y registro de actividad para que siempre sepas qué ocurrió con tu cuenta.',
+  },
+  {
+    icon: AppWindow,
+    title: 'Tus aplicaciones, bajo control',
+    text: 'Consulta en todo momento qué aplicaciones están conectadas a tu cuenta y administra su acceso desde un panel claro y ordenado.',
   },
 ];
 
@@ -32,11 +35,12 @@ export function Hero({ username, onLoginClick, onRegisterClick }: HeroProps) {
   return (
     <section className="flex w-full flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:px-6 sm:py-24 lg:px-8">
       <h1 className="text-5xl font-extrabold tracking-tight sm:text-6xl">
-        Hola Mundo<span className="text-emerald-600">.</span>
+        Una cuenta.<span className="text-emerald-600"> Todo Atarama.</span>
       </h1>
       <p className="mt-4 max-w-xl text-lg text-muted-foreground">
-        Bienvenido a <strong className="text-foreground">Atarama Account</strong>, tu cuenta
-        única para todo Atarama Group. Simple por fuera, blindada por dentro.
+        <strong className="text-foreground">Atarama Account</strong> es la cuenta única del grupo:
+        gestiona tu perfil, tu seguridad y tus aplicaciones conectadas desde un solo lugar.
+        Simple por fuera, blindada por dentro.
       </p>
 
       {!username && (
