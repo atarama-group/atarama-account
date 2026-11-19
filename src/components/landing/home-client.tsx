@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 import { useSession } from '@/hooks/use-session';
 import { Navbar } from '@/components/landing/navbar';
 import { Hero } from '@/components/landing/hero';
@@ -23,6 +24,12 @@ export function HomeClient() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<AuthTab>('login');
   const [saliendo, setSaliendo] = useState(false);
+  // true desde que el login/registro tuvo éxito hasta que el navegador confirma
+  // la nueva página: la navegación COMPLETA tarda (en producción, render del
+  // panel con BD remota) y sin esto la landing queda congelada SIN feedback —
+  // el usuario no sabe si el clic funcionó. El overlay mantiene la pantalla
+  // viva (la animación CSS sigue corriendo hasta el commit del documento).
+  const [entrando, setEntrando] = useState(false);
   const { username, loading, refresh, logout } = useSession();
   const { toast } = useToast();
 
@@ -46,6 +53,13 @@ export function HomeClient() {
 
   const handleAuthed = (name: string) => {
     void refresh();
+    // Feedback INMEDIATO: la navegación completa tarda y la landing queda
+    // pintada hasta que el navegador confirma la nueva página — sin overlay,
+    // el usuario ve una pantalla quieta y no sabe si el clic funcionó.
+    setEntrando(true);
+    // Seguro: si en 15s el navegador sigue en la landing (algo impidió la
+    // navegación), se recupera la pantalla para que pueda reintentar.
+    window.setTimeout(() => setEntrando(false), 15000);
     // Un usuario autenticado nunca se queda en "/": a su panel. EXCEPCIÓN: el
     // inicio de sesión federado (OIDC) llega aquí con ?next= a la petición de
     // autorización de otra app del grupo — al entrar, vuelve ahí con una
@@ -82,6 +96,16 @@ export function HomeClient() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      {entrando && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background"
+        >
+          <Loader2 className="size-8 animate-spin text-emerald-600" aria-hidden />
+          <p className="text-sm text-muted-foreground">Entrando al panel…</p>
+        </div>
+      )}
       <Navbar
         username={username}
         loading={loading}

@@ -4,6 +4,7 @@
 // dispositivo" o cambiar la contraseña invalida tokens ya firmados.
 import { SignJWT, jwtVerify } from 'jose';
 import { randomUUID } from 'crypto';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { requireEnv } from '@/lib/env';
 import { db } from '@/lib/db';
@@ -11,6 +12,11 @@ import { SESSION_COOKIE } from './session-cookie';
 
 export { SESSION_COOKIE };
 const SESSION_DAYS = 7;
+
+// Versión para renders (layout/page comparten LA MISMA promesa por request).
+// Fuera de un pase de render React (route handlers, proxy) cache() no memoiza
+// y queda como llamada directa — sin cambio de comportamiento.
+const getSessionInRender = cache(getSession);
 
 export interface ActiveSession {
   userId: string;
@@ -70,7 +76,7 @@ export async function getSession(): Promise<ActiveSession | null> {
 
   const row = await db.session.findUnique({
     where: { id: jti },
-    select: { userId: true, revokedAt: true },
+    select: { userId: true, revokedAt: true, lastSeenAt: true },
   });
   if (!row || row.revokedAt || row.userId !== sub) return null; // revocada o ajena
 
@@ -83,17 +89,24 @@ export async function getSession(): Promise<ActiveSession | null> {
   });
   if (!account || account.suspendedAt) return null;
 
-  // Última actividad de la sesión (best-effort: no bloquea si falla).
-  await db.session
-    .update({ where: { id: jti }, data: { lastSeenAt: new Date() } })
-    .catch(() => undefined);
+  // Última actividad de la sesión (best-effort) CON VÁLVULA: escribir en cada
+  // verificación ponía una escritura delante de CADA render. Refrescar como
+  // mucho una vez por minuto basta para el historial y ahorra el RTT.
+  if (!row.lastSeenAt || Date.now() - row.lastSeenAt.getTime() > 60_000) {
+    await db.session
+      .update({ where: { id: jti }, data: { lastSeenAt: new Date() } })
+      .catch(() => undefined);
+  }
 
   return { userId: sub, jti };
 }
 
 /** Devuelve el userId de la sesión activa, o null si no es válida. */
 export async function getSessionUserId(): Promise<string | null> {
-  return (await getSession())?.userId ?? null;
+  // cache() de React deduplica la llamada dentro del MISMO pase de render:
+  // layout y página preguntaban cada uno por su cuenta (duplicando TODAS las
+  // consultas de getSession) — en producción eso era el doble de RTT a la BD.
+  return (await getSessionInRender())?.userId ?? null;
 }
 
 /** Cierra la sesión eliminando la cookie. La fila de Session la revoca
