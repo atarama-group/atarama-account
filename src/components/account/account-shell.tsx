@@ -2,8 +2,9 @@
 // Todas las pestañas de la barra navegan de verdad: no hay entradas "pronto".
 'use client';
 
+import { useState } from 'react';
 import Link, { useLinkStatus } from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   AppWindow,
   Coins,
@@ -25,6 +26,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 import { canManageApps, canManageConfig, isAdminRole } from '@/lib/auth/roles';
 
 interface AccountShellProps {
@@ -64,11 +66,40 @@ const NAV_ADMIN: { href: string; label: string; icon: LucideIcon; config?: boole
 
 export function AccountShell({ username, role, children }: AccountShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
+  const { toast } = useToast();
+  const [saliendo, setSaliendo] = useState(false);
 
   const logout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.replace('/'); // el middleware deja volver si ya no hay sesión
+    if (saliendo) return; // un clic basta: mientras sale, el botón está ocupado
+    setSaliendo(true);
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!res.ok) throw new Error('logout');
+      // Navegación COMPLETA (misma garantía que el login): la recarga re-evalúa
+      // la sesión en el servidor y el proxy decide qué mostrar. saliendo queda
+      // true a propósito: no hay parpadeo de vuelta a «Salir».
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberado: recarga completa como garantía
+      window.location.assign('/');
+    } catch {
+      // Fallo de red o del servidor: la sesión SIGUE viva — navegar a "/"
+      // devolvería al panel (proxy: sesión válida en / → /panel). Avisar y
+      // quedarse, con el botón otra vez disponible para reintentar.
+      toast({
+        title: 'No pudimos cerrar la sesión',
+        description: 'Revisa tu conexión e inténtalo otra vez.',
+        variant: 'destructive',
+      });
+      setSaliendo(false);
+    }
+  };
+
+  // Submit del form nativo CON JS hidratado: interceptamos y usamos el camino
+  // de feedback (spinner + toasts). SIN JS el preventDefault nunca se registra
+  // y el POST nativo viaja entero: la ruta responde 303 → "/" y el usuario
+  // sale igual. Un clic nunca se pierde en silencio.
+  const salirConFeedback = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void logout();
   };
 
   // La firma del JWT era válida pero el usuario ya no existe en la BD:
@@ -137,10 +168,21 @@ function PendingIcon({ Icon }: { Icon: LucideIcon }) {
               Atarama <span className="text-muted-foreground font-medium">Account</span>
             </span>
           </Link>
-          <Button variant="outline" size="sm" onClick={logout}>
-            <LogOut className="size-4" aria-hidden />
-            Salir
-          </Button>
+          <form
+            action="/api/auth/logout"
+            method="post"
+            onSubmit={salirConFeedback}
+            className="contents" // el form no rompe el flex del header
+          >
+            <Button type="submit" variant="outline" size="sm" disabled={saliendo}>
+              {saliendo ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <LogOut className="size-4" aria-hidden />
+              )}
+              {saliendo ? 'Saliendo…' : 'Salir'}
+            </Button>
+          </form>
         </div>
       </header>
 

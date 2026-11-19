@@ -22,6 +22,7 @@ function isSafeNext(next: string): boolean {
 export function HomeClient() {
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<AuthTab>('login');
+  const [saliendo, setSaliendo] = useState(false);
   const { username, loading, refresh, logout } = useSession();
   const { toast } = useToast();
 
@@ -64,8 +65,19 @@ export function HomeClient() {
   };
 
   const handleLogout = async () => {
-    await logout();
-    toast({ title: 'Sesión cerrada', description: 'Hasta pronto.' });
+    if (saliendo) return; // un clic basta: mientras sale, el botón está ocupado
+    setSaliendo(true);
+    const ok = await logout();
+    setSaliendo(false);
+    if (ok) {
+      toast({ title: 'Sesión cerrada', description: 'Hasta pronto.' });
+    } else {
+      toast({
+        title: 'No pudimos cerrar la sesión',
+        description: 'Revisa tu conexión e inténtalo otra vez.',
+        variant: 'destructive',
+      });
+    }
   };
 
   return (
@@ -73,6 +85,7 @@ export function HomeClient() {
       <Navbar
         username={username}
         loading={loading}
+        saliendo={saliendo}
         onLoginClick={() => openModal('login')}
         onLogout={handleLogout}
       />

@@ -23,10 +23,17 @@ export function useSession() {
     }
   }, []);
 
-  const logout = useCallback(async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    setUsername(null);
-    setRole(null);
+  const logout = useCallback(async (): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST' });
+      setUsername(null);
+      setRole(null);
+      return res.ok;
+    } catch {
+      // La petición ni siquiera salió: la sesión sigue viva en el servidor y
+      // el que llama debe avisarlo en vez de fingir que se cerró.
+      return false;
+    }
   }, []);
 
   useEffect(() => {

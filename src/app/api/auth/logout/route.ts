@@ -24,5 +24,12 @@ export async function POST(request: NextRequest) {
     });
   }
   await destroySession();
+  // El «Salir» SIN JavaScript (form nativo de la cabecera del panel) espera un
+  // HTTP, no JSON: ese POST viaja como application/x-www-form-urlencoded y se
+  // responde con 303 a "/" — el navegador navega y el proxy muestra la landing.
+  // El fetch del cliente YA hidratado va sin ese content-type y recibe JSON.
+  if (request.headers.get('content-type')?.includes('application/x-www-form-urlencoded')) {
+    return NextResponse.redirect(new URL('/', request.url), 303);
+  }
   return NextResponse.json({ ok: true });
 }
