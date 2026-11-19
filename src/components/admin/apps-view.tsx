@@ -136,6 +136,9 @@ export function AdminAppsView() {
       setCreating(false);
       setName('');
       setUris('');
+    } catch {
+      // Fallo de red: el formulario sigue abierto con el error a la vista.
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(null);
     }
@@ -157,6 +160,9 @@ export function AdminAppsView() {
       setApps(data.apps);
       setFresh({ clientId: row.clientId, clientSecret: data.clientSecret });
       toast({ title: 'Secreto rotado', description: 'El anterior dejó de valer en este instante.' });
+    } catch {
+      // Rotar mata el secreto viejo: un fallo silencioso aquí duele doble.
+      toast({ title: 'No se pudo rotar', description: 'Error de conexión. El secreto anterior sigue activo.', variant: 'destructive' });
     } finally {
       setBusy(null);
     }
@@ -179,6 +185,8 @@ export function AdminAppsView() {
       }
       setApps(data.apps);
       setEditRow(null);
+    } catch {
+      toast({ title: 'No se pudo guardar', description: 'Error de conexión. Inténtalo de nuevo.', variant: 'destructive' });
     } finally {
       setBusy(null);
     }
@@ -202,6 +210,8 @@ export function AdminAppsView() {
         title: 'App revocada',
         description: `"${row.name}" ya no puede iniciar sesión ni enviar correo.`,
       });
+    } catch {
+      toast({ title: 'No se pudo revocar', description: 'Error de conexión. La app sigue activa.', variant: 'destructive' });
     } finally {
       setBusy(null);
       setConfirmId(null);

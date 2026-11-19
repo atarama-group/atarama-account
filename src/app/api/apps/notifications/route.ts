@@ -23,6 +23,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { guardApi, jsonError } from '@/lib/auth/guard';
+import { rateLimit } from '@/lib/auth/rate-limit';
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
 import { notify } from '@/lib/notify';
@@ -30,20 +31,6 @@ import { notify } from '@/lib/notify';
 const LIMIT_IP = 120;
 const WINDOW_MS = 60 * 1000;
 const LIMIT_PER_APP = 60;
-
-// Límite por app en memoria (mismo criterio que rate-limit.ts local): una
-// fila por clientId, contador y ventana.
-const perApp = new Map<string, { count: number; resetAt: number }>();
-function perAppBlocked(clientId: string): boolean {
-  const now = Date.now();
-  const slot = perApp.get(clientId);
-  if (!slot || now >= slot.resetAt) {
-    perApp.set(clientId, { count: 1, resetAt: now + WINDOW_MS });
-    return false;
-  }
-  slot.count += 1;
-  return slot.count > LIMIT_PER_APP;
-}
 
 function basicCredentialsOf(request: NextRequest): { clientId: string; clientSecret: string } | null {
   const header = request.headers.get('authorization') ?? '';
@@ -79,8 +66,14 @@ export async function POST(request: NextRequest) {
   if (!creds) return jsonError(401, 'Falta la autenticación Basic de la app.');
   const client = await db.oidcClient.findUnique({ where: { clientId: creds.clientId } });
   if (!client || client.revokedAt) return jsonError(401, 'App desconocida o revocada.');
-  if (perAppBlocked(client.clientId)) {
-    return jsonError(429, 'Demasiadas notificaciones para esta app en el minuto.');
+  if (client) {
+    // Límite por app con el STORE COMÚN (memoria o Redis REST): antes era un
+    // Map del proceso — en despliegue multi-instancia cada instancia daba su
+    // propia cuota y una app desbocada multiplicaba el límite.
+    const perApp = await rateLimit(`apps-notify:${client.clientId}`, LIMIT_PER_APP, WINDOW_MS);
+    if (!perApp.ok) {
+      return jsonError(429, 'Demasiadas notificaciones para esta app en el minuto.');
+    }
   }
   const incomingHash = createHash('sha256').update(creds.clientSecret).digest();
   const storedHash = Buffer.from(client.clientSecretHash, 'hex');

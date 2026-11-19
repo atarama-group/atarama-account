@@ -11,6 +11,7 @@ import { FileText, Loader2, Paperclip, SendHorizonal, XCircle } from 'lucide-rea
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { STATUS_LABELS, TICKET_BODY_MAX, isTicketStatus } from '@/lib/support';
+import { useToast } from '@/hooks/use-toast';
 
 export interface ConversationMessage {
   id: string;
@@ -53,6 +54,7 @@ export function TicketConversation({
   const [body, setBody] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [sending, setSending] = useState(false);
+  const { toast } = useToast();
   const closed = ticket.status === 'closed';
 
   const enviar = async () => {
@@ -146,7 +148,16 @@ export function TicketConversation({
                   type="file"
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   className="hidden"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    // Rechazo en cliente: el rótulo promete ≤ 5 MB y no hace
+                    // falta subir 200 MB para que el server los rechace.
+                    if (f && f.size > 5_000_000) {
+                      toast({ title: 'Adjunto demasiado grande', description: 'Máximo 5 MB.', variant: 'destructive' });
+                      return;
+                    }
+                    setFile(f);
+                  }}
                 />
               </label>
               <div className="flex items-center gap-2">

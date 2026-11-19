@@ -66,6 +66,7 @@ export function CreditsView() {
   const [rechargeOpen, setRechargeOpen] = useState(false);
   const [customAmount, setCustomAmount] = useState('');
   const [busyTx, setBusyTx] = useState<string | null>(null); // verificar de una fila
+  const [pagando, setPagando] = useState(false); // recarga en vuelo: los 5 botones se ocupan
   // Recarga EXTERNA (Yape/Plin): aparece solo si el owner configuró el número.
   const [depEnabled, setDepEnabled] = useState(false);
   const [depPhone, setDepPhone] = useState('');
@@ -152,6 +153,8 @@ export function CreditsView() {
   };
 
   const recargar = async (amount: number) => {
+    if (pagando) return; // un pago a la vez: doble clic = dos cobros de MercadoPago
+    setPagando(true);
     try {
       const res = await fetch('/api/credits/recharge', {
         method: 'POST',
@@ -177,6 +180,8 @@ export function CreditsView() {
       await load();
     } catch {
       toast({ title: 'Error de red', description: 'Inténtalo de nuevo.' });
+    } finally {
+      setPagando(false);
     }
   };
 
@@ -213,6 +218,12 @@ export function CreditsView() {
         });
       }
       await load();
+    } catch {
+      toast({
+        title: 'Error de red',
+        description: 'No pudimos consultar el pago. Inténtalo de nuevo.',
+        variant: 'destructive',
+      });
     } finally {
       setBusyTx(null);
     }
@@ -220,8 +231,10 @@ export function CreditsView() {
 
   const submitCustom = () => {
     const amount = Number(customAmount.replace(',', '.'));
-    if (!Number.isFinite(amount)) {
-      toast({ title: 'Importe inválido', description: 'Escribe un monto en soles, p. ej. 10 o 19.99' });
+    // El mismo rango que promete el rótulo y que el server valida: fallar
+    // aquí es gratis, que lo rechace el server es una recarga fantasma.
+    if (!Number.isFinite(amount) || amount < 1 || amount > 5000) {
+      toast({ title: 'Importe inválido', description: 'Escribe un monto entre S/ 1 y S/ 5 000, p. ej. 10 o 19.99' });
       return;
     }
     void recargar(amount);
@@ -505,7 +518,13 @@ export function CreditsView() {
       </div>
 
       {/* Diálogo de recarga: presets + monto libre en soles */}
-      <Dialog open={rechargeOpen} onOpenChange={setRechargeOpen}>
+      <Dialog
+        open={rechargeOpen}
+        onOpenChange={(o) => {
+          if (!o && pagando) return; // no cerrar con un pago a mitad de vuelo
+          setRechargeOpen(o);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Comprar créditos</DialogTitle>
@@ -516,8 +535,8 @@ export function CreditsView() {
           </DialogHeader>
           <div className="grid grid-cols-4 gap-2">
             {PRESETS.map((p) => (
-              <Button key={p} variant="outline" onClick={() => void recargar(p)}>
-                S/ {p}
+              <Button key={p} variant="outline" onClick={() => void recargar(p)} disabled={pagando}>
+                {pagando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : `S/ ${p}`}
               </Button>
             ))}
           </div>
@@ -532,11 +551,11 @@ export function CreditsView() {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRechargeOpen(false)}>
+            <Button variant="outline" onClick={() => setRechargeOpen(false)} disabled={pagando}>
               Cancelar
             </Button>
-            <Button onClick={submitCustom} disabled={!customAmount.trim()}>
-              Recargar
+            <Button onClick={submitCustom} disabled={pagando || !customAmount.trim()}>
+              {pagando ? 'Procesando…' : 'Recargar'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -69,6 +69,8 @@ export function EmailSendModal({ open, onOpenChange, activeProvider }: EmailSend
         description: `Entregado a la cola de ${String(data.provider)}.`,
       });
       onOpenChange(false);
+    } catch {
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(false);
     }

@@ -89,6 +89,12 @@ export function HistoryView() {
       }
       toast({ title: 'Evento eliminado', description: 'Salió de tu historial.' });
       await load(page);
+    } catch {
+      toast({
+        title: 'Error de conexión',
+        description: 'El evento sigue en tu historial. Revisa tu red e inténtalo otra vez.',
+        variant: 'destructive',
+      });
     } finally {
       setBusyId(null);
     }
@@ -117,6 +123,13 @@ export function HistoryView() {
       }
       toast({ title: 'Historial borrado', description: 'Solo queda registrada esta limpieza.' });
       await load(1);
+    } catch {
+      toast({
+        title: 'Error de conexión',
+        description: 'El historial NO fue borrado. Revisa tu red e inténtalo otra vez.',
+        variant: 'destructive',
+      });
+      setConfirmAll(false);
     } finally {
       setPurging(false);
     }

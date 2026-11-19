@@ -10,7 +10,7 @@
 // Solo el dueño del ticket entra aquí (el staff tiene su propia ruta admin);
 // un id ajeno es un 404 que no filtra nada.
 import { NextRequest, NextResponse } from 'next/server';
-import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
+import { guardApi, jsonError, clientIp, multipartCapped } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
@@ -82,6 +82,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!ticket) return jsonError(404, 'Ticket no encontrado.');
   if (ticket.status === 'closed') {
     return jsonError(400, 'El ticket ya está finalizado. Abre uno nuevo si el problema vuelve.');
+  }
+
+  // Tope del cuerpo ANTES de parsear: formData() bufferea todo en memoria y
+  // un chunked sin content-length lo haría por gusto (auto-DoS barato).
+  if (!multipartCapped(request, TICKET_FILE_MAX_BYTES + TICKET_BODY_MAX + 10_000)) {
+    return jsonError(413, 'El adjunto supera el máximo de 5 MB.');
   }
 
   let form: FormData;

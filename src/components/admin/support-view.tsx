@@ -46,12 +46,18 @@ export function AdminSupportView() {
 
   const cargar = useCallback(async (f: TicketStatus | '') => {
     const qs = f ? `?status=${f}` : '';
-    const res = await fetch(`/api/admin/support/tickets${qs}`);
-    if (res.ok) {
-      const d = (await res.json()) as { tickets: AdminTicketRow[] };
-      setTickets(d.tickets);
-    } else {
+    try {
+      const res = await fetch(`/api/admin/support/tickets${qs}`);
+      if (res.ok) {
+        const d = (await res.json()) as { tickets: AdminTicketRow[] };
+        setTickets(d.tickets);
+      } else {
+        setTickets([]);
+      }
+    } catch {
+      // Fallo de red: lista vacía con aviso, nunca un rejection sin manejar.
       setTickets([]);
+      toast({ title: 'Error de conexión al cargar la cola', variant: 'destructive' });
     }
   }, []);
 
@@ -63,48 +69,66 @@ export function AdminSupportView() {
   const abrirDetalle = async (id: string) => {
     setOpenId(id);
     setDetail(null);
-    const res = await fetch(`/api/admin/support/tickets/${id}`);
-    if (res.ok) {
-      const d = (await res.json()) as { ticket: AdminTicketRow; messages: ConversationMessage[] };
-      setDetail(d);
-    } else {
+    try {
+      const res = await fetch(`/api/admin/support/tickets/${id}`);
+      if (res.ok) {
+        const d = (await res.json()) as { ticket: AdminTicketRow; messages: ConversationMessage[] };
+        setDetail(d);
+      } else {
+        setOpenId(null);
+        toast({ title: 'No se pudo abrir el ticket', variant: 'destructive' });
+      }
+    } catch {
+      // Fallo de red: sin esto, «Cargando conversación…» queda para siempre.
       setOpenId(null);
-      toast({ title: 'No se pudo abrir el ticket', variant: 'destructive' });
+      toast({ title: 'Error de conexión', description: 'Revisa tu red e inténtalo otra vez.', variant: 'destructive' });
     }
   };
 
   const responder = async (text: string, f: File | null) => {
     if (!openId) return false;
     setBusy(true);
-    const fd = new FormData();
-    fd.set('body', text);
-    if (f) fd.set('file', f);
-    const res = await fetch(`/api/admin/support/tickets/${openId}`, { method: 'POST', body: fd });
-    setBusy(false);
-    if (!res.ok) {
-      const d = (await res.json().catch(() => ({}))) as { error?: string };
-      toast({ title: 'No se pudo enviar', description: d.error, variant: 'destructive' });
+    try {
+      const fd = new FormData();
+      fd.set('body', text);
+      if (f) fd.set('file', f);
+      const res = await fetch(`/api/admin/support/tickets/${openId}`, { method: 'POST', body: fd });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        toast({ title: 'No se pudo enviar', description: d.error, variant: 'destructive' });
+        return false;
+      }
+      await abrirDetalle(openId);
+      await cargar(filter);
+      return true;
+    } catch {
+      toast({ title: 'Error de conexión', description: 'Tu respuesta NO fue enviada. Revisa tu red e inténtalo otra vez.', variant: 'destructive' });
       return false;
+    } finally {
+      setBusy(false);
     }
-    await abrirDetalle(openId);
-    await cargar(filter);
-    return true;
   };
 
   const cerrar = async () => {
     if (!openId) return false;
     setBusy(true);
-    const res = await fetch(`/api/admin/support/tickets/${openId}/close`, { method: 'POST' });
-    setBusy(false);
-    if (!res.ok) {
-      const d = (await res.json().catch(() => ({}))) as { error?: string };
-      toast({ title: 'No se pudo cerrar', description: d.error, variant: 'destructive' });
+    try {
+      const res = await fetch(`/api/admin/support/tickets/${openId}/close`, { method: 'POST' });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        toast({ title: 'No se pudo cerrar', description: d.error, variant: 'destructive' });
+        return false;
+      }
+      await abrirDetalle(openId);
+      await cargar(filter);
+      toast({ title: 'Ticket finalizado', description: 'El usuario verá el cierre en su historial.' });
+      return true;
+    } catch {
+      toast({ title: 'Error de conexión', description: 'El ticket sigue abierto. Revisa tu red e inténtalo otra vez.', variant: 'destructive' });
       return false;
+    } finally {
+      setBusy(false);
     }
-    await abrirDetalle(openId);
-    await cargar(filter);
-    toast({ title: 'Ticket finalizado', description: 'El usuario verá el cierre en su historial.' });
-    return true;
   };
 
   const badgeColor = (s: string) =>

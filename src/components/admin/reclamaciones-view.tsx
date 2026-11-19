@@ -70,9 +70,17 @@ export function AdminReclamacionesView() {
         return;
       }
       toast({ title: `Libro N.º ${id} respondido`, description: 'Notifica la respuesta al correo del consumidor.' });
+      await cargar().catch(() => undefined); // refrescar la lista es cosmético
       setOpenId(null);
       setRespuesta('');
-      await cargar();
+    } catch {
+      // Fallo de red: el borrador se CONSERVA (no se pierde lo escrito) y el
+      // botón vuelve — la respuesta no se envió.
+      toast({
+        title: 'Error de conexión',
+        description: 'Tu respuesta NO fue enviada. El borrador sigue aquí para reintentar.',
+        variant: 'destructive',
+      });
     } finally {
       setBusy(false);
     }

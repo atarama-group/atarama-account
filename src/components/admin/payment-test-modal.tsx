@@ -67,6 +67,8 @@ export function PaymentTestModal({ open, onOpenChange, activeProvider, envConfig
       }
       setLink(String(data.url));
       toast({ title: 'Enlace creado', description: 'Página de pago de MercadoPago lista.' });
+    } catch {
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(false);
     }

@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { resetPasswordSchema } from '@/lib/auth/validation';
-import { guardApi, parseBody, jsonError } from '@/lib/auth/guard';
+import { guardApi, parseBody, jsonError, clientIp } from '@/lib/auth/guard';
 import { sha256 } from '@/lib/auth/recovery';
 import { hashPassword } from '@/lib/auth/password';
 import { passesRule } from '@/lib/auth/password-strength';
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     userId: row.userId,
     type: 'password_reset',
     detail: 'Restableciste tu contraseña desde el enlace de recuperación (sesiones cerradas)',
-    ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '',
+    ip: clientIp(request), // mismo modelo de confianza XFF que el resto de rutas (v6.8)
     userAgent: request.headers.get('user-agent') ?? '',
   });
   // Aviso de seguridad (v6.9): siempre sale por correo, ni el opt-out lo apaga.

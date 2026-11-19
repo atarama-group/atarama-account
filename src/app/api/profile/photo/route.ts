@@ -10,7 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { getSession } from '@/lib/auth/session';
 import { logActivity } from '@/lib/auth/activity';
-import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
+import { guardApi, jsonError, clientIp, multipartCapped } from '@/lib/auth/guard';
 
 const MAX_BYTES = 512 * 1024; // 512 KB por foto: de sobra para un avatar
 const LIMIT_READ = 120; // el <img> pide esto en cada visita del panel
@@ -70,9 +70,12 @@ export async function POST(request: NextRequest) {
 
   // Tope ANTES de parsear: request.formData() buffera el cuerpo COMPLETO en
   // memoria, y sin este check un POST multipart gigantesco lo haría por gusto
-  // (auto-DoS barato). 600 KB deja margen de sobra para los 512 KB + multipart.
-  const declared = Number(request.headers.get('content-length') ?? 0);
-  if (declared > 600 * 1024) return jsonError(413, 'La foto supera el máximo de 512 KB.');
+  // (auto-DoS barato). multipartCapped también rechaza el chunked SIN
+  // content-length, que era el burladero del check anterior. 600 KB deja
+  // margen de sobra para los 512 KB + multipart.
+  if (!multipartCapped(request, 600 * 1024)) {
+    return jsonError(413, 'La foto supera el máximo de 512 KB.');
+  }
 
   let form: FormData;
   try {

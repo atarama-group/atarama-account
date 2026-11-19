@@ -13,7 +13,7 @@
 // abiertos por usuario (5: la cola no se satura) y validación estricta del
 // cuerpo. Cada paso queda en el historial de actividad del propio usuario.
 import { NextRequest, NextResponse } from 'next/server';
-import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
+import { guardApi, jsonError, clientIp, multipartCapped } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
@@ -63,6 +63,12 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
+
+  // Tope del cuerpo ANTES de parsear: formData() bufferea todo en memoria y
+  // un chunked sin content-length lo haría por gusto (auto-DoS barato).
+  if (!multipartCapped(request, TICKET_FILE_MAX_BYTES + TICKET_BODY_MAX + 10_000)) {
+    return jsonError(413, 'El adjunto supera el máximo de 5 MB.');
+  }
 
   let form: FormData;
   try {

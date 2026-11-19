@@ -1,7 +1,7 @@
 // Atarama Account — generador: slider de caracteres + ver + copiar + regenerar
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,6 +30,11 @@ export function GeneratedPassword({ onChange }: GeneratedPasswordProps) {
   const [visible, setVisible] = useState(false);
   const [copied, setCopied] = useState(false);
   const { toast } = useToast();
+  // La longitud vigente: el slider dispara varias peticiones al moverse y las
+  // respuestas pueden llegar DESORDENADAS — sin esto, la contraseña en pantalla
+  // podría no coincidir con el número que muestra el slider (y es la que viaja
+  // al registro).
+  const latestLength = useRef(DEFAULT_LENGTH);
 
   // El servidor genera la contraseña: pedimos una nueva a su endpoint dedicado.
   const regenerate = useCallback(
@@ -38,6 +43,7 @@ export function GeneratedPassword({ onChange }: GeneratedPasswordProps) {
         const res = await fetch(`/api/auth/suggest?length=${chars}`);
         if (!res.ok) throw new Error();
         const data = await res.json();
+        if (latestLength.current !== chars) return; // respuesta vieja: se descarta
         setPassword(data.password);
         onChange(data.password);
       } catch {
@@ -47,16 +53,28 @@ export function GeneratedPassword({ onChange }: GeneratedPasswordProps) {
     [onChange, toast],
   );
 
-  // Regenera al montar y al cambiar la longitud.
+  // Regenera al montar y al cambiar la longitud — CON DEBOUNCE: arrastrar el
+  // slider no dispara una petición por paso, solo una al descansar 300 ms.
   useEffect(() => {
-    void regenerate(length);
+    latestLength.current = length;
+    const timer = setTimeout(() => void regenerate(length), 300);
+    return () => clearTimeout(timer);
   }, [length, regenerate]);
 
   const copy = async () => {
-    await navigator.clipboard.writeText(password);
-    setCopied(true);
-    toast({ title: 'Contraseña copiada', description: 'Guárdala en un lugar seguro.' });
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(password);
+      setCopied(true);
+      toast({ title: 'Contraseña copiada', description: 'Guárdala en un lugar seguro.' });
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Portapapeles puede estar bloqueado (permiso/http): nunca en silencio.
+      toast({
+        title: 'No se pudo copiar',
+        description: 'Cópiala a mano: selecciónala y usa Ctrl+C.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const strength = strengthOf(length);

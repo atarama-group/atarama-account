@@ -109,6 +109,25 @@ export async function getSessionUserId(): Promise<string | null> {
   return (await getSessionInRender())?.userId ?? null;
 }
 
+/** Claims del JWT de sesión verificados SOLO por firma — cero consultas a BD.
+ *  Suficiente para REVOCAR al cerrar sesión: revocar solo puede QUITAR acceso
+ *  (nunca darlo), así que no hace falta re-chequear suspensión ni refrescar
+ *  lastSeenAt. Si la fila ya estaba revocada o borrada, el revoke es no-op. */
+export async function readSessionClaims(): Promise<ActiveSession | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ['HS256'] });
+    const sub = typeof payload.sub === 'string' ? payload.sub : undefined;
+    const jti = typeof payload.jti === 'string' ? payload.jti : undefined;
+    if (!sub || !jti) return null;
+    return { userId: sub, jti };
+  } catch {
+    return null; // token expirado, manipulado o ausente
+  }
+}
+
 /** Cierra la sesión eliminando la cookie. La fila de Session la revoca
  *  antes el llamador (logout) si quiere dejarla registrada. */
 export async function destroySession(): Promise<void> {

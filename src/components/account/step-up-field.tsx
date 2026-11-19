@@ -55,7 +55,9 @@ export function StepUpField({ id, value, onChange, context }: StepUpFieldProps) 
         onChange={(e) =>
           onChange(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24))
         }
-        inputMode="numeric"
+        // Numérico mientras se teclean los 6 dígitos del TOTP (el caso común);
+        // si entra en modo código de recuperación (letras/guion), teclado completo.
+        inputMode={/^[0-9]*$/.test(value) && value.length <= 6 ? 'numeric' : 'text'}
         autoComplete="one-time-code"
         placeholder="123456 o XXXX-XXXX"
         className="text-center font-mono tracking-widest"

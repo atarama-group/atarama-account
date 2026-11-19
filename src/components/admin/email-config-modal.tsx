@@ -92,6 +92,8 @@ export function EmailConfigModal({
       });
       onSaved();
       onOpenChange(false);
+    } catch {
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(null);
     }
@@ -117,6 +119,8 @@ export function EmailConfigModal({
       });
       onSaved();
       onOpenChange(false);
+    } catch {
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(null);
     }
@@ -139,6 +143,8 @@ export function EmailConfigModal({
       toast({ title: 'Configuración eliminada', description: `${spec.name} vuelve a estar sin configurar.` });
       onSaved();
       onOpenChange(false);
+    } catch {
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(null);
     }

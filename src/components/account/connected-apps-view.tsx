@@ -113,6 +113,14 @@ export function ConnectedAppsView() {
       }
       setConfirmApp(null);
       await load();
+    } catch {
+      // Desconectar mata tokens vivos: un fallo de red se AVISA y el diálogo
+      // queda abierto para reintentar — nunca un «no hizo nada».
+      toast({
+        title: 'Error de conexión',
+        description: 'La app sigue conectada. Revisa tu red e inténtalo otra vez.',
+        variant: 'destructive',
+      });
     } finally {
       setBusy(null);
     }

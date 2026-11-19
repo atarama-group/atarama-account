@@ -6,15 +6,20 @@
 // extraño, tanto el id del ticket como el del mensaje devuelven el mismo 404
 // sin filtrar cuál falló.
 import { NextRequest, NextResponse } from 'next/server';
-import { jsonError } from '@/lib/auth/guard';
+import { guardApi, jsonError } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { isAdminRole } from '@/lib/auth/roles';
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string; messageId: string }> },
 ) {
+  // Tope de lectura como en el resto de la app: servir bytes también es una
+  // operación que un cliente puede martillear (política «ningún endpoint sin
+  // tope», v6.8).
+  const blocked = await guardApi(request, 'ticket-file', 60, 60 * 1000);
+  if (blocked) return blocked;
   const session = await getSession();
   if (!session) return jsonError(401, 'Sin sesión activa.');
   const { id, messageId } = await params;

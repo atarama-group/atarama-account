@@ -80,6 +80,9 @@ export function PaymentConfigModal({
       });
       onSaved();
       onOpenChange(false);
+    } catch {
+      // Pago: un fallo de red se AVISA en el formulario — nunca en silencio.
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(null);
     }
@@ -105,6 +108,8 @@ export function PaymentConfigModal({
       });
       onSaved();
       onOpenChange(false);
+    } catch {
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(null);
     }
@@ -127,6 +132,8 @@ export function PaymentConfigModal({
       toast({ title: 'Configuración eliminada', description: `${spec.name} vuelve a estar sin configurar.` });
       onSaved();
       onOpenChange(false);
+    } catch {
+      setFieldError('Error de conexión. Inténtalo de nuevo.');
     } finally {
       setBusy(null);
     }

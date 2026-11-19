@@ -26,6 +26,19 @@ export function jsonError(status: number, message: string): NextResponse {
   return NextResponse.json({ error: message }, { status });
 }
 
+/** ¿Se puede leer este multipart con seguridad? Los clientes legítimos
+ *  (navegador, fetch con FormData) SIEMPRE declaran content-length; si falta
+ *  (Transfer-Encoding: chunked) o excede el tope, request.formData()
+ *  bufferearía el cuerpo COMPLETO en memoria antes de poder medir el archivo:
+ *  DoS de memoria barato. Se rechaza ANTES de leer un solo byte.
+ *  maxBytes = tope del cuerpo total (archivo + campos + overhead del form). */
+export function multipartCapped(request: NextRequest, maxBytes: number): boolean {
+  const header = request.headers.get('content-length');
+  if (!header) return false; // chunked sin declaración: no se acepta
+  const length = Number(header);
+  return Number.isInteger(length) && length >= 0 && length <= maxBytes;
+}
+
 /**
  * Rate limit por IP + nombre del endpoint (el store es conectable: memoria o
  * Redis REST). Devuelve una Response 429 si se superó el límite, o null.

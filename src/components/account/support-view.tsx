@@ -63,13 +63,19 @@ export function SupportView() {
   const abrirDetalle = async (id: string) => {
     setOpenId(id);
     setDetail(null);
-    const res = await fetch(`/api/support/tickets/${id}`);
-    if (res.ok) {
-      const d = (await res.json()) as { ticket: TicketRow; messages: ConversationMessage[] };
-      setDetail(d);
-    } else {
+    try {
+      const res = await fetch(`/api/support/tickets/${id}`);
+      if (res.ok) {
+        const d = (await res.json()) as { ticket: TicketRow; messages: ConversationMessage[] };
+        setDetail(d);
+      } else {
+        setOpenId(null);
+        toast({ title: 'No se pudo abrir el ticket', variant: 'destructive' });
+      }
+    } catch {
+      // Fallo de red: sin esto, «Cargando conversación…» queda para siempre.
       setOpenId(null);
-      toast({ title: 'No se pudo abrir el ticket', variant: 'destructive' });
+      toast({ title: 'Error de conexión', description: 'Revisa tu red e inténtalo otra vez.', variant: 'destructive' });
     }
   };
 
@@ -80,57 +86,76 @@ export function SupportView() {
       return;
     }
     setCreating(true);
-    const fd = new FormData();
-    fd.set('category', category);
-    fd.set('body', body.trim());
-    if (file) fd.set('file', file);
-    const res = await fetch('/api/support/tickets', { method: 'POST', body: fd });
-    setCreating(false);
-    const d = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      toast({ title: 'No se pudo crear el ticket', description: d.error, variant: 'destructive' });
-      return;
+    try {
+      const fd = new FormData();
+      fd.set('category', category);
+      fd.set('body', body.trim());
+      if (file) fd.set('file', file);
+      const res = await fetch('/api/support/tickets', { method: 'POST', body: fd });
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast({ title: 'No se pudo crear el ticket', description: d.error, variant: 'destructive' });
+        return;
+      }
+      setNuevoOpen(false);
+      setCategory(null);
+      setBody('');
+      setFile(null);
+      await cargar();
+      toast({ title: 'Ticket creado', description: 'El soporte lo verá en cuanto lo toque revisar la cola.' });
+    } catch {
+      // Fallo de red: el botón VUELVE (antes quedaba girando para siempre y
+      // el diálogo bloqueado) y el usuario sabe que fue la conexión.
+      toast({ title: 'Error de conexión', description: 'Tu ticket NO fue creado. Revisa tu red e inténtalo otra vez.', variant: 'destructive' });
+    } finally {
+      setCreating(false);
     }
-    setNuevoOpen(false);
-    setCategory(null);
-    setBody('');
-    setFile(null);
-    await cargar();
-    toast({ title: 'Ticket creado', description: 'El soporte lo verá en cuanto lo toque revisar la cola.' });
   };
 
   const responder = async (text: string, f: File | null) => {
     if (!openId) return false;
     setBusy(true);
-    const fd = new FormData();
-    fd.set('body', text);
-    if (f) fd.set('file', f);
-    const res = await fetch(`/api/support/tickets/${openId}`, { method: 'POST', body: fd });
-    setBusy(false);
-    if (!res.ok) {
-      const d = (await res.json().catch(() => ({}))) as { error?: string };
-      toast({ title: 'No se pudo enviar', description: d.error, variant: 'destructive' });
+    try {
+      const fd = new FormData();
+      fd.set('body', text);
+      if (f) fd.set('file', f);
+      const res = await fetch(`/api/support/tickets/${openId}`, { method: 'POST', body: fd });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        toast({ title: 'No se pudo enviar', description: d.error, variant: 'destructive' });
+        return false;
+      }
+      await abrirDetalle(openId);
+      await cargar();
+      return true;
+    } catch {
+      toast({ title: 'Error de conexión', description: 'Tu respuesta NO fue enviada. Revisa tu red e inténtalo otra vez.', variant: 'destructive' });
       return false;
+    } finally {
+      setBusy(false);
     }
-    await abrirDetalle(openId);
-    await cargar();
-    return true;
   };
 
   const cerrar = async () => {
     if (!openId) return false;
     setBusy(true);
-    const res = await fetch(`/api/support/tickets/${openId}/close`, { method: 'POST' });
-    setBusy(false);
-    if (!res.ok) {
-      const d = (await res.json().catch(() => ({}))) as { error?: string };
-      toast({ title: 'No se pudo cerrar', description: d.error, variant: 'destructive' });
+    try {
+      const res = await fetch(`/api/support/tickets/${openId}/close`, { method: 'POST' });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        toast({ title: 'No se pudo cerrar', description: d.error, variant: 'destructive' });
+        return false;
+      }
+      await abrirDetalle(openId);
+      await cargar();
+      toast({ title: 'Ticket finalizado', description: 'Queda en tu historial por si necesitas el seguimiento.' });
+      return true;
+    } catch {
+      toast({ title: 'Error de conexión', description: 'El ticket sigue abierto. Revisa tu red e inténtalo otra vez.', variant: 'destructive' });
       return false;
+    } finally {
+      setBusy(false);
     }
-    await abrirDetalle(openId);
-    await cargar();
-    toast({ title: 'Ticket finalizado', description: 'Queda en tu historial por si necesitas el seguimiento.' });
-    return true;
   };
 
   return (
@@ -221,7 +246,16 @@ export function SupportView() {
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
                 className="hidden"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  // Rechazo en cliente: no hacer subir 200 MB para que el
+                  // server los rechace.
+                  if (f && f.size > 5_000_000) {
+                    toast({ title: 'Adjunto demasiado grande', description: 'Máximo 5 MB.', variant: 'destructive' });
+                    return;
+                  }
+                  setFile(f);
+                }}
               />
             </label>
           </div>

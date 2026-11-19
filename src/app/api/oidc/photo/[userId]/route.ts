@@ -35,6 +35,9 @@ export async function GET(
   return new NextResponse(new Uint8Array(user.photo), {
     headers: {
       'Content-Type': user.photoType,
+      // El MIME lo dedujo magic bytes al subir, pero el header cuesta nada y
+      // cierra la puerta al sniffing en clientes raros (igual que profile/photo).
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'private, max-age=300',
     },
   });

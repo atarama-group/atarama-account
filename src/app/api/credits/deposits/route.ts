@@ -7,7 +7,7 @@
 // su estado; el usuario NUNCA re-descarga la imagen por aquí (la foto es
 // material de auditoría del staff).
 import { NextRequest, NextResponse } from 'next/server';
-import { guardApi, jsonError, clientIp } from '@/lib/auth/guard';
+import { guardApi, jsonError, clientIp, multipartCapped } from '@/lib/auth/guard';
 import { getSession } from '@/lib/auth/session';
 import { db } from '@/lib/db';
 import { logActivity } from '@/lib/auth/activity';
@@ -92,8 +92,9 @@ export async function POST(request: NextRequest) {
   }
 
   // Corte temprano antes de parsear: nada de subir cuerpos gigantes.
-  const contentLength = Number(request.headers.get('content-length') ?? 0);
-  if (contentLength > DEPOSIT_IMAGE_MAX_BYTES + 64_000) {
+  // multipartCapped también rechaza el chunked SIN content-length, que era el
+  // burladero del check anterior (formData bufferea TODO antes de medir).
+  if (!multipartCapped(request, DEPOSIT_IMAGE_MAX_BYTES + 64_000)) {
     return jsonError(400, 'La foto supera los 5 MB.');
   }
 
