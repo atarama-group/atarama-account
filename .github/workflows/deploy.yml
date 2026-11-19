@@ -1,0 +1,79 @@
+# Atarama Account — despliegue automático al VPS.
+#
+# En CADA push a main: este workflow compila el standalone y lo envía al VPS,
+# donde scripts/vps-setup.sh dejó instalado el servicio systemd + swap.sh.
+# El swap (schema push + restart + health check con rollback) corre en el
+# propio VPS: aquí solo viajan ficheros, nunca credenciales de git.
+#
+# Secretos requeridos en GitHub (Settings → Secrets and variables → Actions):
+#   VPS_HOST    — IP o dominio del VPS (p. ej. 203.0.113.10)
+#   VPS_USER    — usuario SSH con permiso de sudo para systemctl (p. ej. root)
+#   VPS_SSH_KEY — clave PRIVADA ed25519 cuya pública está en el VPS
+#   VPS_SSH_PORT — (opcional) puerto SSH si no es 22
+#
+# Por qué NO Vercel: el limitador de fuerza bruta (rate-limit.ts) guarda los
+# intentos en memoria del proceso y la purga por retención corre en timers del
+# propio server. En serverless esas memorias se fragmentan y los timers se
+# congelan: la protección se debilitaría en silencio. El VPS mantiene el
+# proceso vivo y la conducta idéntica a la que validan las 26 suites.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      # Mismas variables ficticias que CI: solo sirven para compilar. El .env
+      # REAL del runtime vive en el VPS (EnvironmentFile del servicio systemd)
+      # y el .env que `next build` copia al standalone se ELIMINA aquí abajo —
+      # si viajara, taparía las variables reales del VPS (el standalone gana
+      # al entorno del proceso, hallazgo v6.2).
+      - name: Build standalone
+        run: bun run build
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5433/ci
+          AUTH_SECRET: secreto-ficticio-solo-para-compilar
+
+      - name: Quitar el .env ficticio del standalone
+        run: rm -f .next/standalone/.env
+
+      - name: Preparar la clave SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${VPS_SSH_PORT:-22}" "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+        env:
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+
+      # El standalone ya lleva dentro .next/static y public (lo copia el build).
+      # Se envía a «new/» y el swap.sh del VPS lo convierte en «current/» de
+      # forma atómica: si el health check falla, «old/» vuelve a «current/».
+      - name: Enviar el build al VPS
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key -p ${VPS_SSH_PORT:-22}"
+          RSYNC="rsync -az --delete -e '$SSH'"
+          eval $RSYNC .next/standalone/ ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/atarama-account/new/
+          eval $RSYNC prisma/schema.prisma ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/opt/atarama-account/new/schema.prisma
+        env:
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+
+      - name: Swap atómico + health check en el VPS
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "${VPS_SSH_PORT:-22}" \
+            ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} \
+            'bash /opt/atarama-account/swap.sh'
+        env:
+          VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
